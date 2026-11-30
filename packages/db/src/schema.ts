@@ -1,0 +1,995 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigserial,
+  boolean,
+  customType,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/**
+ * Ownership model (§5.1):
+ * - every tenant row carries workspace_id;
+ * - candidate-owned rows carry candidate_id with a composite FK to their parent's (id, candidate_id) or
+ *   (id, workspace_id), so the database itself rejects cross-candidate / cross-workspace references.
+ */
+
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+const id = () => uuid('id').primaryKey().defaultRandom();
+const ws = () => uuid('workspace_id').notNull();
+const cand = () => uuid('candidate_id').notNull();
+const created = () => ts('created_at').defaultNow().notNull();
+const updated = () => ts('updated_at').defaultNow().notNull();
+
+// ───────────────────────────── identity & access ─────────────────────────────
+
+export const workspaces = pgTable('workspaces', {
+  id: id(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  isDemo: boolean('is_demo').notNull().default(false),
+  settings: jsonb('settings').notNull().default({}),
+  createdAt: created(),
+});
+
+export const users = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  passwordHash: text('password_hash'),
+  createdAt: created(),
+});
+
+export const memberships = pgTable(
+  'memberships',
+  {
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['owner', 'editor', 'viewer'] }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: id(),
+    tokenHash: text('token_hash').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    expiresAt: ts('expires_at').notNull(),
+    createdAt: created(),
+    lastSeenAt: ts('last_seen_at').defaultNow().notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+// ───────────────────────────── candidates & profiles ─────────────────────────────
+
+export const candidates = pgTable(
+  'candidates',
+  {
+    id: id(),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    displayName: text('display_name').notNull(),
+    /** ContactFields — sensitive; never sent to providers without need. */
+    contact: jsonb('contact').notNull().default({}),
+    headline: text('headline'),
+    locale: text('locale').notNull().default('en-GB'),
+    preferences: jsonb('preferences').notNull().default({}),
+    status: text('status', { enum: ['active', 'archived', 'pending_deletion'] })
+      .notNull()
+      .default('active'),
+    isDemo: boolean('is_demo').notNull().default(false),
+    revision: integer('revision').notNull().default(1),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [unique('candidates_id_ws_uq').on(t.id, t.workspaceId), index('candidates_ws_idx').on(t.workspaceId, t.status)],
+);
+
+export const careerProfiles = pgTable(
+  'career_profiles',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    title: text('title').notNull(),
+    positioning: text('positioning').notNull().default(''),
+    targetRoles: text('target_roles').array().notNull().default(sql`'{}'::text[]`),
+    targetIndustries: text('target_industries').array().notNull().default(sql`'{}'::text[]`),
+    targetRegions: text('target_regions').array().notNull().default(sql`'{}'::text[]`),
+    emphasizedSkills: text('emphasized_skills').array().notNull().default(sql`'{}'::text[]`),
+    hiddenClaimIds: uuid('hidden_claim_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    writingPreferences: jsonb('writing_preferences').notNull().default({}),
+    isDefault: boolean('is_default').notNull().default(false),
+    archived: boolean('archived').notNull().default(false),
+    revision: integer('revision').notNull().default(1),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    unique('career_profiles_id_cand_uq').on(t.id, t.candidateId),
+    index('career_profiles_cand_idx').on(t.candidateId),
+  ],
+);
+
+// ───────────────────────────── sources & evidence ─────────────────────────────
+
+export const sources = pgTable(
+  'sources',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    originalFilename: text('original_filename'),
+    url: text('url'),
+    sha256: text('sha256').notNull(),
+    storageKey: text('storage_key'),
+    mimeType: text('mime_type'),
+    sizeBytes: integer('size_bytes'),
+    status: text('status').notNull().default('uploaded'),
+    parserVersion: text('parser_version'),
+    provenance: jsonb('provenance').notNull().default({}),
+    error: text('error'),
+    fetchedAt: ts('fetched_at'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    unique('sources_id_cand_uq').on(t.id, t.candidateId),
+    uniqueIndex('sources_dedupe_uq').on(t.candidateId, t.sha256, t.parserVersion),
+    index('sources_cand_idx').on(t.candidateId, t.status),
+  ],
+);
+
+export const sourceSnapshots = pgTable(
+  'source_snapshots',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    sourceId: uuid('source_id').notNull(),
+    textHash: text('text_hash').notNull(),
+    normalizedText: text('normalized_text').notNull(),
+    meta: jsonb('meta').notNull().default({}),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.sourceId, t.candidateId], foreignColumns: [sources.id, sources.candidateId] }).onDelete('cascade'),
+    unique('source_snapshots_id_cand_uq').on(t.id, t.candidateId),
+  ],
+);
+
+export const sourceSpans = pgTable(
+  'source_spans',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    snapshotId: uuid('snapshot_id').notNull(),
+    startOffset: integer('start_offset').notNull(),
+    endOffset: integer('end_offset').notNull(),
+    page: integer('page'),
+    path: text('path'),
+    lineStart: integer('line_start'),
+    lineEnd: integer('line_end'),
+    commitSha: text('commit_sha'),
+    textHash: text('text_hash').notNull(),
+    excerpt: text('excerpt').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.snapshotId, t.candidateId],
+      foreignColumns: [sourceSnapshots.id, sourceSnapshots.candidateId],
+    }).onDelete('cascade'),
+    unique('source_spans_id_cand_uq').on(t.id, t.candidateId),
+    index('source_spans_snapshot_idx').on(t.snapshotId),
+  ],
+);
+
+export const evidenceClaims = pgTable(
+  'evidence_claims',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    /** Stable entity key grouping claims, e.g. "exp:harbourline" or "project:quarry". */
+    entityKey: text('entity_key').notNull(),
+    entityLabel: text('entity_label').notNull().default(''),
+    predicate: text('predicate').notNull(),
+    value: jsonb('value').notNull(),
+    valueText: text('value_text').notNull(),
+    assertionStatus: text('assertion_status').notNull().default('proposed'),
+    verification: text('verification').notNull().default('unknown'),
+    precision: text('precision'),
+    confidenceHint: integer('confidence_hint'),
+    supersededBy: uuid('superseded_by'),
+    revision: integer('revision').notNull().default(1),
+    search: tsvector('search').generatedAlwaysAs(
+      sql`to_tsvector('english', coalesce(entity_label,'') || ' ' || value_text)`,
+    ),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    unique('evidence_claims_id_cand_uq').on(t.id, t.candidateId),
+    index('evidence_claims_cand_idx').on(t.candidateId, t.assertionStatus),
+    index('evidence_claims_entity_idx').on(t.candidateId, t.entityKey),
+    index('evidence_claims_search_idx').using('gin', t.search),
+  ],
+);
+
+export const claimSupports = pgTable(
+  'claim_supports',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    claimId: uuid('claim_id').notNull(),
+    spanId: uuid('span_id'),
+    relation: text('relation').notNull(),
+    excerpt: text('excerpt').notNull().default(''),
+    extractor: text('extractor').notNull(),
+    extractorVersion: text('extractor_version').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.claimId, t.candidateId], foreignColumns: [evidenceClaims.id, evidenceClaims.candidateId] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({ columns: [t.spanId, t.candidateId], foreignColumns: [sourceSpans.id, sourceSpans.candidateId] }).onDelete(
+      'cascade',
+    ),
+    index('claim_supports_claim_idx').on(t.claimId),
+  ],
+);
+
+/** Reusable candidate facts / STAR stories / preferences (§6.4, §12.3). */
+export const candidateAnswers = pgTable(
+  'candidate_answers',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    kind: text('kind', { enum: ['story', 'preference', 'fact', 'motivation'] }).notNull(),
+    prompt: text('prompt').notNull(),
+    answer: text('answer').notNull(),
+    tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+    scope: text('scope', { enum: ['candidate', 'profile', 'application'] })
+      .notNull()
+      .default('candidate'),
+    scopeId: uuid('scope_id'),
+    sensitive: boolean('sensitive').notNull().default(false),
+    confirmedAt: ts('confirmed_at'),
+    expiresAt: ts('expires_at'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    index('candidate_answers_cand_idx').on(t.candidateId),
+  ],
+);
+
+// ───────────────────────────── jobs & applications ─────────────────────────────
+
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: id(),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    canonicalUrl: text('canonical_url'),
+    title: text('title').notNull().default(''),
+    company: text('company').notNull().default(''),
+    location: text('location'),
+    currentSnapshotId: uuid('current_snapshot_id'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index('jobs_ws_idx').on(t.workspaceId), index('jobs_url_idx').on(t.workspaceId, t.canonicalUrl)],
+);
+
+export const jobSnapshots = pgTable(
+  'job_snapshots',
+  {
+    id: id(),
+    workspaceId: ws(),
+    jobId: uuid('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    inputKind: text('input_kind', { enum: ['url', 'paste', 'file', 'manual'] }).notNull(),
+    sourceUrl: text('source_url'),
+    pageTitle: text('page_title'),
+    retrievalStatus: text('retrieval_status').notNull(),
+    rawText: text('raw_text').notNull(),
+    normalizedText: text('normalized_text').notNull(),
+    textHash: text('text_hash').notNull(),
+    extracted: jsonb('extracted').notNull().default({}),
+    fetchedAt: ts('fetched_at').defaultNow().notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('job_snapshots_job_idx').on(t.jobId)],
+);
+
+export const companyResearch = pgTable('company_research', {
+  id: id(),
+  workspaceId: ws(),
+  jobId: uuid('job_id')
+    .notNull()
+    .references(() => jobs.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  pageTitle: text('page_title'),
+  excerpt: text('excerpt').notNull(),
+  sourceType: text('source_type', { enum: ['employer_stated', 'external_report', 'inference'] }).notNull(),
+  fetchedAt: ts('fetched_at').notNull(),
+  createdAt: created(),
+});
+
+export const requirements = pgTable(
+  'requirements',
+  {
+    id: id(),
+    workspaceId: ws(),
+    jobSnapshotId: uuid('job_snapshot_id')
+      .notNull()
+      .references(() => jobSnapshots.id, { onDelete: 'cascade' }),
+    phrase: text('phrase').notNull(),
+    canonical: text('canonical').notNull(),
+    aliases: text('aliases').array().notNull().default(sql`'{}'::text[]`),
+    priority: text('priority').notNull(),
+    type: text('type').notNull(),
+    weight: integer('weight').notNull(),
+    priorityEvidence: text('priority_evidence').notNull().default(''),
+    spanStart: integer('span_start'),
+    spanEnd: integer('span_end'),
+    overrideReason: text('override_reason'),
+    position: integer('position').notNull().default(0),
+    createdAt: created(),
+  },
+  (t) => [index('requirements_snapshot_idx').on(t.jobSnapshotId)],
+);
+
+export const applications = pgTable(
+  'applications',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    jobId: uuid('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'restrict' }),
+    jobSnapshotId: uuid('job_snapshot_id'),
+    primaryProfileId: uuid('primary_profile_id'),
+    secondaryProfileIds: uuid('secondary_profile_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    status: text('status').notNull().default('saved'),
+    notes: text('notes').notNull().default(''),
+    dueDate: ts('due_date'),
+    appliedAt: ts('applied_at'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({
+      columns: [t.primaryProfileId, t.candidateId],
+      foreignColumns: [careerProfiles.id, careerProfiles.candidateId],
+    }),
+    unique('applications_id_cand_uq').on(t.id, t.candidateId),
+    index('applications_cand_idx').on(t.candidateId, t.status),
+  ],
+);
+
+export const matches = pgTable(
+  'matches',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    requirementId: uuid('requirement_id')
+      .notNull()
+      .references(() => requirements.id, { onDelete: 'cascade' }),
+    grade: text('grade').notNull(),
+    keywordState: text('keyword_state').notNull(),
+    evidence: jsonb('evidence').notNull().default([]),
+    rationale: text('rationale').notNull().default(''),
+    suggestedAction: text('suggested_action').notNull().default(''),
+    reviewStatus: text('review_status', { enum: ['proposed', 'accepted', 'corrected'] })
+      .notNull()
+      .default('proposed'),
+    contextHash: text('context_hash').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    index('matches_app_idx').on(t.applicationId),
+  ],
+);
+
+// ───────────────────────────── conversations ─────────────────────────────
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id'),
+    title: text('title').notNull().default('New conversation'),
+    archived: boolean('archived').notNull().default(false),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    unique('conversations_id_cand_uq').on(t.id, t.candidateId),
+  ],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    conversationId: uuid('conversation_id').notNull(),
+    seq: integer('seq').notNull(),
+    role: text('role', { enum: ['user', 'assistant', 'system', 'tool'] }).notNull(),
+    content: jsonb('content').notNull(),
+    citations: jsonb('citations').notNull().default([]),
+    runId: uuid('run_id'),
+    provider: text('provider'),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.conversationId, t.candidateId],
+      foreignColumns: [conversations.id, conversations.candidateId],
+    }).onDelete('cascade'),
+    uniqueIndex('messages_conv_seq_uq').on(t.conversationId, t.seq),
+  ],
+);
+
+// ───────────────────────────── documents ─────────────────────────────
+
+export const documents = pgTable(
+  'documents',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id'),
+    kind: text('kind', { enum: ['resume', 'letter'] }).notNull(),
+    title: text('title').notNull(),
+    isMaster: boolean('is_master').notNull().default(false),
+    status: text('status', { enum: ['draft', 'approved', 'archived'] })
+      .notNull()
+      .default('draft'),
+    /** Working draft (autosave target). Immutable history lives in document_versions. */
+    draft: jsonb('draft').notNull(),
+    draftRevision: integer('draft_revision').notNull().default(1),
+    draftHash: text('draft_hash').notNull(),
+    currentVersionId: uuid('current_version_id'),
+    approvedVersionId: uuid('approved_version_id'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    unique('documents_id_cand_uq').on(t.id, t.candidateId),
+    index('documents_cand_idx').on(t.candidateId, t.kind),
+  ],
+);
+
+export const documentVersions = pgTable(
+  'document_versions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    documentId: uuid('document_id').notNull(),
+    versionNumber: integer('version_number').notNull(),
+    parentVersionId: uuid('parent_version_id'),
+    reason: text('reason').notNull(),
+    label: text('label'),
+    content: jsonb('content').notNull(),
+    contentHash: text('content_hash').notNull(),
+    policyVersion: text('policy_version').notNull(),
+    acceptedProposalIds: uuid('accepted_proposal_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    createdBy: uuid('created_by'),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.documentId, t.candidateId], foreignColumns: [documents.id, documents.candidateId] }).onDelete(
+      'cascade',
+    ),
+    unique('document_versions_id_cand_uq').on(t.id, t.candidateId),
+    uniqueIndex('document_versions_num_uq').on(t.documentId, t.versionNumber),
+  ],
+);
+
+export const proposals = pgTable(
+  'proposals',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    documentId: uuid('document_id').notNull(),
+    baseRevision: integer('base_revision').notNull(),
+    origin: text('origin').notNull(),
+    summary: text('summary').notNull(),
+    status: text('status').notNull().default('pending'),
+    operations: jsonb('operations').notNull(),
+    resolution: jsonb('resolution'),
+    runId: uuid('run_id'),
+    createdAt: created(),
+    resolvedAt: ts('resolved_at'),
+  },
+  (t) => [
+    foreignKey({ columns: [t.documentId, t.candidateId], foreignColumns: [documents.id, documents.candidateId] }).onDelete(
+      'cascade',
+    ),
+    index('proposals_doc_idx').on(t.documentId, t.status),
+  ],
+);
+
+export const artifacts = pgTable(
+  'artifacts',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    documentId: uuid('document_id').notNull(),
+    documentVersionId: uuid('document_version_id'),
+    fileType: text('file_type', { enum: ['pdf', 'docx', 'md', 'txt', 'json'] }).notNull(),
+    filename: text('filename').notNull(),
+    checksum: text('checksum').notNull(),
+    contentHash: text('content_hash').notNull(),
+    rendererVersion: text('renderer_version').notNull(),
+    renderConfig: jsonb('render_config').notNull().default({}),
+    storageKey: text('storage_key').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    parserReport: jsonb('parser_report'),
+    approval: text('approval', { enum: ['draft', 'final'] })
+      .notNull()
+      .default('draft'),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.documentId, t.candidateId], foreignColumns: [documents.id, documents.candidateId] }).onDelete(
+      'cascade',
+    ),
+    index('artifacts_doc_idx').on(t.documentId),
+  ],
+);
+
+// ───────────────────────────── questions & answers ─────────────────────────────
+
+export const questions = pgTable(
+  'questions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    originalText: text('original_text').notNull(),
+    type: text('type').notNull(),
+    required: boolean('required').notNull().default(false),
+    options: jsonb('options'),
+    limits: jsonb('limits'),
+    sensitivity: text('sensitivity').notNull().default('normal'),
+    position: integer('position').notNull().default(0),
+    includeInPacket: boolean('include_in_packet').notNull().default(true),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    unique('questions_id_cand_uq').on(t.id, t.candidateId),
+  ],
+);
+
+export const answerVersions = pgTable(
+  'answer_versions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    questionId: uuid('question_id').notNull(),
+    revision: integer('revision').notNull(),
+    value: jsonb('value'),
+    claimIds: uuid('claim_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    rationale: text('rationale').notNull().default(''),
+    missingFacts: text('missing_facts').array().notNull().default(sql`'{}'::text[]`),
+    status: text('status').notNull(),
+    contextHash: text('context_hash').notNull(),
+    origin: text('origin').notNull().default('user'),
+    approvedAt: ts('approved_at'),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.questionId, t.candidateId], foreignColumns: [questions.id, questions.candidateId] }).onDelete(
+      'cascade',
+    ),
+    uniqueIndex('answer_versions_rev_uq').on(t.questionId, t.revision),
+  ],
+);
+
+// ───────────────────────────── skills & workflows ─────────────────────────────
+
+export const skillPacks = pgTable(
+  'skill_packs',
+  {
+    id: id(),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    origin: text('origin', { enum: ['builtin', 'imported', 'user'] }).notNull(),
+    sourceUrl: text('source_url'),
+    sourceRef: text('source_ref'),
+    license: text('license'),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('skill_packs_slug_uq').on(t.workspaceId, t.slug)],
+);
+
+export const skills = pgTable(
+  'skills',
+  {
+    id: id(),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    namespace: text('namespace').notNull(),
+    slug: text('slug').notNull(),
+    packId: uuid('pack_id').references(() => skillPacks.id, { onDelete: 'set null' }),
+    origin: text('origin', { enum: ['builtin', 'imported', 'user'] }).notNull(),
+    status: text('status', { enum: ['enabled', 'disabled', 'quarantined', 'archived'] }).notNull(),
+    trust: text('trust', { enum: ['host', 'reviewed', 'unreviewed'] }).notNull(),
+    currentVersionId: uuid('current_version_id'),
+    forkedFromVersionId: uuid('forked_from_version_id'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex('skills_ns_slug_uq').on(t.workspaceId, t.namespace, t.slug)],
+);
+
+export const skillVersions = pgTable(
+  'skill_versions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => skills.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    contentHash: text('content_hash').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    license: text('license'),
+    frontmatter: jsonb('frontmatter').notNull(),
+    instructions: text('instructions').notNull(),
+    /** [{ path, sha256, size, kind: reference|script|asset|other, content? }] */
+    files: jsonb('files').notNull().default([]),
+    requestedTools: text('requested_tools').array().notNull().default(sql`'{}'::text[]`),
+    grantedPermissions: text('granted_permissions').array().notNull().default(sql`'{}'::text[]`),
+    sourceUrl: text('source_url'),
+    sourceRef: text('source_ref'),
+    auditFindings: jsonb('audit_findings').notNull().default([]),
+    testResults: jsonb('test_results'),
+    host: jsonb('host').notNull().default({}),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('skill_versions_num_uq').on(t.skillId, t.version)],
+);
+
+export const skillBindings = pgTable(
+  'skill_bindings',
+  {
+    id: id(),
+    workspaceId: ws(),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => skills.id, { onDelete: 'cascade' }),
+    scopeType: text('scope_type', { enum: ['workspace', 'candidate', 'profile', 'application', 'workflow'] }).notNull(),
+    scopeId: uuid('scope_id'),
+    mode: text('mode', { enum: ['include', 'exclude'] })
+      .notNull()
+      .default('include'),
+    priority: integer('priority').notNull().default(0),
+    pinnedVersionId: uuid('pinned_version_id'),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: created(),
+  },
+  (t) => [index('skill_bindings_scope_idx').on(t.workspaceId, t.scopeType, t.scopeId)],
+);
+
+export const workflows = pgTable(
+  'workflows',
+  {
+    id: id(),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    builtin: boolean('builtin').notNull().default(false),
+    currentVersionId: uuid('current_version_id'),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('workflows_slug_uq').on(t.workspaceId, t.slug)],
+);
+
+export const workflowVersions = pgTable(
+  'workflow_versions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    workflowId: uuid('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    nodes: jsonb('nodes').notNull(),
+    policy: jsonb('policy').notNull().default({}),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('workflow_versions_num_uq').on(t.workflowId, t.version)],
+);
+
+// ───────────────────────────── runs ─────────────────────────────
+
+export const runs = pgTable(
+  'runs',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id'),
+    workflowVersionId: uuid('workflow_version_id'),
+    kind: text('kind').notNull(),
+    state: text('state').notNull().default('queued'),
+    contextSnapshot: jsonb('context_snapshot').notNull().default({}),
+    input: jsonb('input').notNull().default({}),
+    budget: jsonb('budget').notNull().default({}),
+    usage: jsonb('usage').notNull().default({}),
+    error: jsonb('error'),
+    nextSeq: integer('next_seq').notNull().default(1),
+    createdAt: created(),
+    startedAt: ts('started_at'),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    unique('runs_id_cand_uq').on(t.id, t.candidateId),
+    index('runs_state_idx').on(t.workspaceId, t.state),
+  ],
+);
+
+export const runSteps = pgTable(
+  'run_steps',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    runId: uuid('run_id').notNull(),
+    nodeId: text('node_id').notNull(),
+    attempt: integer('attempt').notNull(),
+    state: text('state').notNull(),
+    inputHash: text('input_hash').notNull(),
+    output: jsonb('output'),
+    error: jsonb('error'),
+    model: text('model'),
+    skillVersionIds: uuid('skill_version_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    startedAt: ts('started_at'),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [
+    foreignKey({ columns: [t.runId, t.candidateId], foreignColumns: [runs.id, runs.candidateId] }).onDelete('cascade'),
+    uniqueIndex('run_steps_attempt_uq').on(t.runId, t.nodeId, t.attempt),
+  ],
+);
+
+export const runEvents = pgTable(
+  'run_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    runId: uuid('run_id').notNull(),
+    seq: integer('seq').notNull(),
+    type: text('type').notNull(),
+    stepId: text('step_id'),
+    payload: jsonb('payload').notNull().default({}),
+    at: ts('at').defaultNow().notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.runId, t.candidateId], foreignColumns: [runs.id, runs.candidateId] }).onDelete('cascade'),
+    uniqueIndex('run_events_seq_uq').on(t.runId, t.seq),
+  ],
+);
+
+export const evaluations = pgTable(
+  'evaluations',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    documentId: uuid('document_id'),
+    documentVersionId: uuid('document_version_id'),
+    artifactId: uuid('artifact_id'),
+    runId: uuid('run_id'),
+    metric: text('metric').notNull(),
+    metricVersion: text('metric_version').notNull(),
+    subjectHash: text('subject_hash').notNull(),
+    result: jsonb('result').notNull(),
+    findings: jsonb('findings').notNull().default([]),
+    blocking: boolean('blocking').notNull().default(false),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
+      'cascade',
+    ),
+    index('evaluations_doc_idx').on(t.documentId, t.metric),
+  ],
+);
+
+// ───────────────────────────── connections & credentials ─────────────────────────────
+
+export const providerConfigs = pgTable('provider_configs', {
+  id: id(),
+  workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  providerType: text('provider_type').notNull(),
+  baseUrl: text('base_url'),
+  model: text('model').notNull(),
+  settings: jsonb('settings').notNull().default({}),
+  secretCiphertext: text('secret_ciphertext'),
+  secretKeyId: text('secret_key_id'),
+  secretHint: text('secret_hint'),
+  enabled: boolean('enabled').notNull().default(true),
+  isDefault: boolean('is_default').notNull().default(false),
+  dataConsent: boolean('data_consent').notNull().default(false),
+  lastTest: jsonb('last_test'),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+
+export const mcpConnections = pgTable('mcp_connections', {
+  id: id(),
+  workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  transport: text('transport', { enum: ['streamable_http', 'stdio'] }).notNull(),
+  url: text('url'),
+  allowedTools: text('allowed_tools').array().notNull().default(sql`'{}'::text[]`),
+  discoveredTools: jsonb('discovered_tools').notNull().default([]),
+  secretCiphertext: text('secret_ciphertext'),
+  secretKeyId: text('secret_key_id'),
+  secretHint: text('secret_hint'),
+  privateDataConsent: boolean('private_data_consent').notNull().default(false),
+  enabled: boolean('enabled').notNull().default(false),
+  lastTest: jsonb('last_test'),
+  createdAt: created(),
+});
+
+/** Tokens for external agents calling our MCP server. Stored hashed. */
+export const mcpTokens = pgTable('mcp_tokens', {
+  id: id(),
+  workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenPrefix: text('token_prefix').notNull(),
+  scopes: text('scopes').array().notNull(),
+  candidateIds: uuid('candidate_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  expiresAt: ts('expires_at'),
+  revokedAt: ts('revoked_at'),
+  lastUsedAt: ts('last_used_at'),
+  createdAt: created(),
+});
+
+// ───────────────────────────── operations ─────────────────────────────
+
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    workspaceId: ws(),
+    actorType: text('actor_type', { enum: ['user', 'mcp_token', 'system', 'worker'] }).notNull(),
+    actorId: text('actor_id'),
+    action: text('action').notNull(),
+    targetType: text('target_type'),
+    targetId: text('target_id'),
+    result: text('result', { enum: ['ok', 'denied', 'error'] }).notNull(),
+    meta: jsonb('meta').notNull().default({}),
+    at: ts('at').defaultNow().notNull(),
+  },
+  (t) => [index('audit_ws_idx').on(t.workspaceId, t.at)],
+);
+
+/** PostgreSQL-backed durable task queue (SKIP LOCKED leases). See ADR-0004. */
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: id(),
+    workspaceId: uuid('workspace_id'),
+    kind: text('kind').notNull(),
+    payload: jsonb('payload').notNull().default({}),
+    state: text('state', { enum: ['queued', 'running', 'done', 'failed', 'cancelled'] })
+      .notNull()
+      .default('queued'),
+    idempotencyKey: text('idempotency_key').unique(),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    runAt: ts('run_at').defaultNow().notNull(),
+    lockedBy: text('locked_by'),
+    lockedUntil: ts('locked_until'),
+    lastError: text('last_error'),
+    result: jsonb('result'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index('tasks_ready_idx').on(t.state, t.runAt)],
+);
+
+export const deletionJobs = pgTable('deletion_jobs', {
+  id: id(),
+  workspaceId: ws(),
+  targetType: text('target_type').notNull(),
+  targetId: uuid('target_id').notNull(),
+  state: text('state').notNull().default('pending'),
+  progress: jsonb('progress').notNull().default({}),
+  error: text('error'),
+  createdAt: created(),
+  finishedAt: ts('finished_at'),
+});

@@ -1,0 +1,80 @@
+# Resume Studio — self-host stack. Binds to 127.0.0.1 by default; put a TLS reverse proxy in front for remote use.
+name: resume-studio
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: resume
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resume}
+      POSTGRES_DB: resume_studio
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resume -d resume_studio"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    profiles: ["app"]
+    build: { context: ., dockerfile: infra/Dockerfile, target: runtime }
+    command: ["pnpm", "db:migrate"]
+    environment: &appenv
+      DATABASE_URL: postgres://resume:${POSTGRES_PASSWORD:-resume}@postgres:5432/resume_studio
+      APP_BASE_URL: ${APP_BASE_URL:-http://127.0.0.1:3000}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+      ENCRYPTION_KEY_ID: ${ENCRYPTION_KEY_ID:-k1}
+      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:-}
+      STORAGE_DRIVER: local
+      STORAGE_PATH: /data/objects
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      ALLOW_LOCAL_PROVIDER_HOSTS: ${ALLOW_LOCAL_PROVIDER_HOSTS:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    profiles: ["app"]
+    build: { context: ., dockerfile: infra/Dockerfile, target: runtime }
+    command: ["pnpm", "--filter", "@resume-studio/web", "start"]
+    environment: *appenv
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - objects:/data/objects
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    profiles: ["app"]
+    build: { context: ., dockerfile: infra/Dockerfile, target: runtime }
+    command: ["pnpm", "worker"]
+    environment: *appenv
+    volumes:
+      - objects:/data/objects
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:0.13.5
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+volumes:
+  pgdata:
+  objects:
+  ollama:
