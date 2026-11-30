@@ -11,6 +11,7 @@
     "seed:demo": "tsx src/cli/seed-demo.ts"
   },
   "dependencies": {
+    "@resume-studio/ai": "workspace:*",
     "@resume-studio/domain": "workspace:*",
     "@resume-studio/db": "workspace:*",
     "@resume-studio/security": "workspace:*",

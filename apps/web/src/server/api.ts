@@ -43,9 +43,20 @@ function sameOrigin(req: NextRequest) {
   }
 }
 
+/**
+ * Bundlers can load a workspace package once per layer, so `instanceof` alone may miss a DomainError thrown by
+ * a service; also accept an Error named DomainError whose code is a known API error code.
+ */
+function asDomainError(err: unknown): DomainError | null {
+  if (err instanceof DomainError) return err;
+  if (!(err instanceof Error) || err.name !== 'DomainError') return null;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' && Object.hasOwn(HTTP_STATUS, code) ? (err as DomainError) : null;
+}
+
 export function toErrorResponse(err: unknown, requestId: string) {
-  if (err instanceof DomainError)
-    return errorResponse(requestId, err.code, err.message, err.details, err.retryable);
+  const de = asDomainError(err);
+  if (de) return errorResponse(requestId, de.code, de.message, de.details, de.retryable);
   if (err instanceof ZodError) {
     return errorResponse(
       requestId,

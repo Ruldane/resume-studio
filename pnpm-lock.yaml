@@ -472,6 +472,9 @@ importers:
 
   packages/services:
     dependencies:
+      '@resume-studio/ai':
+        specifier: workspace:*
+        version: link:../ai
       '@resume-studio/db':
         specifier: workspace:*
         version: link:../db

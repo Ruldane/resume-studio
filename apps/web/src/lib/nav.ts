@@ -24,8 +24,8 @@ export const NAV: NavItem[] = [
   { href: '/candidates', label: 'Candidates', short: 'Cand.', icon: UsersRound, enabled: true },
   { href: '/applications', label: 'Applications', short: 'Jobs', icon: BriefcaseBusiness, enabled: true },
   { href: '/documents', label: 'Documents', short: 'Docs', icon: FileText, enabled: true },
-  { href: '/skills', label: 'Skills', short: 'Skills', icon: BookOpenText, enabled: false },
-  { href: '/workflows', label: 'Workflows', short: 'Flows', icon: Workflow, enabled: false },
+  { href: '/skills', label: 'Skills', short: 'Skills', icon: BookOpenText, enabled: true },
+  { href: '/workflows', label: 'Workflows', short: 'Flows', icon: Workflow, enabled: true },
   { href: '/connections', label: 'Connections', short: 'Links', icon: Cable, enabled: false },
   { href: '/settings', label: 'Settings', short: 'Settings', icon: Settings, enabled: true },
 ];

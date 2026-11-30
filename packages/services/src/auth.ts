@@ -78,9 +78,9 @@ export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMo
       const data = LoginInput.parse(input);
       const [user] = await db.select().from(users).where(eq(users.email, data.email.toLowerCase()));
       // Verify against a dummy hash when the user is unknown to keep timing similar.
-      const ok = user?.passwordHash
-        ? await verifyPassword(user.passwordHash, data.password)
-        : (await verifyPassword(await dummyHash(), data.password), false);
+      let ok = false;
+      if (user?.passwordHash) ok = await verifyPassword(user.passwordHash, data.password);
+      else await verifyPassword(await dummyHash(), data.password);
       if (!user || !ok) throw new DomainError('unauthenticated', 'Email or password is incorrect.');
       const [m] = await db
         .select()

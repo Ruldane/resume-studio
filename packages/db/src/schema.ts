@@ -764,7 +764,7 @@ export const skillBindings = pgTable(
       enum: ['workspace', 'candidate', 'profile', 'application', 'workflow'],
     }).notNull(),
     scopeId: uuid('scope_id'),
-    mode: text('mode', { enum: ['include', 'exclude'] })
+    mode: text('mode', { enum: ['include', 'available', 'exclude'] })
       .notNull()
       .default('include'),
     priority: integer('priority').notNull().default(0),

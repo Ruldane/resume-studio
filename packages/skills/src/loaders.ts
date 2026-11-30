@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
-import { basename, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type ArchiveLimits,
@@ -363,7 +364,26 @@ export function loadSkillFromMarkdown(text: string, nameHint?: string): LoadedSk
 
 /** Absolute path of the shipped built-in skill library (packages/skills/builtin). */
 export function builtinSkillsRoot(): string {
-  return fileURLToPath(new URL('../builtin', import.meta.url));
+  // Bundlers (Turbopack) may rewrite import.meta.url to a virtual path or try to resolve the directory as a
+  // module, so the computed path is validated and we fall back to an env override or a walk up from cwd.
+  const rel = ['..', 'builtin'].join('/');
+  try {
+    const p = fileURLToPath(new URL(rel, import.meta.url));
+    if (existsSync(join(p, 'PACK.json'))) return p;
+  } catch {
+    // fall through
+  }
+  const env = process.env.SKILLS_BUILTIN_ROOT;
+  if (env && existsSync(env)) return env;
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, 'packages', 'skills', 'builtin');
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error('Built-in skill library not found; set SKILLS_BUILTIN_ROOT.');
 }
 
 export interface BuiltinPack {
