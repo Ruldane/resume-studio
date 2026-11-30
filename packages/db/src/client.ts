@@ -14,7 +14,7 @@ export type DbOrTx = Db | Tx;
  * analyse `new URL(…, import.meta.url)` do not try to bundle the folder; only CLIs and tests run migrations.
  */
 export function migrationsFolder(): string {
-  return process.env.MIGRATIONS_FOLDER ?? resolve(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
+  return process.env.MIGRATIONS_FOLDER || resolve(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 }
 
 export interface DbHandle {

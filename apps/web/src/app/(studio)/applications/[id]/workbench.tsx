@@ -386,11 +386,11 @@ export function Workbench(p: WorkbenchProps) {
                 )}
                 <div className="sheet mt-4 max-h-[70vh] overflow-auto p-4 scroll-quiet">
                   <p className="whitespace-pre-wrap text-[14.5px] leading-[1.7] [overflow-wrap:anywhere]">
-                    {parts.map((s) =>
+                    {parts.map((s, i) =>
                       s.req ? (
                         // biome-ignore lint/a11y/useSemanticElements: inline highlight inside running text cannot be a block button
                         <span
-                          key={`${s.req.id}-${s.text.length}`}
+                          key={`${s.req.id}-${i}`}
                           id={`span-${s.req.id}`}
                           role="button"
                           tabIndex={0}
@@ -410,7 +410,8 @@ export function Workbench(p: WorkbenchProps) {
                           {s.text}
                         </span>
                       ) : (
-                        <span key={`t-${s.text.length}-${s.text.slice(0, 12)}`}>{s.text}</span>
+                        // biome-ignore lint/suspicious/noArrayIndexKey: positional text segments between highlights
+                        <span key={`t-${i}`}>{s.text}</span>
                       ),
                     )}
                   </p>
@@ -613,7 +614,7 @@ function Inspector({
         ) : (
           <ul className="mt-2 space-y-3">
             {match.evidence.map((e) => (
-              <li key={e.claimId} className="rounded-[var(--radius-sm)] border border-line bg-paper/40 p-3">
+              <li key={e.claimId} className="rounded-[var(--radius-sm)] border border-line bg-surface p-3">
                 {e.claim ? (
                   <>
                     <p className="text-sm font-semibold [overflow-wrap:anywhere]">{e.claim.valueText}</p>

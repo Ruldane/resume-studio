@@ -1,6 +1,6 @@
 import { DomainError } from '@resume-studio/domain';
 import { MAX_UPLOAD_BYTES } from '@resume-studio/services';
-import { route } from '@/server/api';
+import { readFormCapped, route } from '@/server/api';
 
 /**
  * Multipart: `file` (PDF, 10 MB max), `candidateId`, `consent` ("true"), optional `documentId` + `baseRevision`.
@@ -16,7 +16,7 @@ export const POST = route(async ({ req, actor, services }) => {
     throw new DomainError('payload_too_large', 'Files can be at most 10 MB.');
   let form: FormData;
   try {
-    form = await req.formData();
+    form = await readFormCapped(req, MAX_UPLOAD_BYTES + 256 * 1024);
   } catch {
     throw new DomainError('bad_request', 'The upload could not be read.');
   }

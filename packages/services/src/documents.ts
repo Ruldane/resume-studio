@@ -385,9 +385,20 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           .where(and(eq(proposals.id, proposalId), eq(proposals.workspaceId, actor.workspaceId)));
         if (!p || !candidateInScope(actor, p.candidateId))
           throw new DomainError('not_found', 'Proposal not found.');
+        const ops = z.array(ProposalOperation).parse(p.operations);
+        const accepted = [...new Set(data.accept)].filter((i) => i < ops.length).sort((a, b) => a - b);
+        const resolution = { accepted, rejected: ops.map((_, i) => i).filter((i) => !accepted.includes(i)) };
+        const doc = await load(tx, actor, p.documentId);
+        // Rejecting never touches the document, so a pending or stale proposal can always be dismissed.
+        if (accepted.length === 0 && (p.status === 'pending' || p.status === 'stale')) {
+          await tx
+            .update(proposals)
+            .set({ status: 'rejected', resolution, resolvedAt: new Date() })
+            .where(eq(proposals.id, p.id));
+          return { status: 'rejected' as const, document: { ...doc, content: parseContent(doc) } };
+        }
         if (p.status !== 'pending')
           throw new DomainError('conflict', `This proposal is already ${p.status}.`);
-        const doc = await load(tx, actor, p.documentId);
         if (doc.draftRevision !== p.baseRevision || data.baseRevision !== doc.draftRevision) {
           await tx.update(proposals).set({ status: 'stale' }).where(eq(proposals.id, p.id));
           throw new DomainError(
@@ -397,16 +408,6 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
               currentRevision: doc.draftRevision,
             },
           );
-        }
-        const ops = z.array(ProposalOperation).parse(p.operations);
-        const accepted = [...new Set(data.accept)].filter((i) => i < ops.length).sort((a, b) => a - b);
-        const resolution = { accepted, rejected: ops.map((_, i) => i).filter((i) => !accepted.includes(i)) };
-        if (accepted.length === 0) {
-          await tx
-            .update(proposals)
-            .set({ status: 'rejected', resolution, resolvedAt: new Date() })
-            .where(eq(proposals.id, p.id));
-          return { status: 'rejected' as const, document: { ...doc, content: parseContent(doc) } };
         }
         // Throws DomainError (stale_revision / policy_blocked / validation_failed) if ANY accepted op fails.
         const result = {

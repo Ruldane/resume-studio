@@ -1,12 +1,31 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { DomainError, HTTP_STATUS } from '@resume-studio/domain';
+import { createRouteLimiters, type RoutePolicyName, safeErrorMessage } from '@resume-studio/security';
 import { type Actor, SESSION_COOKIE, type Services } from '@resume-studio/services';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
+import { clientKey, policyFor, readBodyCapped } from './http-guards';
 import { getServices } from './services';
 
+export { clientKey, PATH_LIMITS, policyFor, readBodyCapped, readFormCapped } from './http-guards';
+
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
+
+/** Process-wide limiter state (per instance). Policies live in @resume-studio/security. */
+const limiters = createRouteLimiters();
+
+export function enforceLimit(policy: RoutePolicyName, key: string) {
+  const r = limiters.take(policy, key);
+  if (!r.allowed) {
+    throw new DomainError(
+      'rate_limited',
+      'Too many requests. Wait a moment and try again.',
+      { retryAfterMs: r.retryAfterMs, policy },
+      true,
+    );
+  }
+}
 
 export interface ApiContext {
   req: NextRequest;
@@ -26,9 +45,14 @@ function errorResponse(
   details?: unknown,
   retryable = false,
 ) {
+  const retryAfterMs = (details as { retryAfterMs?: unknown } | undefined)?.retryAfterMs;
+  const headers: Record<string, string> = { 'x-request-id': requestId, 'cache-control': 'no-store' };
+  if (code === 'rate_limited' && typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs)) {
+    headers['retry-after'] = String(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  }
   return NextResponse.json(
     { error: { code, message, requestId, ...(details !== undefined && { details }), retryable } },
-    { status: HTTP_STATUS[code], headers: { 'x-request-id': requestId } },
+    { status: HTTP_STATUS[code], headers },
   );
 }
 
@@ -66,7 +90,8 @@ export function toErrorResponse(err: unknown, requestId: string) {
     );
   }
   // Never leak internals; the request id links to server logs.
-  console.error(`[${requestId}]`, err instanceof Error ? err.message : 'unknown error');
+  // ORM errors embed SQL and bound parameters (CV text, hashes): log only a redacted driver reason.
+  console.error(`[${requestId}]`, safeErrorMessage(err));
   return errorResponse(
     requestId,
     'internal',
@@ -76,26 +101,38 @@ export function toErrorResponse(err: unknown, requestId: string) {
   );
 }
 
-export function route(handler: Handler, opts: { auth?: boolean } = {}) {
+export interface RouteOptions {
+  auth?: boolean;
+  /** Named rate-limit policy, keyed by the signed-in actor (or the client address for anonymous routes). */
+  limit?: RoutePolicyName;
+}
+
+export function route(handler: Handler, opts: RouteOptions = {}) {
   return async (req: NextRequest, rctx: RouteCtx) => {
     const requestId = randomUUID();
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) {
         return errorResponse(requestId, 'forbidden', 'Cross-site request refused.');
       }
+      const policy = opts.limit ?? policyFor(req.method, req.nextUrl.pathname);
+      if (policy && opts.auth === false) enforceLimit(policy, clientKey(req));
       const services = await getServices();
       const params = (await rctx.params) ?? {};
       let actor: Actor | null = null;
       if (opts.auth !== false) {
         actor = await services.auth.resolveSession(req.cookies.get(SESSION_COOKIE)?.value);
         if (!actor) return errorResponse(requestId, 'unauthenticated', 'Sign in to continue.');
+        if (policy) enforceLimit(policy, `${policy}:${actor.id}`);
       }
       const result = await handler({ req, actor: actor as Actor, services, params, requestId });
       if (result instanceof Response) {
         result.headers.set('x-request-id', requestId);
+        if (!result.headers.has('cache-control')) result.headers.set('cache-control', 'private, no-store');
         return result;
       }
-      return NextResponse.json(result ?? { ok: true }, { headers: { 'x-request-id': requestId } });
+      return NextResponse.json(result ?? { ok: true }, {
+        headers: { 'x-request-id': requestId, 'cache-control': 'private, no-store' },
+      });
     } catch (err) {
       return toErrorResponse(err, requestId);
     }
@@ -103,10 +140,7 @@ export function route(handler: Handler, opts: { auth?: boolean } = {}) {
 }
 
 export async function readJson(req: NextRequest): Promise<unknown> {
-  const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > MAX_JSON_BYTES) throw new DomainError('payload_too_large', 'Request body is too large.');
-  const text = await req.text();
-  if (text.length > MAX_JSON_BYTES) throw new DomainError('payload_too_large', 'Request body is too large.');
+  const text = new TextDecoder().decode(await readBodyCapped(req, MAX_JSON_BYTES));
   if (!text) return {};
   try {
     return JSON.parse(text);

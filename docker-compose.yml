@@ -1,5 +1,35 @@
-# Resume Studio — self-host stack. Binds to 127.0.0.1 by default; put a TLS reverse proxy in front for remote use.
+# Resume Studio self-host stack. Everything binds to 127.0.0.1 by default; for remote use put a TLS reverse proxy in
+# front (docs/DEPLOYMENT.md) and set DEMO_MODE=false, APP_BASE_URL=https://..., TRUST_PROXY=true.
+#
+#   docker compose up -d postgres                      # database only (local development: pnpm dev)
+#   docker compose --profile app up --build            # postgres + migrate + web + worker
+#   docker compose --profile app --profile ollama up   # plus a local Ollama (see docs/DEPLOYMENT.md before enabling)
 name: resume-studio
+
+x-app-build: &appbuild
+  context: .
+  dockerfile: infra/Dockerfile
+  target: runtime
+
+x-app-env: &appenv
+  DATABASE_URL: postgres://resume:${POSTGRES_PASSWORD:-resume}@postgres:5432/resume_studio
+  APP_BASE_URL: ${APP_BASE_URL:-http://127.0.0.1:3000}
+  AUTH_SECRET: ${AUTH_SECRET:-}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env (see .env.example)}
+  ENCRYPTION_KEY_ID: ${ENCRYPTION_KEY_ID:-k1}
+  ENCRYPTION_KEYS_PREVIOUS: ${ENCRYPTION_KEYS_PREVIOUS:-}
+  BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:-}
+  TRUST_PROXY: ${TRUST_PROXY:-false}
+  STORAGE_DRIVER: local
+  STORAGE_PATH: /data/objects
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+  WORKER_POLL_MS: ${WORKER_POLL_MS:-1000}
+  WORKER_SHUTDOWN_GRACE_MS: ${WORKER_SHUTDOWN_GRACE_MS:-25000}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  ALLOW_LOCAL_PROVIDER_HOSTS: ${ALLOW_LOCAL_PROVIDER_HOSTS:-}
+  RENDERER_CONCURRENCY: ${RENDERER_CONCURRENCY:-2}
+  RENDERER_TIMEOUT_MS: ${RENDERER_TIMEOUT_MS:-45000}
+
 services:
   postgres:
     image: postgres:17.6-alpine
@@ -18,28 +48,25 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # One-shot task: applies pending migrations (never resets data) and, when DEMO_MODE=true, seeds the synthetic demo
+  # workspace if it does not exist yet. web and worker start only after it exits successfully.
   migrate:
     profiles: ["app"]
-    build: { context: ., dockerfile: infra/Dockerfile, target: runtime }
-    command: ["pnpm", "db:migrate"]
-    environment: &appenv
-      DATABASE_URL: postgres://resume:${POSTGRES_PASSWORD:-resume}@postgres:5432/resume_studio
-      APP_BASE_URL: ${APP_BASE_URL:-http://127.0.0.1:3000}
-      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
-      ENCRYPTION_KEY_ID: ${ENCRYPTION_KEY_ID:-k1}
-      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:-}
-      STORAGE_DRIVER: local
-      STORAGE_PATH: /data/objects
-      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
-      DEMO_MODE: ${DEMO_MODE:-true}
-      ALLOW_LOCAL_PROVIDER_HOSTS: ${ALLOW_LOCAL_PROVIDER_HOSTS:-}
+    build: *appbuild
+    image: resume-studio:local
+    command:
+      - sh
+      - -c
+      - 'pnpm db:migrate && if [ "$$DEMO_MODE" = "true" ]; then pnpm seed:demo; fi'
+    environment: *appenv
     depends_on:
       postgres: { condition: service_healthy }
+    restart: "no"
 
   web:
     profiles: ["app"]
-    build: { context: ., dockerfile: infra/Dockerfile, target: runtime }
+    build: *appbuild
+    image: resume-studio:local
     command: ["pnpm", "--filter", "@resume-studio/web", "start"]
     environment: *appenv
     ports:
@@ -49,23 +76,43 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1"]
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 10s
       timeout: 5s
       retries: 12
+      start_period: 20s
     restart: unless-stopped
 
   worker:
     profiles: ["app"]
-    build: { context: ., dockerfile: infra/Dockerfile, target: runtime }
+    build: *appbuild
+    image: resume-studio:local
     command: ["pnpm", "worker"]
     environment: *appenv
     volumes:
       - objects:/data/objects
     depends_on:
       migrate: { condition: service_completed_successfully }
+    # The worker has no HTTP port: liveness is "the process is up and the database answers".
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const {Client}=require('/app/packages/db/node_modules/pg');const c=new Client({connectionString:process.env.DATABASE_URL});c.connect().then(()=>c.query('select 1')).then(()=>process.exit(0)).catch(()=>process.exit(1))"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    stop_grace_period: 40s
     restart: unless-stopped
 
+  # Optional local model server. Not started by default. To use it, add `ollama:11434` to ALLOW_LOCAL_PROVIDER_HOSTS
+  # (an administrator decision, separate from web fetching) and configure the provider in Settings.
   ollama:
     profiles: ["ollama"]
     image: ollama/ollama:0.13.5

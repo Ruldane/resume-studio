@@ -44,11 +44,14 @@ export function EvidenceWorkbench({
   canWrite,
   claims,
   sources,
+  initialClaimId,
 }: {
   candidateId: string;
   canWrite: boolean;
   claims: ClaimItem[];
   sources: SourceItem[];
+  /** From  (review-tray claim chips): select, scroll to and highlight this fact. */
+  initialClaimId?: string | null;
 }) {
   const router = useRouter();
   const [importOpen, setImportOpen] = useState(false);
@@ -57,10 +60,24 @@ export function EvidenceWorkbench({
   const [sourceId, setSourceId] = useState('');
   const [results, setResults] = useState<ClaimItem[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const linkedId = initialClaimId && claims.some((c) => c.id === initialClaimId) ? initialClaimId : null;
+  const [selectedId, setSelectedId] = useState<string | null>(linkedId);
+  const [flashId, setFlashId] = useState<string | null>(linkedId);
   const [, startTransition] = useTransition();
   const inspectorRef = useRef<HTMLElement>(null);
   const searchId = useId();
+
+  useEffect(() => {
+    if (!linkedId) return;
+    const raf = requestAnimationFrame(() =>
+      document.getElementById(`claim-${linkedId}`)?.scrollIntoView({ block: 'center' }),
+    );
+    const t = setTimeout(() => setFlashId(null), 4000);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [linkedId]);
 
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
 
@@ -251,14 +268,18 @@ export function EvidenceWorkbench({
             <div className="space-y-8">
               {groups.map((g) =>
                 g.items.length === 0 && g.key !== 'proposed' ? null : (
-                  <details key={g.key} open={g.open} className="group">
+                  <details
+                    key={g.key}
+                    open={g.open || g.items.some((c) => c.id === linkedId)}
+                    className="group"
+                  >
                     <summary className="flex cursor-pointer list-none items-baseline gap-3 border-b hairline pb-2 [&::-webkit-details-marker]:hidden">
                       <ChevronDown
                         size={15}
                         className="shrink-0 self-center transition-transform group-open:rotate-0 -rotate-90"
                         aria-hidden
                       />
-                      <h2 className="text-[19px] font-semibold">{g.title}</h2>
+                      <h2 className="shrink-0 whitespace-nowrap text-[19px] font-semibold">{g.title}</h2>
                       <span className="numeral text-sm text-muted">{g.items.length}</span>
                       <span className="hidden text-sm text-muted sm:inline">{g.hint}</span>
                     </summary>
@@ -271,6 +292,7 @@ export function EvidenceWorkbench({
                             key={c.id}
                             claim={c}
                             active={c.id === selectedId}
+                            flash={c.id === flashId}
                             onSelect={() => select(c.id)}
                           />
                         ))}
@@ -323,11 +345,25 @@ export function EvidenceWorkbench({
   );
 }
 
-function ClaimRow({ claim, active, onSelect }: { claim: ClaimItem; active: boolean; onSelect: () => void }) {
+function ClaimRow({
+  claim,
+  active,
+  flash,
+  onSelect,
+}: {
+  claim: ClaimItem;
+  active: boolean;
+  flash?: boolean;
+  onSelect: () => void;
+}) {
   const stamp = STATUS_STAMP[claim.assertionStatus]!;
   const src = claim.supports[0];
   return (
-    <li>
+    <li
+      id={`claim-${claim.id}`}
+      data-flash={flash ? 'true' : undefined}
+      className="scroll-mt-24 data-[flash=true]:bg-copper-soft data-[flash=true]:shadow-[inset_3px_0_0_var(--copper)]"
+    >
       <button
         type="button"
         onClick={onSelect}

@@ -1,0 +1,128 @@
+# Continuous integration for Resume Studio.
+# Nothing here publishes, deploys or contacts a model provider: tests use in-memory PGlite and mocked providers.
+# This workflow has not been executed on GitHub yet (it was written and reviewed locally); the commands it runs are
+# the same ones documented in docs/DEPLOYMENT.md and verified locally (see docs/IMPLEMENTATION_STATUS.md).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: "Also run the Playwright E2E suite (needs Chromium download, ~3 minutes)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep in sync with "packageManager" in package.json and ARG PNPM_VERSION in infra/Dockerfile.
+  PNPM_VERSION: "12.18.0"
+
+jobs:
+  verify:
+    name: Lint, typecheck, unit and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # corepack cannot unpack pnpm 12, so install it with npm.
+      - run: npm install -g "pnpm@${PNPM_VERSION}"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Biome (lint and format)
+        run: pnpm lint
+      - name: Typecheck (all workspace packages)
+        run: pnpm typecheck
+      - name: Vitest (unit and integration, PGlite, mocked providers)
+        run: pnpm test
+      - name: Production build
+        run: pnpm build
+
+  image:
+    name: Docker image and compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -f infra/Dockerfile --target runtime -t resume-studio:local .
+      - name: Start the stack (database, migrations, web, worker)
+        env:
+          # Throwaway values for this job only.
+          AUTH_SECRET: ci-only-not-a-secret
+          ENCRYPTION_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+          DEMO_MODE: "true"
+        run: docker compose --profile app up -d --no-build
+      - name: Wait for the health endpoint
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/v1/health; then exit 0; fi
+            sleep 3
+          done
+          docker compose --profile app logs --no-color --tail=200
+          exit 1
+      - name: Demo login works and the session reaches an authenticated route
+        run: |
+          curl -fsS -c jar -X POST -H 'Origin: http://127.0.0.1:3000' http://127.0.0.1:3000/api/v1/auth/demo
+          curl -fsS -b jar http://127.0.0.1:3000/api/v1/candidates | head -c 300
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --profile app logs --no-color --tail=300
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile app down -v
+
+  e2e:
+    name: Playwright E2E (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: verify
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_USER: resume
+          POSTGRES_PASSWORD: resume
+          POSTGRES_DB: resume_studio
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U resume -d resume_studio" --health-interval 5s --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://resume:resume@127.0.0.1:5433/resume_studio
+      ENCRYPTION_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+      DEMO_MODE: "true"
+      STORAGE_PATH: ./.data/objects
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g "pnpm@${PNPM_VERSION}"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate && pnpm seed:demo
+      - run: pnpm build
+      - run: pnpm --filter @resume-studio/web exec playwright install --with-deps chromium
+      - name: Start the app and the worker
+        run: |
+          pnpm --filter @resume-studio/web exec next start --port 3100 --hostname 127.0.0.1 &
+          pnpm worker &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3100/api/v1/health && break; sleep 2; done
+      - run: E2E_BASE_URL=http://localhost:3100 pnpm test:e2e

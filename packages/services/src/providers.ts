@@ -20,6 +20,8 @@ import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Actor } from './actor';
 import { audit } from './audit';
+import { createBudgetService, type UsageEntry } from './budget';
+import { createGuardedProviderFetch } from './provider-fetch';
 
 export const MAX_PROVIDERS_PER_WORKSPACE = 20;
 
@@ -91,6 +93,8 @@ export interface ProviderDeps {
   adapterOptions?: AdapterOptions;
   /** `host:port` allowlist for local providers; defaults to ALLOW_LOCAL_PROVIDER_HOSTS. */
   allowLocalHosts?: string;
+  /** Test clock for budget windows. */
+  now?: () => Date;
 }
 
 export const providerAad = (id: string) => `provider:${id}`;
@@ -103,6 +107,14 @@ export function createProviderService(db: Db, deps: ProviderDeps = {}) {
   };
   const allowLocal = () => deps.allowLocalHosts ?? process.env.ALLOW_LOCAL_PROVIDER_HOSTS;
   const testLimiter = createRateLimiter({ capacity: 5, refillPerSec: 1 / 6 });
+  const budget = createBudgetService(db, { now: deps.now });
+  // Real provider traffic re-resolves the host on every request and never follows redirects (tests inject fetch).
+  const guardedFetch = createGuardedProviderFetch({ allowLocalHosts: allowLocal });
+  const runtimeOptions = (): AdapterOptions => ({
+    ...deps.adapterOptions,
+    fetch: deps.adapterOptions?.fetch ?? guardedFetch,
+    allowLocalHosts: allowLocal(),
+  });
 
   function requireAdmin(actor: Actor) {
     if (actor.kind !== 'user' || actor.role !== 'owner') {
@@ -368,11 +380,7 @@ export function createProviderService(db: Db, deps: ProviderDeps = {}) {
         );
       }
       const config = toConfig(row, decryptKey(row));
-      const report = await testCapabilities(
-        config,
-        { ...deps.adapterOptions, allowLocalHosts: allowLocal() },
-        opts.signal,
-      );
+      const report = await testCapabilities(config, runtimeOptions(), opts.signal);
       await db
         .update(providerConfigs)
         .set({ lastTest: report, updatedAt: new Date() })
@@ -419,9 +427,16 @@ export function createProviderService(db: Db, deps: ProviderDeps = {}) {
       };
     },
 
+    /** Every model-calling service checks this BEFORE creating an adapter (throws `budget_exceeded`). */
+    assertModelBudget: (workspaceId: string, plannedCalls = 1) =>
+      budget.assertAvailable(workspaceId, plannedCalls),
+
+    /** Records spent calls/tokens after a provider call (best effort, never throws). */
+    recordModelUsage: (workspaceId: string, entry: UsageEntry) => budget.record(workspaceId, entry),
+
     /** Adapter options shared with the run engine (fetch overrides in tests, local-host allowlist). */
     adapterOptions(): AdapterOptions {
-      return { ...deps.adapterOptions, allowLocalHosts: allowLocal() };
+      return runtimeOptions();
     },
   };
   return service;

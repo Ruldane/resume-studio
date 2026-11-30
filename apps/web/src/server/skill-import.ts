@@ -2,7 +2,7 @@ import 'server-only';
 import { DomainError } from '@resume-studio/domain';
 import { type ImportSource, MAX_SKILL_ZIP_BYTES } from '@resume-studio/services';
 import type { NextRequest } from 'next/server';
-import { readJson } from './api';
+import { readFormCapped, readJson } from './api';
 
 export interface ImportRequest {
   source: ImportSource;
@@ -37,7 +37,7 @@ export async function readImportRequest(req: NextRequest): Promise<ImportRequest
       throw new DomainError('payload_too_large', 'Skill archives can be at most 20 MB.');
     let form: FormData;
     try {
-      form = await req.formData();
+      form = await readFormCapped(req, MAX_SKILL_ZIP_BYTES + 256 * 1024);
     } catch {
       throw new DomainError('bad_request', 'The upload could not be read.');
     }

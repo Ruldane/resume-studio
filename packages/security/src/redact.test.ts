@@ -215,3 +215,37 @@ describe('isIgnoredRepoPath', () => {
     expect(isIgnoredRepoPath('package-lock.json', { ignoreLockfiles: true })).toBe(true);
   });
 });
+
+describe('safeErrorMessage', () => {
+  it('drops SQL and bound parameters from ORM errors but keeps the driver reason', async () => {
+    const { safeErrorMessage } = await import('./redact');
+    const cause = Object.assign(
+      new Error('duplicate key value violates unique constraint "sources_dedupe_uq"'),
+      {
+        code: '23505',
+      },
+    );
+    const orm = Object.assign(
+      new Error(
+        'Failed query: insert into "sources" (...) values ($1)\nparams: Jane Doe CV text, $argon2id$v=19$secret',
+      ),
+      { cause },
+    );
+    const out = safeErrorMessage(orm);
+    expect(out).toContain('23505');
+    expect(out).toContain('sources_dedupe_uq');
+    expect(out).not.toContain('Jane Doe');
+    expect(out).not.toContain('argon2id');
+    expect(out).not.toContain('insert into');
+  });
+
+  it('redacts secrets in ordinary messages and bounds the length', async () => {
+    const { safeErrorMessage } = await import('./redact');
+    const out = safeErrorMessage(
+      new Error(`call failed with key sk-ant-api03-${'a'.repeat(40)} ${'x'.repeat(1000)}`),
+    );
+    expect(out).not.toContain('sk-ant-api03');
+    expect(out.length).toBeLessThanOrEqual(300);
+    expect(safeErrorMessage('plain string')).toBe('unknown error');
+  });
+});

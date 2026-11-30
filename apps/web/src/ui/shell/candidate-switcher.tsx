@@ -32,7 +32,7 @@ export function CandidateSwitcher({
       <Dropdown.Trigger asChild>
         <button
           type="button"
-          className="btn btn-ghost btn-sm gap-2 max-w-[240px] px-2"
+          className="btn btn-ghost btn-sm gap-2 max-w-[240px] min-w-0 shrink px-2"
           aria-label={current ? `Candidate: ${current.name}. Switch candidate.` : 'Choose a candidate'}
         >
           <UserRound size={16} className="text-accent shrink-0" aria-hidden />

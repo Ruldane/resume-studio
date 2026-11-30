@@ -437,7 +437,7 @@ export async function reconstructDesign(bytes: Uint8Array): Promise<Reconstructi
     token: 'pageNumbers',
     value: pageNumbers,
     confidence: 'medium',
-    note: 'A page-number line was ' + (pageNumbers ? 'found.' : 'not found.'),
+    note: `A page-number line was ${pageNumbers ? 'found.' : 'not found.'}`,
   });
 
   // Accent colour: the most-used chromatic text colour.

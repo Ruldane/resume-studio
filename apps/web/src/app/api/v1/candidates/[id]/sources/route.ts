@@ -1,6 +1,6 @@
 import { DomainError } from '@resume-studio/domain';
 import { MAX_UPLOAD_BYTES } from '@resume-studio/services';
-import { readJson, route } from '@/server/api';
+import { readFormCapped, readJson, route } from '@/server/api';
 
 export const GET = route(async ({ actor, services, params }) => ({
   items: await services.evidence.listSources(actor, params.id!),
@@ -19,7 +19,7 @@ export const POST = route(async ({ req, actor, services, params }) => {
       throw new DomainError('payload_too_large', 'Files can be at most 10 MB.');
     let form: FormData;
     try {
-      form = await req.formData();
+      form = await readFormCapped(req, MAX_UPLOAD_BYTES + 256 * 1024);
     } catch {
       throw new DomainError('bad_request', 'The upload could not be read.');
     }

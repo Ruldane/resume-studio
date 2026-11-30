@@ -1,12 +1,15 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { type Db, memberships, sessions, users, workspaces } from '@resume-studio/db';
+import { type Db, type DbOrTx, memberships, sessions, users, workspaces } from '@resume-studio/db';
 import { DomainError } from '@resume-studio/domain';
-import { and, count, eq, gt } from 'drizzle-orm';
+import { createRouteLimiters, type RouteLimiterSet } from '@resume-studio/security';
+import { and, count, eq, gt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Actor, Role } from './actor';
 import { hashPassword, verifyPassword } from './password';
 
 export const SESSION_COOKIE = 'rs_session';
+/** Arbitrary constant key for the first-run advisory lock. */
+const SETUP_LOCK_KEY = 7_412_001;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -30,7 +33,18 @@ function tokensEqual(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMode: boolean }) {
+export interface AuthDeps {
+  /** Injectable for tests; defaults to process-local limiters. */
+  limiters?: RouteLimiterSet;
+}
+
+export function createAuthService(
+  db: Db,
+  env: { bootstrapToken?: string; demoMode: boolean },
+  deps: AuthDeps = {},
+) {
+  const limiters = deps.limiters ?? createRouteLimiters();
+  const accountKey = (email: string) => email.trim().toLowerCase().slice(0, 254);
   async function issueSession(userId: string, workspaceId: string) {
     const token = randomBytes(32).toString('base64url');
     await db.insert(sessions).values({
@@ -43,8 +57,8 @@ export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMo
   }
 
   return {
-    async needsSetup() {
-      const [row] = await db
+    async needsSetup(executor: DbOrTx = db) {
+      const [row] = await executor
         .select({ n: count() })
         .from(memberships)
         .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
@@ -61,6 +75,10 @@ export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMo
       }
       const passwordHash = await hashPassword(data.password);
       return db.transaction(async (tx) => {
+        // Serialise concurrent first-run requests, then re-check: only one owner can ever be created this way.
+        await tx.execute(sql`select pg_advisory_xact_lock(${SETUP_LOCK_KEY})`);
+        if (!(await this.needsSetup(tx)))
+          throw new DomainError('forbidden', 'Setup has already been completed.');
         const [user] = await tx
           .insert(users)
           .values({ email: data.email.toLowerCase(), displayName: data.displayName, passwordHash })
@@ -76,6 +94,16 @@ export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMo
 
     async login(input: z.input<typeof LoginInput>) {
       const data = LoginInput.parse(input);
+      // Per-account throttle (applies to unknown emails too, so throttling does not reveal which accounts exist).
+      const limit = limiters.take('login_account', accountKey(data.email));
+      if (!limit.allowed) {
+        throw new DomainError(
+          'rate_limited',
+          'Too many sign-in attempts for this account. Wait a moment and try again.',
+          { retryAfterMs: limit.retryAfterMs },
+          true,
+        );
+      }
       const [user] = await db.select().from(users).where(eq(users.email, data.email.toLowerCase()));
       // Verify against a dummy hash when the user is unknown to keep timing similar.
       let ok = false;
@@ -88,6 +116,7 @@ export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMo
         .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
         .where(and(eq(memberships.userId, user.id), eq(workspaces.isDemo, false)));
       if (!m) throw new DomainError('forbidden', 'This account has no workspace.');
+      limiters.reset('login_account', accountKey(data.email));
       return issueSession(user.id, m.memberships.workspaceId);
     },
 

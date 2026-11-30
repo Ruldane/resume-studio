@@ -263,6 +263,7 @@ export function WorkflowGraph({
             const bad = errorsOf(n.id).length > 0;
             const sel = n.id === selectedId;
             const lbl = n.label || n.operation;
+            const shown = lbl.length > 24 ? `${lbl.slice(0, 23)}…` : lbl;
             return (
               // biome-ignore lint/a11y/useSemanticElements: SVG nodes cannot be <button>; role, tabindex and key handling are provided
               <g
@@ -274,7 +275,7 @@ export function WorkflowGraph({
                 role="button"
                 tabIndex={0}
                 aria-pressed={sel}
-                aria-label={`${KIND_LABEL[n.kind]} step: ${lbl}${isGate(n) ? ', mandatory gate' : ''}${n.optional ? ', optional' : ''}${bad ? `, ${errorsOf(n.id).length} problem${errorsOf(n.id).length === 1 ? '' : 's'}` : ''}. Runs after ${n.dependsOn.length ? n.dependsOn.map(labelOf).join(', ') : 'nothing'}.`}
+                aria-label={`${KIND_LABEL[n.kind]}${n.providerId ? ' · own provider' : ''}${isGate(n) ? ' · gate' : ''} ${shown}${shown !== lbl ? `. Full name: ${lbl}` : ''}${isGate(n) ? '. Mandatory gate' : ''}${n.optional ? '. Optional step' : ''}${bad ? `. ${errorsOf(n.id).length} problem${errorsOf(n.id).length === 1 ? '' : 's'}` : ''}. Runs after ${n.dependsOn.length ? n.dependsOn.map(labelOf).join(', ') : 'nothing'}.`}
                 transform={`translate(${p.x} ${p.y})`}
                 className="group cursor-pointer outline-none"
                 onClick={() => setSelectedId(n.id)}
@@ -300,7 +301,7 @@ export function WorkflowGraph({
                   width={NODE_W}
                   height={NODE_H}
                   rx={6}
-                  className={`fill-paper ${bad ? 'stroke-danger' : sel ? 'stroke-accent' : 'stroke-line-strong'} group-focus-visible:stroke-accent`}
+                  className={`fill-surface ${bad ? 'stroke-danger' : sel ? 'stroke-accent' : 'stroke-line-strong'} group-focus-visible:stroke-accent`}
                   strokeWidth={sel || bad ? 2.5 : 1.25}
                   strokeDasharray={n.optional ? '5 3' : undefined}
                 />
@@ -317,9 +318,9 @@ export function WorkflowGraph({
                   {KIND_LABEL[n.kind]}
                   {n.providerId ? ' · own provider' : ''}
                   {isGate(n) ? ' · gate' : ''}
-                </text>
+                </text>{' '}
                 <text x={10} y={40} className="fill-ink text-[13px] font-semibold">
-                  {lbl.length > 24 ? `${lbl.slice(0, 23)}…` : lbl}
+                  {shown}
                 </text>
                 {isGate(n) && <Lock x={NODE_W - 22} y={8} size={12} className="text-copper" aria-hidden />}
               </g>

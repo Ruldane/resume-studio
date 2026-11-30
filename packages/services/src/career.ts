@@ -61,7 +61,10 @@ export interface CareerNoteView {
 export interface CareerDeps {
   db: Db;
   jobs: JobService;
-  providers: Pick<ProviderService, 'resolveRuntime' | 'adapterOptions'>;
+  providers: Pick<
+    ProviderService,
+    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
+  >;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -127,12 +130,21 @@ export function createCareerService(deps: CareerDeps) {
         })),
       },
     });
+    await deps.providers.assertModelBudget(actor.workspaceId);
     const adapter = createModelAdapter(provider.config, {
       ...deps.providers.adapterOptions(),
       ...deps.adapterOptions,
     });
     try {
       const r = await adapter.generateStructured({ system: prompt.system, prompt: prompt.prompt }, schema);
+      await deps.providers.recordModelUsage(actor.workspaceId, {
+        source: 'career',
+        provider: adapter.providerType,
+        model: adapter.model,
+        calls: r.calls,
+        inputTokens: r.usage.inputTokens,
+        outputTokens: r.usage.outputTokens,
+      });
       return { value: r.value, model: adapter.model, contract: `${contract.operation}@${contract.version}` };
     } catch (e) {
       if (e instanceof ProviderError)

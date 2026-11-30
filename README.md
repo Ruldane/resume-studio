@@ -1,19 +1,121 @@
-# Resume Studio — implementation handoff
+# Resume Studio
 
-This package contains an English specification for building the complete application. It is not application source code.
+A self-hosted, evidence-led workbench for preparing job applications. It keeps a private vault of a candidate's own
+sources (CV, LinkedIn text, notes, public GitHub repositories), extracts claims that the candidate confirms, analyses a
+job posting, and helps produce a tailored resume, a cover letter and answers to application questions. Every statement
+in an employer-facing document must trace to confirmed evidence; the app never invents experience and never submits
+anything to an employer. All UI, prompts and generated documents are in English.
 
-- `SPEC.md`: canonical product and engineering specification, design system, architecture, data model, skills, providers, MCP, HR workflow, cover letters, application questions, security, API, tests and milestone plan.
-- `AGENTS.md`: persistent repository instructions for Codex and other coding agents.
-- `CLAUDE.md`: Claude Code entry point importing the shared instructions.
+Specification: [`SPEC.md`](SPEC.md). Agent instructions: [`AGENTS.md`](AGENTS.md). Status and evidence:
+[`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md).
 
-## How to use
+## What is in the box
 
-Extract these four files into the root of your project repository, then open the repository in Codex or Claude Code. Ask:
+- Multiple candidates, each with several career profiles (lenses over the same facts); no data crosses candidates.
+- Evidence vault with span-level provenance, conflict detection and review before anything is used.
+- Job intake from a URL (SSRF-safe fetch) or pasted text, immutable snapshots, requirement matching with
+  direct / partial / missing / unknown grades.
+- Structured resume editor with history, AI proposals you accept or reject, an omission ledger, four templates, live
+  paginated preview, and PDF / DOCX / Markdown / JSON export that is re-parsed and checked against the expected text.
+- Persistent application copilot: cover letter, screening questions with enforced length limits and confirmation of
+  sensitive facts, answer bank, consistency checks, submission packet (never sent for you).
+- AI providers you configure yourself (OpenAI, Anthropic, Z.AI GLM, OpenAI-compatible, Ollama, Gemini, OpenRouter) and a
+  skills registry of portable `SKILL.md` packages (27 built in, community packs importable, scripts never run).
+- Durable workflow runs on a PostgreSQL queue with a worker; MCP server so an external agent can read authorized data and
+  submit proposals without the app holding any model key; MCP client for external read tools.
+- Candidate export, permanent deletion, workspace model-call budget, rate limits, encrypted credentials.
 
-> Read SPEC.md and AGENTS.md in full. Implement Resume Studio according to the specification, starting with M0 and M1. Follow the original Editorial Intelligence Desk design. Build running code, not a mockup. Keep an implementation-status document with tests and acceptance criteria. Continue through the milestones, and do not mark untested integrations as complete.
+## Quick start with Docker Compose
 
-For a later session:
+Requires Docker with Compose v2.
 
-> Read SPEC.md, AGENTS.md and docs/IMPLEMENTATION_STATUS.md. Inspect the current implementation and tests, then continue the next incomplete milestone. Preserve working features and report actual results.
+```bash
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # paste into ENCRYPTION_KEY (and AUTH_SECRET)
+docker compose --profile app up --build
+```
 
-The proposed stack and product name are defaults, not verified dependency integrations. The specification includes external reference links and the assumptions to validate during M0.
+Then open <http://127.0.0.1:3000>. The first start applies migrations and seeds a clearly labeled **synthetic demo
+workspace** (fictional people and companies). On the sign-in page choose **Enter demo**; no paid key is needed, and
+editing, previewing and exporting a resume work without any AI provider. For your own data open `/setup` and create the
+owner account. The stack binds to 127.0.0.1 only.
+
+Full deployment notes (TLS, backups, upgrades, remote use): [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Local development
+
+```bash
+pnpm install                          # Node >= 24.11, pnpm 12.18.0 (npm install -g pnpm@12.18.0)
+docker compose up -d postgres         # PostgreSQL 17 on 127.0.0.1:5433
+cp .env.example .env                  # set ENCRYPTION_KEY
+pnpm db:migrate && pnpm seed:demo
+pnpm dev                              # web on http://127.0.0.1:3000 plus the worker
+```
+
+| Command | What it does |
+|---|---|
+| `pnpm test` | Vitest: unit and integration tests on in-memory PGlite with mocked providers (no network, no keys) |
+| `pnpm lint` / `pnpm typecheck` / `pnpm build` | Biome, TypeScript for every package, production build |
+| `pnpm test:e2e` | Playwright against an already running server (see `apps/web/playwright.config.ts`) |
+| `pnpm db:migrate` / `pnpm seed:demo` | apply migrations / seed the demo workspace (idempotent) |
+| `node scripts/generate-third-party-notices.mjs` | regenerate `licenses/THIRD_PARTY_NOTICES.md` |
+| `scripts/backup.sh`, `scripts/restore.sh` | database and object backups and restore into an empty target |
+
+## Connecting an AI provider
+
+Settings > AI providers. Choose the provider type, enter the model id you want (model ids are never hardcoded), the base
+URL for compatible gateways and your API key. The key is encrypted at rest with `ENCRYPTION_KEY` and never displayed
+again. Run the capability test, tick the data-sharing consent (nothing is sent to a provider without it) and set it as the
+default. There is no automatic fallback to another provider. Local servers (Ollama and similar) need an administrator
+allowlist entry in `ALLOW_LOCAL_PROVIDER_HOSTS`.
+
+Verification status: only Anthropic (`claude-haiku-5-5`) has been exercised live. Z.AI accepted the key but the account
+has no balance. OpenAI, Gemini, OpenRouter and Ollama are covered by mocked contract tests only.
+
+## Connecting an external agent (MCP)
+
+Settings > Integrations shows the endpoint (`<APP_BASE_URL>/api/mcp`, Streamable HTTP). Create a token with an explicit
+candidate list, the scopes you want (`candidates:read`, `jobs:read`, `documents:read`, `proposals:write`,
+`render:draft`) and an expiry; copy it once. Configure your MCP client with the URL and
+`Authorization: Bearer <token>`. The agent can read what the token allows, submit **pending** document proposals and render
+draft previews. It cannot approve, apply or export a final document; you do that in the app. Revoking a token takes effect
+on its next call. Tested with the official SDK in process; no commercial MCP client has been connected yet.
+
+## Security model in brief
+
+- Private workspace, Argon2id passwords, hashed opaque sessions, `SameSite=Lax` cookies plus an Origin check, sign-in and
+  expensive-route rate limits.
+- Authorization lives in services and the database (composite foreign keys), not in prompts: every service call takes an
+  actor with workspace, role and candidate scope; MCP tokens are read-only actors limited to listed candidates.
+- Job pages, repositories, skills, tool output and model output are untrusted: SSRF-safe pinned fetching, bounded archive
+  and upload handling, untrusted-data boundaries in prompts, schema-validated outputs, proposals instead of direct edits.
+- Credentials encrypted with AES-256-GCM; logs and errors redact secrets and ORM parameters; telemetry is off.
+- Workspace model budget (daily and monthly caps) and per-run limits; candidate export and irreversible deletion.
+
+Details, fixes and open items: [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md).
+
+## Limitations
+
+Read [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md). The ones that matter first: most providers and MCP clients are not
+verified live; layout reconstruction is proven only on PDFs this renderer produced; no ATS pass claim is made (checks
+verify that an export parses back to the expected text); skill scripts never run; one owner account per installation
+and no password reset; export, deletion and budget have APIs but no screens yet; demo mode is an anonymous owner of the
+demo workspace and must be off on any reachable server.
+
+## Documentation
+
+| | |
+|---|---|
+| [Implementation status](docs/IMPLEMENTATION_STATUS.md) | milestones, acceptance matrix A01-A25, verified commands |
+| [Feature matrix](docs/FEATURE_MATRIX.md) | F01-F16 status |
+| [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md) | ADR index, records in `docs/adr/` |
+| [Skills registry](docs/SKILLS_REGISTRY.md) | import, audit, pin, select |
+| [Deployment](docs/DEPLOYMENT.md) | Compose, TLS, backup, restore, rotation, troubleshooting |
+| [Security review](docs/SECURITY_REVIEW.md) | findings, fixes, open items |
+| [Known issues](docs/KNOWN_ISSUES.md), [Next steps](docs/NEXT_STEPS.md) | |
+| [Third-party notices](licenses/THIRD_PARTY_NOTICES.md) | dependency licenses, ResumeSkills and font attribution |
+
+## License
+
+The project source is not published under an open-source license (`UNLICENSED` in `package.json`). Third-party licenses are
+listed in `licenses/THIRD_PARTY_NOTICES.md`.

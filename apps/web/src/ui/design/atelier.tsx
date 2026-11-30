@@ -290,8 +290,11 @@ export function Atelier(p: AtelierProps) {
               </Note>
             )}
           </div>
-          <div
+          <section
             ref={box}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable region must be keyboard-focusable to scroll
+            tabIndex={0}
+            aria-label="Rendered page preview"
             className="desk-paper scroll-quiet relative mt-2 max-h-[78vh] min-h-[300px] overflow-auto"
           >
             {preview ? (
@@ -320,7 +323,7 @@ export function Atelier(p: AtelierProps) {
             ) : (
               <div className="m-6 h-72 skeleton" aria-hidden />
             )}
-          </div>
+          </section>
         </section>
       </div>
     </div>

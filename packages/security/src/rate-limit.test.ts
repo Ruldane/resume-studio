@@ -57,3 +57,39 @@ describe('createRateLimiter', () => {
     expect(() => rl.take('a', 0)).toThrow();
   });
 });
+
+describe('route policies', () => {
+  it('keeps one bucket per policy and key, and refills at the documented rate', async () => {
+    const { createRouteLimiters, ROUTE_LIMIT_POLICIES } = await import('./rate-limit');
+    let now = 0;
+    const set = createRouteLimiters(() => now);
+    const cap = ROUTE_LIMIT_POLICIES.login_account.capacity;
+    for (let i = 0; i < cap; i++) expect(set.take('login_account', 'a@example.test').allowed).toBe(true);
+    const denied = set.take('login_account', 'a@example.test');
+    expect(denied.allowed).toBe(false);
+    expect(denied.retryAfterMs).toBeGreaterThan(0);
+    // other key and other policy are independent
+    expect(set.take('login_account', 'b@example.test').allowed).toBe(true);
+    expect(set.take('auth', 'a@example.test').allowed).toBe(true);
+    // 4 per minute => one token every 15 s
+    now = 15_000;
+    expect(set.take('login_account', 'a@example.test').allowed).toBe(true);
+    set.reset('login_account', 'a@example.test');
+    expect(set.take('login_account', 'a@example.test').remaining).toBe(cap - 1);
+  });
+});
+
+describe('peek', () => {
+  it('reports availability without consuming tokens', () => {
+    let now = 0;
+    const rl = createRateLimiter({ capacity: 2, refillPerSec: 1, now: () => now });
+    expect(rl.peek('k')).toBe(true);
+    expect(rl.peek('k')).toBe(true);
+    rl.take('k');
+    rl.take('k');
+    expect(rl.peek('k')).toBe(false);
+    now = 1000;
+    expect(rl.peek('k')).toBe(true);
+    expect(rl.take('k').allowed).toBe(true);
+  });
+});

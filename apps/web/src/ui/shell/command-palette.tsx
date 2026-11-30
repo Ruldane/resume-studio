@@ -53,7 +53,7 @@ export function CommandPalette({ candidates }: { candidates: CandidateOption[] }
         <button
           type="button"
           className="btn btn-outline btn-sm gap-2 hidden md:inline-flex"
-          aria-label="Open command palette"
+          aria-keyshortcuts="Control+K Meta+K"
         >
           <Search size={15} aria-hidden />
           <span className="text-muted font-normal">Search or jump</span>

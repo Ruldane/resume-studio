@@ -4,7 +4,7 @@ import { hostname } from 'node:os';
 import { resolve } from 'node:path';
 import { getDb } from '@resume-studio/db';
 import { closeRenderer } from '@resume-studio/renderer';
-import { createServices, envFromProcess } from '@resume-studio/services';
+import { createServices, envFromProcess, safeErrorMessage } from '@resume-studio/services';
 import { runWorkerLoop } from './loop';
 
 /** Load the repository-root .env (Node built-in loader), like the CLI scripts. */
@@ -73,7 +73,7 @@ main().catch((e) => {
     JSON.stringify({
       service: 'worker',
       message: 'fatal',
-      error: e instanceof Error ? e.message : 'unknown',
+      error: safeErrorMessage(e),
     }),
   );
   process.exit(1);

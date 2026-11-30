@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { EmptyState, InlineError, Note } from '@/ui/feedback';
 import { errorText, useApiData } from './common';
 import { QuestionCard } from './question-card';
+import { ScreenshotImport } from './screenshot-import';
 import type { QuestionView } from './types';
 
 const SAMPLE = `1. Why do you want to work at this company? (max 800 characters)
@@ -106,6 +107,17 @@ export function QuestionsPanel({ applicationId, canWrite }: { applicationId: str
             <p className="text-xs text-muted">Numbering, order and wording are kept as pasted.</p>
           </div>
         </form>
+      )}
+      {canWrite && (
+        <ScreenshotImport
+          applicationId={applicationId}
+          onStored={(r) => {
+            setData({ items: r.items });
+            setNotice(
+              `${r.created} question${r.created === 1 ? '' : 's'} added from the screenshot${r.skippedDuplicates ? `, ${r.skippedDuplicates} already on the list` : ''}. Check the detected type and limit on each card.`,
+            );
+          }}
+        />
       )}
 
       <div aria-live="polite" className="mt-3 max-w-[70ch] space-y-2">

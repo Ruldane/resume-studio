@@ -1062,3 +1062,38 @@ describe('plan and prompt helpers', () => {
     ).toBe(true);
   });
 });
+
+// ───────────────────────────── workspace model budget (M7) ─────────────────────────────
+
+describe('workspace model budget', () => {
+  const request = {
+    candidateId: DEMO_CANDIDATE_ID,
+    operation: 'free_text',
+    request: 'Summarise the evidence.',
+  };
+
+  it('records usage, refuses new runs at the cap, and stops a queued run before the provider is called', async () => {
+    const used0 = (await svc.budget.get(demo)).usage.day.calls;
+    await svc.runs.create(demo, request);
+    await drain();
+    expect((await svc.budget.get(demo)).usage.day.calls).toBe(used0 + 1);
+
+    // A queued run whose workspace cap is then reached fails with budget_exceeded without any provider call.
+    await svc.budget.update(demo, { dailyModelCalls: used0 + 5 });
+    const queued = await svc.runs.create(demo, request);
+    await svc.budget.update(demo, { dailyModelCalls: used0 + 1 });
+    factoryCalls = 0;
+    await drain();
+    expect(factoryCalls).toBe(0);
+    const v = await svc.runs.get(demo, queued.id);
+    expect(v.run.state).toBe('failed');
+    expect(v.run.error?.code).toBe('budget_exceeded');
+
+    // New runs are refused up front with a clear 402-class error.
+    await rejectsWith(svc.runs.create(demo, request), 'budget_exceeded');
+
+    await svc.budget.update(demo, { dailyModelCalls: 300 });
+    await expect(svc.runs.create(demo, request)).resolves.toBeDefined();
+    await drain();
+  });
+});

@@ -381,9 +381,16 @@ function InstructionsPanel({ skill, canWrite }: { skill: SkillDetail; canWrite: 
         </>
       ) : (
         <>
-          <pre className="max-h-[520px] overflow-auto whitespace-pre-wrap break-words rounded-sm border border-line bg-canvas p-3 font-mono text-[13px] leading-relaxed">
-            {skill.source.skillMd ?? skill.current?.instructions}
-          </pre>
+          <section
+            aria-label="Skill instructions"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable region must be keyboard-focusable to scroll
+            tabIndex={0}
+            className="max-h-[520px] overflow-auto rounded-sm border border-line bg-canvas"
+          >
+            <pre className="whitespace-pre-wrap break-words rounded-sm border border-line bg-canvas p-3 font-mono text-[13px] leading-relaxed">
+              {skill.source.skillMd ?? skill.current?.instructions}
+            </pre>
+          </section>
           {skill.origin !== 'user' && (
             <p className="text-sm text-muted">
               Read-only. Fork the skill to edit a local copy; the original stays unchanged and the fork keeps

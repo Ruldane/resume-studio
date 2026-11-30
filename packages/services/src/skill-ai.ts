@@ -24,7 +24,10 @@ import { assemblePrompt } from './run-plan';
 import type { SkillEvaluationHook, SkillService } from './skills';
 
 export interface SkillAiDeps {
-  providers: Pick<ProviderService, 'resolveRuntime' | 'adapterOptions'>;
+  providers: Pick<
+    ProviderService,
+    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
+  >;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
 }
@@ -33,11 +36,25 @@ export function createSkillAi(deps: SkillAiDeps) {
   async function adapterFor(actor: Actor) {
     const provider = await deps.providers.resolveRuntime(actor.workspaceId); // 'unavailable' without a default
     if (!provider.enabled) throw new DomainError('policy_blocked', 'The default AI provider is disabled.');
+    await deps.providers.assertModelBudget(actor.workspaceId);
     return createModelAdapter(provider.config, {
       ...deps.providers.adapterOptions(),
       ...deps.adapterOptions,
     });
   }
+  const recordUsage = (
+    actor: Actor,
+    adapter: Awaited<ReturnType<typeof adapterFor>>,
+    r: { calls: number; usage: { inputTokens?: number; outputTokens?: number } },
+  ) =>
+    deps.providers.recordModelUsage(actor.workspaceId, {
+      source: 'skill_ai',
+      provider: adapter.providerType,
+      model: adapter.model,
+      calls: r.calls,
+      inputTokens: r.usage.inputTokens,
+      outputTokens: r.usage.outputTokens,
+    });
   const wrap = (e: unknown): never => {
     if (e instanceof ProviderError)
       throw new DomainError(
@@ -78,6 +95,7 @@ export function createSkillAi(deps: SkillAiDeps) {
         },
         SkillEvaluateOutput,
       );
+      await recordUsage(actor, adapter, r);
       const v = r.value;
       const blockers = v.findings.filter((f) => f.severity === 'blocker');
       const failed = blockers.length > 0 || v.scores.safety <= 2 || v.scores.evidencePolicy <= 2;
@@ -114,6 +132,7 @@ export function createSkillAi(deps: SkillAiDeps) {
           },
           SkillGenerateOutput,
         );
+        await recordUsage(actor, adapter, r);
         return { value: r.value, model: adapter.model };
       } catch (e) {
         return wrap(e);

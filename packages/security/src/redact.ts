@@ -407,3 +407,19 @@ export function isIgnoredRepoPath(path: string, options: RepoPathOptions = {}): 
   if (options.ignoreLockfiles && LOCKFILES.has(name)) return true;
   return false;
 }
+
+/**
+ * A log-safe description of an unknown error. ORM errors embed the failed SQL and ALL bound parameters in `message`
+ * (for example a whole CV text or a password hash), so those are reduced to the driver's own short message and
+ * SQLSTATE code; everything else is secret-redacted and truncated.
+ */
+export function safeErrorMessage(error: unknown, maxLength = 300): string {
+  if (!(error instanceof Error)) return 'unknown error';
+  if (/^Failed query:/i.test(error.message)) {
+    const cause = (error as { cause?: unknown }).cause as { message?: unknown; code?: unknown } | undefined;
+    const code = typeof cause?.code === 'string' ? ` (${cause.code})` : '';
+    const msg = typeof cause?.message === 'string' ? `: ${cause.message}` : '';
+    return redactSecrets(`Database query failed${code}${msg}`).slice(0, maxLength);
+  }
+  return redactSecrets(error.message).slice(0, maxLength);
+}

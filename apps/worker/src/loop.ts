@@ -7,6 +7,8 @@
  * a step that is already committing finishes its transaction.
  */
 
+import { safeErrorMessage } from '@resume-studio/services';
+
 export interface WorkerLoopOptions {
   workerId: string;
   concurrency: number;
@@ -44,10 +46,10 @@ export async function runWorkerLoop(opts: WorkerLoopOptions): Promise<void> {
           await sleep(opts.pollMs, opts.signal);
         }
       } catch (e) {
-        // Never log the error object itself: it could carry provider detail. The message is already redacted upstream.
+        // Never log the error object itself: it could carry provider detail, and ORM errors embed bound parameters.
         log('worker.error', {
           slot: slotId,
-          message: e instanceof Error ? e.message.slice(0, 200) : 'unknown error',
+          message: safeErrorMessage(e, 200),
         });
         await sleep(backoff, opts.signal);
         backoff = Math.min(backoff * 2, 15_000);

@@ -55,7 +55,10 @@ export function sniffImageType(bytes: Uint8Array): ModelImage['mediaType'] | nul
 
 export interface QuestionImportDeps {
   jobs: Pick<JobService, 'getApplication'>;
-  providers: Pick<ProviderService, 'resolveRuntime' | 'adapterOptions'>;
+  providers: Pick<
+    ProviderService,
+    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
+  >;
   copilot: Pick<CopilotService, 'questions'>;
   adapterOptions?: AdapterOptions;
   db: Parameters<typeof audit>[0];
@@ -122,6 +125,7 @@ export function createQuestionImportService(deps: QuestionImportDeps) {
         request: 'Transcribe the application questions shown in the attached screenshot.',
         skills: [],
       });
+      await deps.providers.assertModelBudget(actor.workspaceId);
       const adapter = createModelAdapter(provider.config, {
         ...deps.providers.adapterOptions(),
         ...deps.adapterOptions,
@@ -138,6 +142,14 @@ export function createQuestionImportService(deps: QuestionImportDeps) {
           },
           QuestionExtractOutput,
         );
+        await deps.providers.recordModelUsage(actor.workspaceId, {
+          source: 'question_import',
+          provider: adapter.providerType,
+          model: adapter.model,
+          calls: r.calls,
+          inputTokens: r.usage.inputTokens,
+          outputTokens: r.usage.outputTokens,
+        });
         await audit(deps.db, actor, 'questions.import_image', { type: 'application', id: app.id }, 'ok', {
           model: adapter.model,
           extracted: r.value.questions.length,

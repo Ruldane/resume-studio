@@ -40,7 +40,7 @@ import {
   WorkflowNode,
 } from '@resume-studio/domain';
 import { renderPdf, verifyArtifact } from '@resume-studio/renderer';
-import { redactObject, redactSecrets } from '@resume-studio/security';
+import { redactObject, safeErrorMessage } from '@resume-studio/security';
 import {
   effectivePermissions,
   HOST_PERMISSIONS,
@@ -601,7 +601,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       'The step failed unexpectedly.',
       false,
       undefined,
-      redactSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200),
+      safeErrorMessage(e, 200),
     );
   }
 
@@ -632,6 +632,13 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         `The model-call budget (${budget.maxModelCalls}) for this run is used up.`,
       );
     }
+    // Workspace-level cap (daily/monthly), checked before every provider call; the per-run cap above is separate.
+    await deps.providers.assertModelBudget(c.run.workspaceId).catch((e: unknown) => {
+      throw new StepFailure(
+        'budget_exceeded',
+        e instanceof Error ? e.message : 'The model budget is used up.',
+      );
+    });
     // A step may name its own provider (explicit workflow configuration, validated at save time); otherwise the
     // run's pinned provider is used. There is never an automatic fallback to another provider.
     const overrideId = c.node.providerId;
@@ -782,6 +789,14 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         };
       }
     }
+    await deps.providers.recordModelUsage(c.run.workspaceId, {
+      source: 'run',
+      provider: adapter.providerType,
+      model: adapter.model,
+      calls,
+      inputTokens: tokens.inputTokens,
+      outputTokens: tokens.outputTokens,
+    });
     return {
       output,
       model: adapter.model,
@@ -1683,6 +1698,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       let provider: Snapshot['provider'] = null;
       if (nodes.some((n) => (n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n))) {
         const p = await deps.providers.resolveRuntime(actor.workspaceId, data.providerId ?? null);
+        await deps.providers.assertModelBudget(actor.workspaceId);
         if (!p.enabled) throw new DomainError('policy_blocked', 'This provider is disabled.');
         if (!p.dataConsent) {
           throw new DomainError(

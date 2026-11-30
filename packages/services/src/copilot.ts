@@ -192,7 +192,10 @@ export interface CopilotDeps {
   storage: ObjectStorage;
   documents: DocumentService;
   jobs: JobService;
-  providers: Pick<ProviderService, 'resolveRuntime' | 'adapterOptions'>;
+  providers: Pick<
+    ProviderService,
+    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
+  >;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -327,6 +330,7 @@ export function createCopilotService(deps: CopilotDeps) {
       answers: input.answers,
       priors: input.priors,
     });
+    await deps.providers.assertModelBudget(actor.workspaceId);
     const adapter = createModelAdapter(provider.config, {
       ...deps.providers.adapterOptions(),
       ...deps.adapterOptions,
@@ -336,6 +340,14 @@ export function createCopilotService(deps: CopilotDeps) {
         { system: prompt.system, prompt: [prompt.prompt, ...(input.extraBlocks ?? [])].join('\n\n') },
         schema,
       );
+      await deps.providers.recordModelUsage(actor.workspaceId, {
+        source: 'copilot',
+        provider: adapter.providerType,
+        model: adapter.model,
+        calls: r.calls,
+        inputTokens: r.usage.inputTokens,
+        outputTokens: r.usage.outputTokens,
+      });
       return {
         value: r.value,
         model: adapter.model,

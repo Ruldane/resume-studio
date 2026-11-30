@@ -1,9 +1,10 @@
-import { ArrowUpRight, FileText, Layers3 } from 'lucide-react';
+import { ArrowUpRight, FileText, Layers3, Scale } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStudioContext } from '@/server/context';
 import { EmptyState } from '@/ui/feedback';
 import { Crumbs } from '@/ui/shell/shell';
+import { NewApplication } from '../applications/new-application';
 
 export const metadata: Metadata = { title: 'Desk' };
 
@@ -31,10 +32,13 @@ export default async function DeskPage() {
       </EmptyState>
     );
   }
-  const [profiles, docs] = await Promise.all([
+  const [profiles, docs, apps, counts] = await Promise.all([
     services.candidates.listProfiles(actor, current.id),
     services.documents.list(actor, { candidateId: current.id }),
+    services.jobs.listApplications(actor, { candidateId: current.id }),
+    services.evidence.statusCounts(actor, current.id),
   ]);
+  const toReview = counts.proposed ?? 0;
   const master = docs.find((d) => d.isMaster) ?? docs.find((d) => d.kind === 'resume');
   const firstName = current.displayName.split(' ')[0];
 
@@ -53,14 +57,19 @@ export default async function DeskPage() {
           </h1>
           <p className="mt-4 text-muted max-w-[58ch]">
             Working as <strong className="text-ink">{current.displayName}</strong>
-            {current.headline ? ` — ${current.headline}` : ''}. Job analysis, evidence matching and the
-            Copilot arrive in the next milestone; today you can maintain {firstName}'s master resume, preview
-            the real pages and export verified files.
+            {current.headline ? ` — ${current.headline}` : ''}. Paste a posting to open a case file: the role
+            is read, matched against {firstName}&apos;s confirmed evidence only, and turned into a resume,
+            letter and answers you approve one by one.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
+            <NewApplication
+              candidateId={current.id}
+              candidateName={current.displayName}
+              profiles={profiles.map((p) => ({ id: p.id, title: p.title, isDefault: p.isDefault }))}
+            />
             {master ? (
-              <Link href={`/documents/${master.id}`} className="btn btn-primary">
+              <Link href={`/documents/${master.id}`} className="btn btn-outline">
                 <FileText size={16} aria-hidden /> Open master resume
               </Link>
             ) : (
@@ -71,6 +80,40 @@ export default async function DeskPage() {
             <Link href={`/candidates/${current.id}`} className="btn btn-outline">
               <Layers3 size={16} aria-hidden /> Candidate atlas
             </Link>
+          </div>
+
+          <div className="mt-12">
+            <div className="flex items-baseline justify-between border-b hairline pb-2">
+              <h2 className="text-[20px] font-semibold">Case files</h2>
+              <Link href="/applications" className="text-sm text-muted hover:text-ink">
+                All applications
+              </Link>
+            </div>
+            {apps.length === 0 ? (
+              <p className="py-6 text-sm text-muted">
+                No applications yet. Paste a job posting above to start one.
+              </p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {apps.slice(0, 4).map((a) => (
+                  <li key={a.id}>
+                    <Link
+                      href={`/applications/${a.id}`}
+                      className="group flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5"
+                    >
+                      <span className="font-semibold group-hover:text-accent">{a.jobTitle}</span>
+                      <span className="text-sm text-muted">{a.company}</span>
+                      <span className="stamp stamp-muted">{a.status}</span>
+                      <ArrowUpRight
+                        size={15}
+                        className="ml-auto text-muted group-hover:text-accent shrink-0"
+                        aria-hidden
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="mt-12">
@@ -136,6 +179,22 @@ export default async function DeskPage() {
               className="mt-4 inline-block text-sm font-semibold text-accent"
             >
               Manage profiles
+            </Link>
+          </div>
+          <div className="sheet p-5">
+            <p className="eyebrow">Evidence inbox</p>
+            <p className="mt-2 flex items-center gap-2 text-sm">
+              <Scale size={16} className="text-copper shrink-0" aria-hidden />
+              <span>
+                <span className="numeral font-semibold">{toReview}</span> {toReview === 1 ? 'fact' : 'facts'}{' '}
+                waiting for your review
+              </span>
+            </p>
+            <Link
+              href={`/candidates/${current.id}/evidence`}
+              className="mt-3 inline-block text-sm font-semibold text-accent"
+            >
+              Open the evidence vault
             </Link>
           </div>
           <div className="border-l-2 border-copper pl-4">

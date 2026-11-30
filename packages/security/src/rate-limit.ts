@@ -24,6 +24,8 @@ export interface RateLimitResult {
 
 export interface RateLimiter {
   take(key: string, cost?: number): RateLimitResult;
+  /** Whether `cost` tokens are currently available, without consuming any. */
+  peek(key: string, cost?: number): boolean;
   reset(key: string): void;
   size(): number;
 }
@@ -78,11 +80,67 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
           : Math.ceil(((cost - b.tokens) / refillPerSec) * 1000);
       return { allowed: false, remaining: Math.floor(b.tokens + 1e-9), retryAfterMs };
     },
+    peek(key, cost = 1) {
+      const b = buckets.get(key);
+      if (!b) return cost <= capacity;
+      const elapsed = Math.max(0, now() - b.updated) / 1000;
+      return Math.min(capacity, b.tokens + elapsed * refillPerSec) + 1e-9 >= cost;
+    },
     reset(key) {
       buckets.delete(key);
     },
     size() {
       return buckets.size;
     },
+  };
+}
+
+// ───────────────────────────── named route policies ─────────────────────────────
+
+/**
+ * Named limiter policies used by the HTTP layer (one place to read and tune them). Each policy is a token bucket:
+ * `capacity` is the burst, `perMinute` the sustained rate. Keys are chosen by the caller (user id, token id or client).
+ * Single-process memory: with several web instances the effective limit is per instance.
+ */
+export const ROUTE_LIMIT_POLICIES = {
+  /** Login, setup and demo entry, keyed by client address. */
+  auth: { capacity: 20, perMinute: 6 },
+  /** Login attempts keyed by account email (wrong-password brute force). Reset on success. */
+  login_account: { capacity: 8, perMinute: 4 },
+  /** File uploads and other large bodies. */
+  upload: { capacity: 20, perMinute: 6 },
+  /** Routes that make the server fetch a remote URL (job pages, GitHub). */
+  outbound_fetch: { capacity: 30, perMinute: 12 },
+  /** Provider/MCP connection tests and external tool calls (cost and SSRF surface). */
+  integration_test: { capacity: 10, perMinute: 4 },
+  /** Starting model runs, copilot drafts and skill generation (cost). */
+  model_work: { capacity: 40, perMinute: 20 },
+  /** Failed MCP bearer authentication, keyed by client address. */
+  mcp_auth_failure: { capacity: 20, perMinute: 6 },
+} as const;
+
+export type RoutePolicyName = keyof typeof ROUTE_LIMIT_POLICIES;
+
+export interface RouteLimiterSet {
+  take(policy: RoutePolicyName, key: string): RateLimitResult;
+  peek(policy: RoutePolicyName, key: string): boolean;
+  reset(policy: RoutePolicyName, key: string): void;
+}
+
+export function createRouteLimiters(now?: () => number): RouteLimiterSet {
+  const limiters = new Map<RoutePolicyName, RateLimiter>();
+  const get = (policy: RoutePolicyName) => {
+    let l = limiters.get(policy);
+    if (!l) {
+      const p = ROUTE_LIMIT_POLICIES[policy];
+      l = createRateLimiter({ capacity: p.capacity, refillPerSec: p.perMinute / 60, now });
+      limiters.set(policy, l);
+    }
+    return l;
+  };
+  return {
+    take: (policy, key) => get(policy).take(key),
+    peek: (policy, key) => get(policy).peek(key),
+    reset: (policy, key) => get(policy).reset(key),
   };
 }

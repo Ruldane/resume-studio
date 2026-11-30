@@ -204,5 +204,13 @@ describe('document drafts, versions and the approval gate', () => {
       svc.documents.resolveProposal(demo, stale.id, { accept: [0], baseRevision: cur.draftRevision }),
       'stale_revision',
     );
+    // Rejecting never changes the document, so a stale (or outdated) proposal can always be dismissed.
+    const after = await svc.documents.get(demo, docId);
+    const rej = await svc.documents.resolveProposal(demo, stale.id, {
+      accept: [],
+      baseRevision: after.draftRevision,
+    });
+    expect(rej.status).toBe('rejected');
+    expect((await svc.documents.get(demo, docId)).draftRevision).toBe(after.draftRevision);
   });
 });

@@ -2,6 +2,7 @@ import type { AdapterOptions } from '@resume-studio/ai';
 import type { Db } from '@resume-studio/db';
 import type { SecretBox } from '@resume-studio/security';
 import { createAuthService } from './auth';
+import { createBudgetService } from './budget';
 import { createCandidateService } from './candidates';
 import { createCareerService } from './career';
 import { createConversationService } from './conversations';
@@ -13,6 +14,7 @@ import { createJobService } from './jobs';
 import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connections';
 import { createMcpTokenService } from './mcp-tokens';
 import { createPacketExtrasService } from './packet-extras';
+import { createPrivacyService } from './privacy';
 import { createProviderService, type ProviderDeps } from './providers';
 import { createQuestionImportService } from './question-import';
 import { createReviewService, type RenderParse } from './review';
@@ -23,9 +25,12 @@ import { createLocalStorage, type ObjectStorage } from './storage';
 import { createTailorService } from './tailor';
 import { createWorkflowService } from './workflows';
 
+// Log-safe error text for apps that do not depend on the security package directly (worker).
+export { safeErrorMessage } from '@resume-studio/security';
 export * from './actor';
 export * from './audit';
 export * from './auth';
+export * from './budget';
 export * from './candidates';
 export * from './career';
 export * from './conversations';
@@ -38,6 +43,8 @@ export * from './jobs';
 export * from './mcp-connections';
 export * from './mcp-tokens';
 export * from './packet-extras';
+export * from './privacy';
+export * from './provider-fetch';
 export * from './providers';
 export * from './question-import';
 export * from './review';
@@ -100,6 +107,7 @@ export function createServices(
   const evidence = createEvidenceService(db, storage);
   const jobs = createJobService(db);
   const providers = createProviderService(db, {
+    now: extra.runs?.now,
     ...extra.providers,
     secretBox: extra.secretBox ? () => extra.secretBox as SecretBox : extra.providers?.secretBox,
   });
@@ -156,6 +164,8 @@ export function createServices(
     storage,
     env,
     auth: createAuthService(db, env),
+    budget: createBudgetService(db, { now: extra.runs?.now }),
+    privacy: createPrivacyService({ db, storage, now: extra.runs?.now }),
     candidates: createCandidateService(db),
     conversations: createConversationService(db, { runs }),
     mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),

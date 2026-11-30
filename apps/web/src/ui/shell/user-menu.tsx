@@ -20,7 +20,7 @@ export function UserMenu({ name, isDemo }: { name: string; isDemo: boolean }) {
         <button
           type="button"
           className="btn btn-ghost btn-icon btn-sm font-mono text-[11px] border hairline"
-          aria-label={`Account: ${name}`}
+          aria-label={`${initials} · Account: ${name}`}
         >
           {initials}
         </button>

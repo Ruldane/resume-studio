@@ -153,7 +153,7 @@ export function StyleControls({
                 <span className="block text-sm font-semibold">{t.name}</span>
                 <span className="block text-[11px] leading-snug text-muted">{t.tagline}</span>
                 <span
-                  className={`stamp mt-1 ${t.singleColumn ? 'stamp-muted' : 'stamp-copper'}`}
+                  className={`stamp mt-1 max-w-full whitespace-normal ${t.singleColumn ? 'stamp-muted' : 'stamp-copper'}`}
                   title={t.parseNote}
                 >
                   {t.singleColumn ? 'Single column' : 'Two columns: parsing caution'}

@@ -127,6 +127,11 @@
     letter-spacing: -0.01em;
     font-weight: 600;
   }
+  /* A grid without an explicit column template must not size itself to its widest child (that is what
+     pushed single-column layouts past the viewport on phones). Utilities such as lg:grid-cols-* still win. */
+  .grid:not(.grid-flow-col) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   button,
   [role="button"] {
     cursor: pointer;

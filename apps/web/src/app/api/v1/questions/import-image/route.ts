@@ -1,6 +1,6 @@
 import { DomainError } from '@resume-studio/domain';
 import { MAX_QUESTION_IMAGE_BYTES } from '@resume-studio/services';
-import { readJson, route } from '@/server/api';
+import { readFormCapped, readJson, route } from '@/server/api';
 
 /**
  * Consented screenshot import of employer questions (SPEC 12.2).
@@ -15,7 +15,7 @@ export const POST = route(async ({ req, actor, services }) => {
     const len = Number(req.headers.get('content-length') ?? '0');
     if (len > MAX_QUESTION_IMAGE_BYTES + 64 * 1024)
       throw new DomainError('payload_too_large', 'The screenshot is larger than 4 MB.');
-    const form = await req.formData();
+    const form = await readFormCapped(req, MAX_QUESTION_IMAGE_BYTES + 64 * 1024);
     const file = form.get('file');
     if (!(file instanceof File)) throw new DomainError('validation_failed', 'Attach a screenshot file.');
     if (file.size > MAX_QUESTION_IMAGE_BYTES)

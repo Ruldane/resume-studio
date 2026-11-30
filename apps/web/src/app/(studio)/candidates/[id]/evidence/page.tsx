@@ -8,8 +8,15 @@ import { EvidenceWorkbench } from './workbench';
 
 export const metadata: Metadata = { title: 'Evidence vault' };
 
-export default async function EvidencePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EvidencePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ claim?: string }>;
+}) {
   const { id } = await params;
+  const { claim: linkedClaim } = await searchParams;
   const { actor, services } = await getStudioContext();
   const candidate = await services.candidates.get(actor, id).catch(() => null);
   if (!candidate) notFound();
@@ -91,6 +98,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
         canWrite={actor.role !== 'viewer'}
         claims={claims}
         sources={sourceItems}
+        initialClaimId={linkedClaim ?? null}
       />
     </div>
   );

@@ -12,9 +12,7 @@ export function MobileNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const nav = enabledNav();
-  const primary = nav
-    .filter((n) => ['/desk', '/applications', '/candidates', '/documents'].includes(n.href))
-    .slice(0, 3);
+  const primary = nav.filter((n) => ['/desk', '/applications', '/documents'].includes(n.href)).slice(0, 3);
   const rest = nav.filter((n) => !primary.includes(n));
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
