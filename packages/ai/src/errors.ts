@@ -19,6 +19,7 @@ import {
 export const PROVIDER_ERROR_KINDS = [
   'invalid_key',
   'rate_limited',
+  'quota_exceeded',
   'model_not_found',
   'timeout',
   'network',
@@ -43,6 +44,8 @@ const USER_MESSAGES: Record<ProviderErrorKind, string> = {
   invalid_key:
     'The provider rejected the API key (unauthorised or forbidden). Check the key and its permissions.',
   rate_limited: 'The provider rate limit was reached.',
+  quota_exceeded:
+    'The provider account has no remaining balance or quota. Add credit or change the plan, then test again.',
   model_not_found:
     'The provider does not know this model ID. Check the model name configured for this provider.',
   timeout: 'The provider did not answer in time.',
@@ -129,10 +132,15 @@ const CONTENT_FILTER_RE =
   /content[_ -]?(filter|policy)|contentfilter|moderation|safety system|responsible[_ ]?ai/i;
 const MODEL_MISSING_RE =
   /model[_ ]?not[_ ]?found|(model|deployment)[^.]{0,80}(does not exist|not exist|not found|unknown|invalid|not supported)|no such model/i;
+/** Empty balance / exhausted quota (OpenAI insufficient_quota, Anthropic credit balance, Z.AI code 1113). */
+const QUOTA_RE =
+  /insufficient[_ ]?(quota|balance|funds)|credit balance is too low|no resource package|"code":"1113"|recharge|billing (hard )?limit|exceeded your current quota/i;
 const AUTH_RE = /authentication|invalid[_ ]?api[_ ]?key|unauthori[sz]ed|incorrect api key|invalid x-api-key/i;
 
 function classifyHttp(status: number | undefined, body: string): ProviderErrorKind | undefined {
   if (status === undefined) return undefined;
+  if (status === 402) return 'quota_exceeded';
+  if ((status === 429 || status === 400 || status === 403) && QUOTA_RE.test(body)) return 'quota_exceeded';
   if (status === 401 || status === 403) return 'invalid_key';
   if (status === 429) return 'rate_limited';
   if (status === 404) return 'model_not_found';

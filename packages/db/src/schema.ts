@@ -528,6 +528,10 @@ export const documents = pgTable(
     draftHash: text('draft_hash').notNull(),
     currentVersionId: uuid('current_version_id'),
     approvedVersionId: uuid('approved_version_id'),
+    /** Document this one was forked from (the candidate master for a tailored resume). Same candidate, checked by the service. */
+    baseDocumentId: uuid('base_document_id'),
+    /** Immutable snapshot of the base at fork time: the omission ledger compares against this, not the live base. */
+    baseVersionId: uuid('base_version_id'),
     createdAt: created(),
     updatedAt: updated(),
   },

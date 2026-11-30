@@ -8,12 +8,23 @@
  *  - a run event for every call, successful or not.
  */
 
+import { DraftOperation } from '@resume-studio/ai';
 import { type DbOrTx, documents } from '@resume-studio/db';
-import { blockHash, findBlock, listBlocks } from '@resume-studio/documents';
+import {
+  blockHash,
+  collectIds,
+  findBlock,
+  findEntry,
+  findSection,
+  listBlocks,
+  uniqueLocalId,
+} from '@resume-studio/documents';
 import {
   type AnyDocument,
+  Id,
   type ProposalOperation,
   ProposalOperation as ProposalOperationSchema,
+  ResumeEntry,
 } from '@resume-studio/domain';
 import { redactObject } from '@resume-studio/security';
 import { eq } from 'drizzle-orm';
@@ -32,7 +43,14 @@ export interface ClaimLite {
 export interface JobLite {
   title: string;
   company: string;
-  requirements: Array<{ id: string; phrase: string; priority: string; weight: number }>;
+  requirements: Array<{
+    id: string;
+    phrase: string;
+    priority: string;
+    weight: number;
+    canonical?: string;
+    type?: string;
+  }>;
   postingText: string;
 }
 
@@ -85,11 +103,14 @@ export interface RejectedEdit {
     | 'duplicate_block'
     | 'no_supporting_claim'
     | 'unknown_claim'
-    | 'unsupported_number';
+    | 'unsupported_number'
+    | 'target_not_found'
+    | 'target_locked'
+    | 'invalid_operation';
 }
 
 const NUMBER_RE = /\d[\d.,]*\d%?|\d%?/g;
-const numbersIn = (text: string) =>
+export const numbersIn = (text: string) =>
   new Set((text.match(NUMBER_RE) ?? []).map((n) => n.replace(/[.,]+$/, '')));
 
 /**
@@ -160,6 +181,283 @@ export function buildEditOperations(
   return { operations, rejected };
 }
 
+// ───────────────────────────── typed draft operations (deterministic guard) ─────────────────────────────
+
+export interface DraftBuildOptions {
+  /** Requirement ids of the run job. Model-supplied requirement refs outside this set are dropped. */
+  requirementIds?: ReadonlySet<string>;
+}
+
+/**
+ * Turns model draft operations into typed `ProposalOperation`s the user can accept one by one. The host generates
+ * every id, computes every `oldHash`, derives claim refs for removals from the block itself and verifies:
+ * the target exists and is unlocked, every cited claim is a confirmed claim of this candidate, at least one claim is
+ * cited for any added or rewritten text, and no number appears that the cited claims (and, for rewrites, the
+ * original text) do not contain. Anything else is dropped and reported; the model cannot widen the evidence set.
+ */
+export function buildDraftOperations(
+  doc: AnyDocument,
+  allowedClaims: ReadonlyMap<string, ClaimLite>,
+  ops: readonly DraftOperation[],
+  opts: DraftBuildOptions = {},
+): { operations: ProposalOperation[]; rejected: RejectedEdit[] } {
+  const operations: ProposalOperation[] = [];
+  const rejected: RejectedEdit[] = [];
+  const touched = new Set<string>();
+  const taken = new Set(collectIds(doc));
+  const movedSections = new Set<string>();
+  const reqs = (ids: readonly string[]) =>
+    [...new Set(ids)].filter((id) => Id.safeParse(id).success && (opts.requirementIds?.has(id) ?? false));
+
+  const claimNumbers = (ids: readonly string[]) =>
+    new Set(ids.flatMap((id) => [...numbersIn(allowedClaims.get(id)?.valueText ?? '')]));
+  const novelNumbers = (texts: readonly string[], known: ReadonlySet<string>) =>
+    texts.flatMap((t) => [...numbersIn(t)]).filter((n) => !known.has(n));
+  const newId = (prefix: string) => {
+    const id = uniqueLocalId(prefix, taken);
+    taken.add(id);
+    return id;
+  };
+
+  for (const op of ops) {
+    const target =
+      op.op === 'moveSection'
+        ? op.sectionId
+        : op.op === 'insertBlock'
+          ? op.entryId
+          : op.op === 'addEntry'
+            ? op.entry.title
+            : op.blockId;
+    const reject = (reason: RejectedEdit['reason']) =>
+      rejected.push({ blockId: target.slice(0, 80), reason });
+
+    /** Returns the de-duplicated citations, or null after recording why the operation cannot be verified. */
+    const checkCitations = (claimIds: readonly string[]): string[] | null => {
+      const cited = [...new Set(claimIds)];
+      if (cited.length === 0) {
+        reject('no_supporting_claim');
+        return null;
+      }
+      if (cited.some((id) => !allowedClaims.has(id))) {
+        reject('unknown_claim');
+        return null;
+      }
+      return cited;
+    };
+
+    switch (op.op) {
+      case 'replaceText': {
+        if (touched.has(op.blockId)) {
+          reject('duplicate_block');
+          break;
+        }
+        const r = buildEditOperations(doc, allowedClaims, [op]);
+        if (r.rejected.length > 0) {
+          rejected.push(...r.rejected);
+          break;
+        }
+        touched.add(op.blockId);
+        for (const o of r.operations) {
+          operations.push(
+            o.op === 'replaceText'
+              ? ProposalOperationSchema.parse({ ...o, requirementIds: reqs(op.requirementIds) })
+              : o,
+          );
+        }
+        break;
+      }
+      case 'removeBlock': {
+        if (touched.has(op.blockId)) {
+          reject('duplicate_block');
+          break;
+        }
+        const ref = findBlock(doc, op.blockId);
+        if (!ref) {
+          reject('block_not_found');
+          break;
+        }
+        if (ref.effectiveLocked) {
+          reject('block_locked');
+          break;
+        }
+        touched.add(op.blockId);
+        operations.push(
+          ProposalOperationSchema.parse({
+            op: 'removeBlock',
+            blockId: op.blockId,
+            oldHash: blockHash(ref.block),
+            rationale: op.rationale,
+            // Provenance of the removed text, so the omission ledger can attach this rationale to its claims.
+            claimIds: ref.block.claimIds.filter((id) => Id.safeParse(id).success),
+            risk: 'medium',
+          }),
+        );
+        break;
+      }
+      case 'insertBlock': {
+        if (doc.kind !== 'resume') {
+          reject('invalid_operation');
+          break;
+        }
+        const section = findSection(doc, op.sectionId);
+        const entry = findEntry(doc, op.entryId);
+        if (!section || !entry || entry.section.id !== section.section.id) {
+          reject('target_not_found');
+          break;
+        }
+        if (entry.effectiveLocked) {
+          reject('target_locked');
+          break;
+        }
+        const cited = checkCitations(op.claimIds);
+        if (!cited) break;
+        if (novelNumbers([op.text], claimNumbers(cited)).length > 0) {
+          reject('unsupported_number');
+          break;
+        }
+        const list = entry.entry[op.field];
+        const after =
+          op.afterBlockId !== null && list.some((b) => b.id === op.afterBlockId)
+            ? op.afterBlockId
+            : (list.at(-1)?.id ?? null);
+        operations.push(
+          ProposalOperationSchema.parse({
+            op: 'insertBlock',
+            container: { area: 'entry', sectionId: op.sectionId, entryId: op.entryId, field: op.field },
+            afterBlockId: after,
+            block: {
+              id: newId('blk'),
+              kind: op.field === 'bullets' ? 'bullet' : 'paragraph',
+              text: op.text,
+              claimIds: cited,
+              requirementIds: reqs(op.requirementIds),
+              locked: false,
+            },
+            rationale: op.rationale,
+            claimIds: cited,
+            requirementIds: reqs(op.requirementIds),
+            risk: numbersIn(op.text).size > 0 ? 'medium' : 'low',
+          }),
+        );
+        break;
+      }
+      case 'addEntry': {
+        if (doc.kind !== 'resume') {
+          reject('invalid_operation');
+          break;
+        }
+        const section = findSection(doc, op.sectionId);
+        if (!section) {
+          reject('target_not_found');
+          break;
+        }
+        if (section.section.locked) {
+          reject('target_locked');
+          break;
+        }
+        const e = op.entry;
+        const bulletCitations: string[][] = [];
+        let bad = false;
+        for (const b of e.bullets) {
+          const c = checkCitations(b.claimIds);
+          if (!c) {
+            bad = true;
+            break;
+          }
+          bulletCitations.push(c);
+        }
+        if (bad) break;
+        const cited = checkCitations([...op.claimIds, ...bulletCitations.flat()]);
+        if (!cited) break;
+        const texts = [
+          e.title,
+          e.organization ?? '',
+          e.subtitle ?? '',
+          ...e.description,
+          ...e.bullets.map((b) => b.text),
+          ...e.items,
+        ];
+        if (novelNumbers(texts, claimNumbers(cited)).length > 0) {
+          reject('unsupported_number');
+          break;
+        }
+        const after =
+          op.afterEntryId !== null && section.section.entries.some((x) => x.id === op.afterEntryId)
+            ? op.afterEntryId
+            : (section.section.entries.at(-1)?.id ?? null);
+        const block = (kind: 'bullet' | 'paragraph', text: string, claimIds: string[]) => ({
+          id: newId('blk'),
+          kind,
+          text,
+          claimIds,
+          requirementIds: [] as string[],
+          locked: false,
+        });
+        const entry = ResumeEntry.safeParse({
+          id: newId('ent'),
+          kind: e.kind,
+          title: e.title,
+          organization: e.organization,
+          subtitle: e.subtitle,
+          description: e.description.map((t) => block('paragraph', t, cited)),
+          bullets: e.bullets.map((b, i) => block('bullet', b.text, bulletCitations[i] ?? cited)),
+          items: e.items,
+          claimIds: cited,
+          locked: false,
+        });
+        if (!entry.success) {
+          reject('invalid_operation');
+          break;
+        }
+        operations.push(
+          ProposalOperationSchema.parse({
+            op: 'addEntry',
+            sectionId: op.sectionId,
+            afterEntryId: after,
+            entry: entry.data,
+            rationale: op.rationale,
+            claimIds: cited,
+            requirementIds: reqs(op.requirementIds),
+            risk: texts.some((t) => numbersIn(t).size > 0) ? 'medium' : 'low',
+          }),
+        );
+        break;
+      }
+      case 'moveSection': {
+        if (doc.kind !== 'resume') {
+          reject('invalid_operation');
+          break;
+        }
+        const section = findSection(doc, op.sectionId);
+        if (!section) {
+          reject('target_not_found');
+          break;
+        }
+        if (section.section.locked) {
+          reject('target_locked');
+          break;
+        }
+        if (op.toIndex >= doc.sections.length || movedSections.has(op.sectionId)) {
+          reject('invalid_operation');
+          break;
+        }
+        movedSections.add(op.sectionId);
+        operations.push(
+          ProposalOperationSchema.parse({
+            op: 'moveSection',
+            sectionId: op.sectionId,
+            toIndex: op.toIndex,
+            rationale: op.rationale,
+            risk: 'low',
+          }),
+        );
+        break;
+      }
+    }
+  }
+  return { operations, rejected };
+}
+
 // ───────────────────────────── broker ─────────────────────────────
 
 export type ToolDenialCode =
@@ -192,7 +490,7 @@ export interface ToolContext {
   /** Present only while committing a step: writes made by tools join the step's transaction. */
   tx?: DbOrTx;
   /** Data read before the commit transaction opened (avoids extra connections while a transaction is held). */
-  prefetched?: { document?: DocumentLite; claims?: ClaimLite[] };
+  prefetched?: { document?: DocumentLite; claims?: ClaimLite[]; requirementIds?: ReadonlySet<string> };
 }
 
 export interface BrokerTool<A = unknown, R = unknown> {
@@ -263,10 +561,28 @@ export const HOST_TOOLS: ReadonlyArray<BrokerTool> = [
         title: doc.title,
         kind: doc.kind,
         revision: doc.draftRevision,
+        sections:
+          doc.content.kind === 'resume'
+            ? doc.content.sections.map((s) => ({
+                id: s.id,
+                kind: s.kind,
+                label: s.label,
+                locked: s.locked,
+                entries: s.entries.map((e) => ({
+                  id: e.id,
+                  kind: e.kind,
+                  title: e.title,
+                  organization: e.organization ?? null,
+                  locked: e.locked || s.locked,
+                })),
+              }))
+            : [],
         blocks: listBlocks(doc.content).map((b) => ({
           id: b.block.id,
           kind: b.block.kind,
           text: b.block.text,
+          sectionId: b.sectionId ?? null,
+          entryId: b.entryId ?? null,
           locked: b.effectiveLocked,
           hash: blockHash(b.block),
           path: b.path,
@@ -296,12 +612,20 @@ export const HOST_TOOLS: ReadonlyArray<BrokerTool> = [
               claimIds: z.array(z.string().max(80)).max(12),
             }),
           )
-          .max(50),
+          .max(50)
+          .default([]),
+        operations: z.array(DraftOperation).max(50).default([]),
       })
       .strict(),
     run: async (
       ctx,
-      args: { documentId?: string; baseRevision: number; summary: string; edits: ModelEdit[] },
+      args: {
+        documentId?: string;
+        baseRevision: number;
+        summary: string;
+        edits: ModelEdit[];
+        operations: DraftOperation[];
+      },
     ) => {
       if (!ctx.tx || !ctx.proposals)
         throw new ToolDeniedError('unavailable', 'Proposals can only be written while committing a step.');
@@ -325,7 +649,19 @@ export const HOST_TOOLS: ReadonlyArray<BrokerTool> = [
       const claimList =
         ctx.prefetched?.claims ?? (await ctx.data.listConfirmedClaims(ctx.actor, ctx.candidateId));
       const claims = new Map(claimList.map((c) => [c.id, c]));
-      const { operations, rejected } = buildEditOperations(doc.content, claims, args.edits);
+      const fromEdits = buildEditOperations(doc.content, claims, args.edits);
+      const fromDraft = buildDraftOperations(
+        doc.content,
+        claims,
+        // A block already edited through `edits` is not edited a second time.
+        args.operations.filter(
+          (o) =>
+            !('blockId' in o) || !fromEdits.operations.some((x) => 'blockId' in x && x.blockId === o.blockId),
+        ),
+        { requirementIds: ctx.prefetched?.requirementIds },
+      );
+      const operations = [...fromEdits.operations, ...fromDraft.operations];
+      const rejected = [...fromEdits.rejected, ...fromDraft.rejected];
       if (operations.length === 0) return { proposalId: null as string | null, accepted: 0, rejected };
       const created = await ctx.proposals.create(ctx.tx, ctx.actor, doc.id, {
         baseRevision: doc.draftRevision,

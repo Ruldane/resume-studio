@@ -138,6 +138,19 @@ describe('error classification through the real SDK stack (scripted fetch)', () 
     expect(err.retryAfterMs).toBe(12_000);
   });
 
+  it('429/402 for an empty balance or exhausted quota -> quota_exceeded, not retryable', async () => {
+    for (const [status, body] of [
+      [429, '{"error":{"code":"1113","message":"Insufficient balance or no resource package. Please recharge."}}'],
+      [429, '{"error":{"type":"insufficient_quota","message":"You exceeded your current quota"}}'],
+      [400, '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}'],
+      [402, 'Payment required'],
+    ] as const) {
+      const err = (await run(httpError(status, body)).p) as ProviderError;
+      expect(err.kind, body).toBe('quota_exceeded');
+      expect(err.retryable).toBe(false);
+    }
+  });
+
   it('404 -> model_not_found; 400 with a missing-model message -> model_not_found', async () => {
     expect(((await run(httpError(404, 'The model `nope` does not exist')).p) as ProviderError).kind).toBe(
       'model_not_found',

@@ -62,6 +62,8 @@ export const CreateDocumentInput = z.object({
   title: z.string().trim().min(1).max(160),
   isMaster: z.boolean().default(false),
   content: AnyDocument,
+  /** Document this one is forked from (same candidate). Its current content is snapshotted as the ledger base. */
+  baseDocumentId: z.uuid().optional(),
 });
 
 export const SaveDraftInput = z.object({ content: AnyDocument, revision: z.number().int().positive() });
@@ -153,6 +155,7 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           kind: documents.kind,
           title: documents.title,
           isMaster: documents.isMaster,
+          baseDocumentId: documents.baseDocumentId,
           status: documents.status,
           draftRevision: documents.draftRevision,
           updatedAt: documents.updatedAt,
@@ -177,6 +180,14 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         throw new DomainError('bad_request', 'Content candidate or kind does not match the document.');
       }
       return db.transaction(async (tx) => {
+        let baseVersionId: string | null = null;
+        if (data.baseDocumentId) {
+          // Ownership is checked here; the base must be a document of the same candidate and kind.
+          const base = await load(tx, actor, data.baseDocumentId);
+          if (base.candidateId !== data.candidateId || base.kind !== data.kind)
+            throw new DomainError('bad_request', 'The base document does not match this candidate or kind.');
+          baseVersionId = (await snapshot(tx, actor, base, 'Fork base')).id;
+        }
         const [row] = await tx
           .insert(documents)
           .values({
@@ -188,6 +199,8 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
             isMaster: data.isMaster,
             draft: data.content,
             draftHash: documentHash(data.content),
+            baseDocumentId: data.baseDocumentId ?? null,
+            baseVersionId,
           })
           .returning();
         await snapshot(tx, actor, row!, 'Created');
@@ -333,6 +346,18 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         ops: data.operations.length,
       });
       return row!;
+    },
+
+    /** A proposal of this workspace and candidate scope (404 otherwise). Read-only. */
+    async getProposal(actor: Actor, proposalId: string) {
+      if (!z.uuid().safeParse(proposalId).success) throw new DomainError('not_found', 'Proposal not found.');
+      const [p] = await db
+        .select()
+        .from(proposals)
+        .where(and(eq(proposals.id, proposalId), eq(proposals.workspaceId, actor.workspaceId)));
+      if (!p || !candidateInScope(actor, p.candidateId))
+        throw new DomainError('not_found', 'Proposal not found.');
+      return p;
     },
 
     async listProposals(actor: Actor, id: string) {

@@ -92,7 +92,8 @@ export interface PromptSkill {
 }
 
 export interface PromptInputs {
-  contract: OperationContract;
+  contract: Pick<OperationContract, 'operation' | 'version' | 'title' | 'instructions'> &
+    Partial<OperationContract>;
   request: string;
   skills: PromptSkill[];
   claims?: ClaimLite[];
@@ -101,7 +102,28 @@ export interface PromptInputs {
     title: string;
     kind: string;
     revision: number;
-    blocks: Array<{ id: string; kind: string; text: string; locked: boolean }>;
+    blocks: Array<{
+      id: string;
+      kind: string;
+      text: string;
+      locked: boolean;
+      sectionId?: string | null;
+      entryId?: string | null;
+    }>;
+    /** Section and entry ids the model may target with insertBlock/addEntry/moveSection. */
+    sections?: Array<{
+      id: string;
+      kind: string;
+      label: string;
+      locked: boolean;
+      entries: Array<{
+        id: string;
+        kind: string;
+        title: string;
+        organization: string | null;
+        locked: boolean;
+      }>;
+    }>;
   };
   /** Outputs of earlier steps (model output is untrusted data). */
   priors?: Array<{ nodeId: string; operation: string; output: unknown }>;
@@ -170,11 +192,26 @@ export function assemblePrompt(input: PromptInputs): AssembledPrompt {
   if (input.document) {
     const lines = input.document.blocks
       .slice(0, 250)
-      .map((b) => `- [${b.id}] (${b.kind}${b.locked ? ', locked' : ''}) ${clip(b.text, 600)}`);
+      .map(
+        (b) =>
+          `- [${b.id}] (${b.kind}${b.locked ? ', locked' : ''}${b.entryId ? `, entry ${b.entryId}` : ''}) ${clip(b.text, 600)}`,
+      );
+    const structure = (input.document.sections ?? []).slice(0, 40).map((s) => {
+      const entries = s.entries
+        .slice(0, 60)
+        .map(
+          (e) =>
+            `    - entry [${e.id}] (${e.kind}${e.locked ? ', locked' : ''}) ${clip(e.title, 120)}${e.organization ? ` @ ${clip(e.organization, 120)}` : ''}`,
+        );
+      return [
+        `  - section [${s.id}] (${s.kind}${s.locked ? ', locked' : ''}) ${clip(s.label, 80)}`,
+        ...entries,
+      ].join('\n');
+    });
     parts.push(
       untrustedBlock(
         'document blocks',
-        `Document: ${input.document.title} (${input.document.kind}, revision ${input.document.revision})\n${lines.join('\n')}`,
+        `Document: ${input.document.title} (${input.document.kind}, revision ${input.document.revision})\n${structure.length ? `Structure:\n${structure.join('\n')}\n` : ''}Blocks:\n${lines.join('\n')}`,
       ),
     );
   }

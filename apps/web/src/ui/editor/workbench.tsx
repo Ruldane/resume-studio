@@ -14,15 +14,21 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { ChecksPanel, DesignPanel, ExportPanel, HistoryPanel } from './inspector';
+import { LedgerPanel, ReviewPanel } from './intel-panels';
 import { Outline } from './outline';
 import { Preview, type PreviewData } from './preview';
+import { ReviewTray, useProposals } from './review-tray';
 import { discardLocalDraft, readLocalDraft, useEditor } from './store';
 
-type InspectorTab = 'checks' | 'design' | 'history' | 'export';
+type InspectorTab = 'changes' | 'checks' | 'review' | 'ledger' | 'design' | 'history' | 'export';
+const TAB_IDS: InspectorTab[] = ['changes', 'checks', 'review', 'ledger', 'design', 'history', 'export'];
 type Pane = 'edit' | 'paper' | 'review';
 
 export interface WorkbenchProps {
   documentId: string;
+  candidateId: string;
+  /** Set for tailored resumes: scopes keyword coverage to that application. */
+  applicationId?: string | null;
   title: string;
   kind: 'resume' | 'letter';
   content: AnyDocument;
@@ -117,7 +123,15 @@ export function Workbench(p: WorkbenchProps) {
   const save = useEditor((s) => s.save);
   const flush = useEditor((s) => s.flush);
   const doc = useEditor((s) => s.doc);
-  const [tab, setTab] = useState<InspectorTab>('checks');
+  const [tab, setTabState] = useState<InspectorTab>('checks');
+  const [tabChosen, setTabChosen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const proposals = useProposals(p.documentId);
+  const pendingCount = (proposals.items ?? []).filter((x) => x.status === 'pending').length;
+  const setTab = useCallback((t: InspectorTab) => {
+    setTabChosen(true);
+    setTabState(t);
+  }, []);
   const [pane, setPane] = useState<Pane>('edit');
   const [drawer, setDrawer] = useState(false);
   const [preview, setPreview] = useState<PreviewData | null>(null);
@@ -130,6 +144,24 @@ export function Workbench(p: WorkbenchProps) {
     if (local && local.revision === p.revision) setRecovery({ doc: local.doc, at: local.at });
     else if (local) discardLocalDraft(p.documentId);
   }, [init, p.documentId, p.content, p.revision, p.status]);
+
+  // Deep link: /documents/:id?tab=changes (used by the run timeline).
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const n = q.get('notice');
+    if (n === 'no_provider' || n === 'forked') setNotice(n);
+    const t = q.get('tab') as InspectorTab | null;
+    if (t && TAB_IDS.includes(t)) {
+      setTabChosen(true);
+      setTabState(t);
+      if (window.matchMedia('(max-width: 1023px)').matches) setPane('review');
+    }
+  }, []);
+
+  // Open on the review tray when changes are waiting, unless the user already picked a tab.
+  useEffect(() => {
+    if (!tabChosen && pendingCount > 0) setTabState('changes');
+  }, [pendingCount, tabChosen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -169,7 +201,10 @@ export function Workbench(p: WorkbenchProps) {
   if (!ready) return <div className="m-8 h-40 skeleton" />;
 
   const tabs: { id: InspectorTab; label: string; badge?: number }[] = [
+    { id: 'changes', label: 'Changes', badge: pendingCount || undefined },
     { id: 'checks', label: 'Checks', badge: blockers || undefined },
+    { id: 'review', label: 'Review' },
+    { id: 'ledger', label: 'Ledger' },
     { id: 'design', label: 'Design' },
     { id: 'history', label: 'History' },
     { id: 'export', label: 'Approve & export' },
@@ -194,7 +229,9 @@ export function Workbench(p: WorkbenchProps) {
           >
             {t.label}
             {t.badge ? (
-              <span className="ml-1 numeral rounded-full bg-danger px-1.5 text-[10px] text-white">
+              <span
+                className={`ml-1 numeral rounded-full px-1.5 text-[10px] text-white ${t.id === 'changes' ? 'bg-copper' : 'bg-danger'}`}
+              >
                 {t.badge}
               </span>
             ) : null}
@@ -207,7 +244,14 @@ export function Workbench(p: WorkbenchProps) {
         aria-labelledby={`tab-${tab}`}
         className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-4"
       >
+        {tab === 'changes' && (
+          <ReviewTray documentId={p.documentId} candidateId={p.candidateId} proposals={proposals} />
+        )}
         {tab === 'checks' && <ChecksPanel preview={preview} />}
+        {tab === 'review' && (
+          <ReviewPanel documentId={p.documentId} applicationId={p.applicationId ?? null} />
+        )}
+        {tab === 'ledger' && <LedgerPanel documentId={p.documentId} candidateId={p.candidateId} />}
         {tab === 'design' && <DesignPanel />}
         {tab === 'history' && <HistoryPanel />}
         {tab === 'export' && <ExportPanel />}
@@ -274,6 +318,21 @@ export function Workbench(p: WorkbenchProps) {
           </button>
         </div>
       )}
+      {notice && (
+        <div
+          className="flex flex-wrap items-center gap-2 border-b hairline bg-accent-soft/40 px-4 py-2 text-sm"
+          role="status"
+        >
+          <span>
+            {notice === 'no_provider'
+              ? 'No AI provider is configured, so no tailoring run was started. This draft was forked from the master resume for manual editing. Connect a provider, or let an external agent propose edits, and they will appear under Changes.'
+              : 'This draft was forked from the master resume for this application.'}
+          </span>
+          <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {recovery && (
         <div
           className="flex flex-wrap items-center gap-2 border-b hairline bg-copper/10 px-4 py-2 text-sm"
@@ -316,12 +375,22 @@ export function Workbench(p: WorkbenchProps) {
             className={`flex-1 py-2 font-mono text-[11px] uppercase tracking-[0.08em] ${pane === v ? 'border-b-2 border-accent text-ink' : 'text-muted'}`}
             onClick={() => setPane(v)}
           >
-            {v === 'edit' ? 'Write' : v === 'paper' ? 'Paper' : `Review${blockers ? ` · ${blockers}` : ''}`}
+            {v === 'edit'
+              ? 'Write'
+              : v === 'paper'
+                ? 'Paper'
+                : `Review${blockers + pendingCount ? ` · ${blockers + pendingCount}` : ''}`}
           </button>
         ))}
       </div>
 
-      <div className="relative grid min-h-0 flex-1 lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] xl:grid-cols-[minmax(360px,420px)_minmax(0,1fr)_360px]">
+      <div
+        className={`relative grid min-h-0 flex-1 lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] ${
+          tab === 'changes'
+            ? 'xl:grid-cols-[minmax(360px,420px)_minmax(0,1fr)_460px]'
+            : 'xl:grid-cols-[minmax(360px,420px)_minmax(0,1fr)_360px]'
+        }`}
+      >
         <section
           aria-label="Outline editor"
           className={`scroll-quiet min-h-0 overflow-y-auto border-r hairline bg-surface p-4 ${pane === 'edit' ? '' : 'hidden'} lg:block`}
@@ -339,7 +408,7 @@ export function Workbench(p: WorkbenchProps) {
           aria-label="Inspector"
           className={`min-h-0 border-l hairline bg-surface ${pane === 'review' ? '' : 'hidden'} ${
             drawer
-              ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:block lg:w-[380px] lg:shadow-xl'
+              ? `lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:block lg:shadow-xl ${tab === 'changes' ? 'lg:w-[440px]' : 'lg:w-[380px]'}`
               : 'lg:hidden'
           } xl:static xl:block xl:w-auto xl:shadow-none`}
         >

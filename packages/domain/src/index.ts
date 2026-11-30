@@ -5,5 +5,6 @@ export * from './jobs';
 export * from './policy';
 export * from './proposals';
 export * from './questions';
+export * from './review';
 export * from './rich-text';
 export * from './workflow';

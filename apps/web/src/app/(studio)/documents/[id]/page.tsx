@@ -23,6 +23,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
       />
       <Workbench
         documentId={doc.id}
+        candidateId={doc.candidateId}
+        applicationId={doc.applicationId ?? null}
         title={doc.title}
         kind={doc.content.kind}
         content={doc.content}

@@ -30,6 +30,7 @@ import {
   STATUSES,
   VERIFICATION_LABEL,
 } from './labels';
+import { TailorPanel } from './tailor-panel';
 
 const GRADE_ICON: Record<Grade, typeof CircleCheck> = {
   direct: CircleCheck,
@@ -206,6 +207,8 @@ export function Workbench(p: WorkbenchProps) {
           </div>
         )}
       </header>
+
+      {p.canWrite && <TailorPanel applicationId={p.application.id} ran={p.ran} />}
 
       <div className="mt-8 grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         {/* Requirements */}

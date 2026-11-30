@@ -6,9 +6,11 @@ import { createDocumentService } from './documents';
 import { createEvidenceService } from './evidence';
 import { createJobService } from './jobs';
 import { createProviderService, type ProviderDeps } from './providers';
+import { createReviewService, type RenderParse } from './review';
 import { createRunDataSources, createRunService, type RunServiceDeps } from './runs';
 import { asRunSkillSource, createSkillService } from './skills';
 import { createLocalStorage, type ObjectStorage } from './storage';
+import { createTailorService } from './tailor';
 import { createWorkflowService } from './workflows';
 
 export * from './actor';
@@ -19,11 +21,14 @@ export * from './documents';
 export * from './evidence';
 export * from './jobs';
 export * from './providers';
+export * from './review';
+export * from './review-core';
 export * from './run-tools';
 export * from './runs';
 export * from './seed-skills';
 export * from './skills';
 export * from './storage';
+export * from './tailor';
 export * from './workflows';
 
 export interface ServiceEnv {
@@ -48,6 +53,8 @@ export function createServices(
     /** Defaults to ENCRYPTION_KEY from the environment, resolved lazily on first provider use. */
     secretBox?: SecretBox;
     providers?: ProviderDeps;
+    /** Test seam for the review's parse check (default: render the real PDF and verify its text). */
+    renderParse?: RenderParse;
     /** Wires the skill registry into runs (default: no skills). */
     runs?: Partial<
       Pick<
@@ -93,6 +100,7 @@ export function createServices(
       },
     },
   });
+  const workflows = createWorkflowService(db, skills);
   return {
     db,
     storage,
@@ -105,7 +113,9 @@ export function createServices(
     providers,
     runs,
     skills,
-    workflows: createWorkflowService(db, skills),
+    workflows,
+    review: createReviewService({ db, documents, jobs, providers, renderParse: extra.renderParse }),
+    tailor: createTailorService({ db, documents, jobs, runs, workflows }),
   };
 }
 

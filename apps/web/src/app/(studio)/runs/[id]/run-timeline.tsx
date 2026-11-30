@@ -143,7 +143,7 @@ function StepOutput({ step, documentId }: { step: RunStepView; documentId: strin
             <FileText size={15} className="mr-1 inline" aria-hidden />
             Proposal with {String(out.accepted)} verified edit(s). Nothing was changed in the document.{' '}
             {documentId && (
-              <Link href={`/documents/${documentId}`} className="underline underline-offset-2">
+              <Link href={`/documents/${documentId}?tab=changes`} className="underline underline-offset-2">
                 Review in the document
               </Link>
             )}
@@ -244,6 +244,11 @@ export function RunTimeline({
     return { nodeId: step.nodeId, question: q };
   }, [run.state, data.steps]);
 
+  const waitingNode = waiting?.nodeId;
+  useEffect(() => {
+    if (waitingNode) answerRef.current?.focus();
+  }, [waitingNode]);
+
   const st = STATE_LABEL[run.state] ?? { label: run.state, cls: 'stamp-muted' };
   const elapsedMs = run.startedAt
     ? (run.finishedAt ? Date.parse(run.finishedAt) : Date.now()) - Date.parse(run.startedAt)
@@ -299,7 +304,7 @@ export function RunTimeline({
                 <Square size={14} aria-hidden /> Cancel run
               </button>
             )}
-            {(run.state === 'failed' || run.state === 'awaiting_approval') && (
+            {run.state === 'failed' && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
@@ -309,7 +314,7 @@ export function RunTimeline({
                 <RotateCw size={14} aria-hidden /> Retry failed step
               </button>
             )}
-            {run.state === 'awaiting_input' && (
+            {(run.state === 'awaiting_input' || run.state === 'awaiting_approval') && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -331,6 +336,52 @@ export function RunTimeline({
           <Note tone="danger" title={`Step failed: ${run.error.code.replaceAll('_', ' ')}`}>
             {run.error.message} Completed steps are kept. Retrying runs the failed step as a new attempt and
             never repeats finished steps.
+          </Note>
+        </div>
+      )}
+      {run.state === 'awaiting_approval' && (
+        <section className="sheet mt-5 p-4 sm:p-5" aria-labelledby="approval-h">
+          <p className="eyebrow">Needs your review</p>
+          <h2 id="approval-h" className="mt-1 font-display text-[20px] font-semibold">
+            The run paused before continuing
+          </h2>
+          <p className="mt-1 max-w-[70ch] text-sm text-muted">
+            {run.error
+              ? `${run.error.code.replaceAll('_', ' ')}: ${run.error.message}`
+              : 'A step asked for a human decision.'}{' '}
+            Nothing after this step has run. Retrying runs the step again as a new attempt; finished steps are
+            kept and never repeated.
+          </p>
+          {canWrite && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busy !== null}
+                onClick={() => act('Resume', () => api(`/runs/${run.id}/resume`, { method: 'POST' }))}
+              >
+                <RotateCw size={14} aria-hidden /> Retry the step and continue
+              </button>
+              {run.documentId && (
+                <Link href={`/documents/${run.documentId}?tab=changes`} className="btn btn-outline btn-sm">
+                  <FileText size={14} aria-hidden /> Open the document
+                </Link>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+      {run.state === 'completed' && run.documentId && (
+        <div className="mt-5">
+          <Note tone="success" title="Run completed">
+            Edits from this run are proposals, not changes.{' '}
+            <Link
+              href={`/documents/${run.documentId}?tab=changes`}
+              className="font-semibold text-accent underline underline-offset-2"
+            >
+              Review the proposed changes in the document
+            </Link>
+            .
           </Note>
         </div>
       )}
@@ -363,8 +414,13 @@ export function RunTimeline({
             ref={answerRef}
             className="field mt-3 min-h-28"
             maxLength={8000}
+            aria-describedby="run-answer-help"
             required
           />
+          <p id="run-answer-help" className="mt-1 text-xs text-muted">
+            Answer only with facts you can stand behind. Skipping leaves the question unanswered; the run
+            continues without inventing an answer.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy !== null}>
               Send answer

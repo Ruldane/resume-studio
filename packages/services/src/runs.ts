@@ -12,6 +12,7 @@
 import {
   type AdapterOptions,
   createModelAdapter,
+  type DraftOperation,
   getOperationContract,
   type OperationContract,
   PROVIDER_LABELS,
@@ -19,7 +20,16 @@ import {
   type ProviderType,
   retryDelayMs,
 } from '@resume-studio/ai';
-import { type Db, type DbOrTx, runEvents, runSteps, runs, tasks, workflowVersions } from '@resume-studio/db';
+import {
+  type Db,
+  type DbOrTx,
+  proposals,
+  runEvents,
+  runSteps,
+  runs,
+  tasks,
+  workflowVersions,
+} from '@resume-studio/db';
 import {
   DomainError,
   POLICY_VERSION,
@@ -29,6 +39,7 @@ import {
   type SafeCondition,
   WorkflowNode,
 } from '@resume-studio/domain';
+import { renderPdf, verifyArtifact } from '@resume-studio/renderer';
 import { redactObject, redactSecrets } from '@resume-studio/security';
 import {
   effectivePermissions,
@@ -42,7 +53,15 @@ import { type Actor, candidateInScope, requireWrite } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import type { ProviderService } from './providers';
-import { assemblePrompt, evaluateCondition, hashOf, planOrder } from './run-plan';
+import {
+  extractRequirementsOutput,
+  factReview,
+  isDeterministicNode,
+  matchEvidenceOutput,
+  policyCheck,
+  previewProposals,
+} from './run-deterministic';
+import { assemblePrompt, evaluateCondition, hashOf, type PromptInputs, planOrder } from './run-plan';
 import { type ClaimResult, createTaskQueue, LeaseLostError } from './run-queue';
 import {
   type ClaimLite,
@@ -112,6 +131,8 @@ export const CreateRunInput = z.object({
   documentId: z.uuid().optional(),
   profileId: z.uuid().optional(),
   providerId: z.uuid().optional(),
+  /** `thorough` also runs the optional model review steps of a workflow (condition `run.input.reviewDepth`). */
+  reviewDepth: z.enum(['standard', 'thorough']).optional(),
 });
 
 export const AnswerInput = z.object({
@@ -139,6 +160,7 @@ const RunInput = z.object({
   documentId: z.string().nullable(),
   profileId: z.string().nullable(),
   operation: z.string().nullable(),
+  reviewDepth: z.string().nullable().default(null),
 });
 type RunInput = z.infer<typeof RunInput>;
 
@@ -193,6 +215,7 @@ interface StepOutcome {
     baseRevision: number;
     summary: string;
     edits: ModelEdit[];
+    operations: DraftOperation[];
     prefetch: NonNullable<ToolContext['prefetched']>;
   };
   metrics: Record<string, unknown>;
@@ -409,8 +432,10 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       }
       const node = byId.get(nextId)!;
       if (node.condition) {
+        const input = inputOf(run);
         const scope = {
-          input: inputOf(run),
+          input,
+          run: { input },
           steps: Object.fromEntries(
             rows.filter((r) => r.state === 'completed').map((r) => [r.nodeId, r.output]),
           ),
@@ -641,13 +666,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         : undefined;
     const document =
       contract.reads.includes('document') && c.input.documentId
-        ? await broker.call<{
-            id: string;
-            title: string;
-            kind: string;
-            revision: number;
-            blocks: Array<{ id: string; kind: string; text: string; locked: boolean }>;
-          }>('read_document', {})
+        ? await broker.call<NonNullable<PromptInputs['document']> & { id: string }>('read_document', {})
         : undefined;
 
     const priors = c.rows
@@ -719,14 +738,20 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       latencyMs = r.latencyMs;
       if (contract.producesProposal) {
         if (!document) throw new StepFailure('invalid_input', 'This operation needs a document.');
-        const v = r.value as { summary: string; edits: ModelEdit[] };
+        const draftOps = contract.proposalKind === 'draft_ops';
+        const v = r.value as { summary: string; edits?: ModelEdit[]; operations?: DraftOperation[] };
         const fullDocument = await deps.data.getDocument(ctx.actor, document.id);
         proposal = {
           documentId: document.id,
           baseRevision: document.revision,
           summary: v.summary,
-          edits: v.edits,
-          prefetch: { document: fullDocument, claims: claims ?? [] },
+          edits: draftOps ? [] : (v.edits ?? []),
+          operations: draftOps ? (v.operations ?? []) : [],
+          prefetch: {
+            document: fullDocument,
+            claims: claims ?? [],
+            requirementIds: new Set(job?.requirements.map((q) => q.id) ?? []),
+          },
         };
       }
     }
@@ -796,31 +821,140 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     };
   }
 
+  /** Pending proposals this run created (the gates re-verify exactly what the user is about to review). */
+  async function pendingRunProposals(runId: string) {
+    return db
+      .select({ id: proposals.id, operations: proposals.operations })
+      .from(proposals)
+      .where(and(eq(proposals.runId, runId), eq(proposals.status, 'pending')))
+      .orderBy(asc(proposals.createdAt));
+  }
+
+  async function executeDeterministicStep(c: StepCtx): Promise<StepOutcome> {
+    const started = now().getTime();
+    const events: BufferedEvent[] = [];
+    const usage = usageOf(c.run);
+    const budget = budgetOf(c.run);
+    const { effective } = stepPermissions(undefined, c.skills);
+    const actor = workerActor(c.run);
+    const broker = createToolBroker({
+      ctx: {
+        actor,
+        runId: c.run.id,
+        candidateId: c.run.candidateId,
+        applicationId: c.input.applicationId,
+        documentId: c.input.documentId,
+        data: deps.data,
+      },
+      permissions: effective,
+      maxCalls: budget.maxToolCalls,
+      usedCalls: usage.toolCalls,
+      emit: (e) => events.push({ type: e.type, payload: e.payload }),
+      now: () => now().getTime(),
+    });
+    const done = (output: unknown, metrics: Record<string, unknown> = {}): StepOutcome => ({
+      output,
+      usage: { toolCalls: broker.callsMade(), activeMs: now().getTime() - started },
+      events,
+      metrics: { deterministic: c.node.operation, ...metrics },
+    });
+    const needApplication = () => {
+      if (!c.input.applicationId) throw new StepFailure('invalid_input', 'This step needs an application.');
+    };
+    const loadDocument = async () => {
+      if (!c.input.documentId) throw new StepFailure('invalid_input', 'This step needs a document.');
+      const d = await deps.data.getDocument(actor, c.input.documentId);
+      if (d.candidateId !== c.run.candidateId)
+        throw new StepFailure('out_of_scope', 'The document does not belong to the run candidate.');
+      return d;
+    };
+
+    switch (c.node.operation) {
+      case 'freeze_context':
+        return done({
+          candidateId: c.run.candidateId,
+          policyVersion: c.snap.policyVersion,
+          documentRevision: c.snap.documentRevision,
+        });
+      case 'extract_job_requirements': {
+        needApplication();
+        const out = extractRequirementsOutput(await broker.call<JobLite>('read_job_requirements', {}));
+        return done(out, { requirements: out.counts.total });
+      }
+      case 'match_evidence': {
+        needApplication();
+        const job = await broker.call<JobLite>('read_job_requirements', {});
+        const claims = await broker.call<ClaimLite[]>('read_candidate_claims', {});
+        const out = matchEvidenceOutput(job, claims);
+        return done(out, { grades: out.grades });
+      }
+      case 'fact_review': {
+        const doc = await loadDocument();
+        const claims = await broker.call<ClaimLite[]>('read_candidate_claims', {});
+        const out = factReview({ doc: doc.content, claims, proposals: await pendingRunProposals(c.run.id) });
+        if (out.violations.length > 0) {
+          throw new StepFailure(
+            'fact_review_failed',
+            `${out.violations.length} proposed change(s) are not supported by confirmed evidence. Review them before approving.`,
+            false,
+            undefined,
+            JSON.stringify(out.violations.slice(0, 5)),
+          );
+        }
+        return done({ gate: 'fact_review', passed: true, checked: out.checked }, { checked: out.checked });
+      }
+      case 'policy_check': {
+        const doc = await loadDocument();
+        const out = policyCheck({
+          doc: doc.content,
+          proposals: await pendingRunProposals(c.run.id),
+          policyVersion: c.snap.policyVersion,
+        });
+        if (out.blocked) {
+          throw new StepFailure(
+            'policy_blocked',
+            'The draft has blocking checks. Resolve them before approval.',
+            false,
+            undefined,
+            JSON.stringify(out.blockers.slice(0, 5)),
+          );
+        }
+        return done({ gate: 'policy_check', passed: true, ...out }, { conflicts: out.conflicts.length });
+      }
+      case 'ats_audit': {
+        const doc = await loadDocument();
+        const preview = previewProposals(doc.content, await pendingRunProposals(c.run.id)).doc;
+        if (preview.kind !== 'resume') return done({ skipped: 'not_a_resume' });
+        const pdf = await renderPdf(preview);
+        const report = await verifyArtifact(preview, { kind: 'pdf', bytes: pdf.bytes, layout: pdf });
+        return done(
+          {
+            status: report.status,
+            recall: report.recall,
+            pages: report.pageCount,
+            failures: report.failures,
+            warnings: report.warnings,
+            orderWarnings: report.orderWarnings,
+          },
+          { status: report.status },
+        );
+      }
+      default:
+        throw new StepFailure(
+          'operation_unavailable',
+          `No deterministic operation "${c.node.operation}" in this release.`,
+        );
+    }
+  }
+
   async function executeStep(c: StepCtx): Promise<StepOutcome> {
+    if (isDeterministicNode(c.node)) return executeDeterministicStep(c);
     switch (c.node.kind) {
       case 'model':
       case 'review':
         return executeModelStep(c);
       case 'tool':
         return executeToolStep(c);
-      case 'deterministic': {
-        if (c.node.operation === 'freeze_context') {
-          return {
-            output: {
-              candidateId: c.run.candidateId,
-              policyVersion: c.snap.policyVersion,
-              documentRevision: c.snap.documentRevision,
-            },
-            usage: {},
-            events: [],
-            metrics: {},
-          };
-        }
-        throw new StepFailure(
-          'operation_unavailable',
-          `No deterministic operation "${c.node.operation}" in this release.`,
-        );
-      }
       default:
         throw new StepFailure('operation_unavailable', `Unsupported step kind "${c.node.kind}".`);
     }
@@ -895,6 +1029,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
           baseRevision: out.proposal.baseRevision,
           summary: out.proposal.summary,
           edits: out.proposal.edits,
+          operations: out.proposal.operations,
         });
         toolCalls += broker.callsMade();
         output = {
@@ -1392,7 +1527,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
 
       // Every model step must have a prompt contract; fail now rather than after spending tokens.
       for (const n of nodes) {
-        if (n.kind === 'model' || n.kind === 'review') {
+        if ((n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n)) {
           const contract = getOperationContract(n.operation);
           if (!contract) {
             throw new DomainError(
@@ -1425,7 +1560,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
 
       // Provider: explicit or workspace default, frozen into the run. No silent switching later.
       let provider: Snapshot['provider'] = null;
-      if (nodes.some((n) => n.kind === 'model' || n.kind === 'review')) {
+      if (nodes.some((n) => (n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n))) {
         const p = await deps.providers.resolveRuntime(actor.workspaceId, data.providerId ?? null);
         if (!p.enabled) throw new DomainError('policy_blocked', 'This provider is disabled.');
         if (!p.dataConsent) {
@@ -1481,6 +1616,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         documentId: data.documentId ?? null,
         profileId: data.profileId ?? null,
         operation: data.workflowVersionId ? null : (data.operation ?? 'free_text'),
+        reviewDepth: data.reviewDepth ?? null,
       };
       const row = await db.transaction(async (tx) => {
         const [r] = await tx

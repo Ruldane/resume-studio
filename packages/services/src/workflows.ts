@@ -268,6 +268,22 @@ export const DEFAULT_WORKFLOW_NAME = 'Tailor resume for application';
 function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowNode[] {
   const ids = (...slugs: string[]) => slugs.map(skillIds).filter((v): v is string => Boolean(v));
   const n = (raw: z.input<typeof WorkflowNode>) => WorkflowNode.parse(raw);
+  const thorough = { path: 'run.input.reviewDepth', op: 'eq' as const, value: 'thorough' };
+  const optionalReview = (id: string, operation: string, label: string, skills: string[] = []) =>
+    n({
+      id,
+      kind: 'review',
+      operation,
+      label,
+      skillVersionIds: ids(...skills),
+      dependsOn: ['draft'],
+      optional: true,
+      onFailure: 'skip_optional',
+      timeoutMs: 75_000,
+      condition: thorough,
+    });
+  // Deterministic steps need no model: extraction is read from the stored job analysis, matching uses the
+  // intelligence package, and the mandatory gates re-verify the exact proposals this run created.
   return [
     n({
       id: 'snapshot',
@@ -279,21 +295,21 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
     }),
     n({
       id: 'analyze_job',
-      kind: 'model',
+      kind: 'deterministic',
       operation: 'extract_job_requirements',
-      label: 'Analyse the job and its keywords',
-      skillVersionIds: ids('job-requirement-extractor', 'keyword-intelligence'),
+      label: 'Read the job requirements and keywords',
       dependsOn: ['snapshot'],
-      timeoutMs: 75_000,
+      timeoutMs: 30_000,
+      maxAttempts: 1,
     }),
     n({
       id: 'match_evidence',
-      kind: 'model',
+      kind: 'deterministic',
       operation: 'match_evidence',
       label: 'Match requirements to confirmed evidence',
-      skillVersionIds: ids('candidate-evidence-matcher'),
       dependsOn: ['analyze_job'],
-      timeoutMs: 75_000,
+      timeoutMs: 30_000,
+      maxAttempts: 1,
     }),
     n({
       id: 'strategy',
@@ -313,18 +329,11 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
       dependsOn: ['strategy'],
       timeoutMs: 75_000,
     }),
-    n({
-      id: 'critical_review',
-      kind: 'review',
-      operation: 'critical_review',
-      label: 'Independent critical review (thorough mode only)',
-      skillVersionIds: ids('critical-resume-reviewer'),
-      dependsOn: ['draft'],
-      optional: true,
-      onFailure: 'skip_optional',
-      timeoutMs: 75_000,
-      condition: { path: 'run.input.reviewDepth', op: 'eq', value: 'thorough' },
-    }),
+    optionalReview('hr_review', 'hr_review', 'Recruiter review (thorough mode only)', [
+      'critical-resume-reviewer',
+    ]),
+    optionalReview('technical_review', 'technical_review', 'Technical review (thorough mode only)'),
+    optionalReview('completeness_review', 'completeness_review', 'Completeness review (thorough mode only)'),
     n({
       id: 'ats_audit',
       kind: 'deterministic',
@@ -333,7 +342,7 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
       dependsOn: ['draft'],
       optional: true,
       onFailure: 'skip_optional',
-      timeoutMs: 30_000,
+      timeoutMs: 60_000,
       maxAttempts: 1,
     }),
     n({
@@ -341,10 +350,10 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
       kind: 'review',
       operation: 'fact_review',
       label: 'Factual verification (mandatory)',
-      skillVersionIds: ids('factual-verification'),
-      dependsOn: ['draft', 'critical_review'],
+      dependsOn: ['draft', 'hr_review', 'technical_review', 'completeness_review'],
       onFailure: 'review',
-      timeoutMs: 75_000,
+      timeoutMs: 30_000,
+      maxAttempts: 1,
     }),
     n({
       id: 'policy_check',
@@ -366,6 +375,20 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
       maxAttempts: 1,
     }),
   ];
+}
+
+/**
+ * The first seeded definition referenced model operations that have no prompt contract (job extraction and
+ * evidence matching as model steps, `critical_review`), so it could never run. Unedited installs of it are replaced
+ * by a new version; the old version stays in the history.
+ */
+function isLegacyDefault(nodes: readonly WorkflowNode[]): boolean {
+  return nodes.some(
+    (x) =>
+      (x.kind === 'model' &&
+        (x.operation === 'extract_job_requirements' || x.operation === 'match_evidence')) ||
+      x.operation === 'critical_review',
+  );
 }
 
 // ───────────────────────────── service ─────────────────────────────
@@ -509,7 +532,42 @@ export function createWorkflowService(db: Db, skillService?: Pick<SkillService, 
       .select()
       .from(workflows)
       .where(and(eq(workflows.workspaceId, workspaceId), eq(workflows.slug, DEFAULT_WORKFLOW_SLUG)));
-    if (existing) return { workflowId: existing.id, versionId: existing.currentVersionId, created: false };
+    if (existing) {
+      const [current] = existing.currentVersionId
+        ? await db.select().from(workflowVersions).where(eq(workflowVersions.id, existing.currentVersionId))
+        : [];
+      if (!current || !isLegacyDefault(current.nodes as WorkflowNode[]))
+        return { workflowId: existing.id, versionId: existing.currentVersionId, created: false };
+      await skillService?.registerBuiltins(workspaceId);
+      const rows = await db
+        .select({ slug: skills.slug, current: skills.currentVersionId })
+        .from(skills)
+        .where(and(eq(skills.workspaceId, workspaceId), eq(skills.origin, 'builtin')));
+      const nodes = defaultNodes((slug) => rows.find((r) => r.slug === slug)?.current ?? undefined);
+      const check = validateWorkflowDefinition(nodes, {});
+      if (check.errors.length > 0)
+        throw new Error(`Default workflow is invalid: ${check.errors[0]?.message}`);
+      return db.transaction(async (tx) => {
+        const [latest] = await tx
+          .select({ version: workflowVersions.version })
+          .from(workflowVersions)
+          .where(eq(workflowVersions.workflowId, existing.id))
+          .orderBy(desc(workflowVersions.version))
+          .limit(1);
+        const [v] = await tx
+          .insert(workflowVersions)
+          .values({
+            workspaceId,
+            workflowId: existing.id,
+            version: (latest?.version ?? 0) + 1,
+            nodes,
+            policy: WorkflowPolicy.parse({}),
+          })
+          .returning();
+        await tx.update(workflows).set({ currentVersionId: v!.id }).where(eq(workflows.id, existing.id));
+        return { workflowId: existing.id, versionId: v!.id, created: false };
+      });
+    }
     await skillService?.registerBuiltins(workspaceId);
     const rows = await db
       .select({ slug: skills.slug, current: skills.currentVersionId })
