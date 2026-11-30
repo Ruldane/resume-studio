@@ -23,7 +23,7 @@
       "preset": "recommended",
       "style": { "noNonNullAssertion": "off" },
       "suspicious": { "noExplicitAny": "warn", "noArrayIndexKey": "warn" },
-      "a11y": { "preset": "none" }
+      "a11y": { "preset": "recommended" }
     }
   },
   "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "always", "trailingCommas": "all" } },
