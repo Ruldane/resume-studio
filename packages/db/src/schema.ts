@@ -528,6 +528,11 @@ export const documents = pgTable(
     draftHash: text('draft_hash').notNull(),
     currentVersionId: uuid('current_version_id'),
     approvedVersionId: uuid('approved_version_id'),
+    /**
+     * What a generated letter was based on (context hash, resume hash, claim ids, user-confirmed facts, ...).
+     * Staleness is computed by comparing it with the live context (§12.3). Null for documents without such a basis.
+     */
+    basis: jsonb('basis'),
     /** Document this one was forked from (the candidate master for a tailored resume). Same candidate, checked by the service. */
     baseDocumentId: uuid('base_document_id'),
     /** Immutable snapshot of the base at fork time: the omission ledger compares against this, not the live base. */
@@ -686,6 +691,34 @@ export const answerVersions = pgTable(
       foreignColumns: [questions.id, questions.candidateId],
     }).onDelete('cascade'),
     uniqueIndex('answer_versions_rev_uq').on(t.questionId, t.revision),
+  ],
+);
+
+/**
+ * A built application packet (§12.3, A25): the exact approved artifacts zipped for the employer. The manifest (internal
+ * ids, hashes, snapshot ids) lives here only and is never inside the ZIP.
+ */
+export const applicationPackets = pgTable(
+  'application_packets',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    version: integer('version').notNull(),
+    filename: text('filename').notNull(),
+    storageKey: text('storage_key').notNull(),
+    checksum: text('checksum').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    manifest: jsonb('manifest').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    uniqueIndex('application_packets_version_uq').on(t.applicationId, t.version),
   ],
 );
 

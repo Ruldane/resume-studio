@@ -15,6 +15,11 @@ import {
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { PaperTabs } from '@/ui/copilot/common';
+import { LetterPanel } from '@/ui/copilot/letter-panel';
+import { PacketPanel } from '@/ui/copilot/packet-panel';
+import { QuestionsPanel } from '@/ui/copilot/questions-panel';
+import { ResumePanel } from '@/ui/copilot/resume-panel';
 import { InlineError, Note } from '@/ui/feedback';
 import { ClaimSourceSpan } from './claim-source-hook';
 import {
@@ -116,8 +121,24 @@ const MARK: Record<Priority, string> = {
   other: 'bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] border-b border-line-strong',
 };
 
+const TABS = [
+  { id: 'brief', label: 'Brief' },
+  { id: 'resume', label: 'Resume' },
+  { id: 'letter', label: 'Letter' },
+  { id: 'questions', label: 'Questions' },
+  { id: 'packet', label: 'Packet' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
 export function Workbench(p: WorkbenchProps) {
   const router = useRouter();
+  const [tab, setTab] = useState<TabId>('brief');
+  // Deep links such as /applications/<id>#letter open the matching tab.
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    const found = TABS.find((t) => t.id === h);
+    if (found) setTab(found.id);
+  }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -208,178 +229,196 @@ export function Workbench(p: WorkbenchProps) {
         )}
       </header>
 
-      {p.canWrite && <TailorPanel applicationId={p.application.id} ran={p.ran} />}
+      <PaperTabs
+        tabs={TABS}
+        active={tab}
+        idPrefix="app"
+        onChange={(id) => {
+          setTab(id);
+          window.history.replaceState(null, '', `#${id}`);
+        }}
+      >
+        {tab === 'resume' && <ResumePanel applicationId={p.application.id} />}
+        {tab === 'letter' && <LetterPanel applicationId={p.application.id} canWrite={p.canWrite} />}
+        {tab === 'questions' && <QuestionsPanel applicationId={p.application.id} canWrite={p.canWrite} />}
+        {tab === 'packet' && <PacketPanel applicationId={p.application.id} canWrite={p.canWrite} />}
+        {tab === 'brief' && (
+          <>
+            {p.canWrite && <TailorPanel applicationId={p.application.id} ran={p.ran} />}
 
-      <div className="mt-8 grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-        {/* Requirements */}
-        <section aria-labelledby="req-h" className="min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="req-h" className="text-[24px] font-semibold">
-              Requirements
-            </h2>
-            {p.canWrite && (
-              <button
-                type="button"
-                className="btn btn-accent"
-                disabled={busy !== null || p.requirements.length === 0}
-                onClick={() =>
-                  run('match', () => api(`/applications/${p.application.id}/matches`, { body: {} }))
-                }
-              >
-                {busy === 'match' ? (
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden />
-                ) : (
-                  <Play size={16} aria-hidden />
-                )}
-                {p.ran ? 'Re-run matching' : 'Match against evidence'}
-              </button>
-            )}
-          </div>
-          {error && (
-            <div className="mt-3">
-              <InlineError>{error}</InlineError>
-            </div>
-          )}
-          {p.stale && (
-            <div className="mt-3">
-              <Note tone="warning" title="Evidence or requirements changed">
-                The stored grades are out of date. Re-run matching to refresh them.
-              </Note>
-            </div>
-          )}
-
-          <AlignmentPanel p={p} />
-
-          {p.requirements.length === 0 ? (
-            <p className="mt-6 text-sm text-muted">
-              No requirements were found automatically. Add them below, or paste a posting with a clear
-              requirements section.
-            </p>
-          ) : (
-            <div className="mt-6 space-y-7">
-              {grouped
-                .filter((g) => g.items.length)
-                .map((g) => (
-                  <div key={g.priority}>
-                    <h3 className="eyebrow">
-                      {PRIORITY_LABEL[g.priority]} <span className="numeral">({g.items.length})</span>
-                    </h3>
-                    <ul className="mt-2 divide-y divide-line border-y hairline">
-                      {g.items.map((r) => {
-                        const m = p.matches[r.id];
-                        const active = r.id === selectedId;
-                        return (
-                          <li key={r.id}>
-                            <button
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => select(r.id, true)}
-                              className={`flex w-full items-start justify-between gap-3 px-2 py-2.5 text-left transition-colors hover:bg-accent-soft/50 focus-visible:outline-2 focus-visible:outline-accent ${
-                                active ? 'bg-accent-soft/60' : ''
-                              }`}
-                            >
-                              <span className="min-w-0">
-                                <span className="block font-semibold leading-snug">{r.canonical}</span>
-                                <span className="mt-0.5 block text-sm text-muted [overflow-wrap:anywhere]">
-                                  {r.phrase}
-                                </span>
-                              </span>
-                              <span className="shrink-0 pt-0.5">
-                                <GradeStamp grade={m?.grade ?? null} />
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))}
-            </div>
-          )}
-
-          {p.canWrite && <AddRequirement jobId={p.job.id} busy={busy} run={run} />}
-        </section>
-
-        {/* Source-thread inspector */}
-        <aside
-          ref={inspectorRef}
-          aria-labelledby="insp-h"
-          className="min-w-0 scroll-mt-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start"
-        >
-          <div className="sheet p-4 sm:p-5">
-            <p className="eyebrow">Source thread</p>
-            <h2 id="insp-h" className="mt-1 text-[22px] font-semibold">
-              Inspector
-            </h2>
-            {!selected ? (
-              <p className="mt-3 text-sm text-muted">
-                Select a requirement, or a highlighted line in the posting, to follow it from the job text to
-                the evidence that supports it.
-              </p>
-            ) : (
-              <Inspector
-                key={selected.id}
-                jobId={p.job.id}
-                req={selected}
-                match={p.matches[selected.id] ?? null}
-                text={p.job.text}
-                canWrite={p.canWrite}
-                busy={busy}
-                run={run}
-              />
-            )}
-          </div>
-        </aside>
-
-        {/* Job snapshot */}
-        <section aria-labelledby="snap-h" className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="snap-h" className="text-[24px] font-semibold">
-              Posting snapshot
-            </h2>
-            <span className="eyebrow">Read-only text · untrusted</span>
-          </div>
-          <p className="mt-1 text-sm text-muted">
-            Highlights mark where each requirement was read from. Darker underline means must-have.
-          </p>
-          {p.job.sourceUrl && (
-            <p className="mt-1 break-all font-mono text-[11px] text-muted">Source: {p.job.sourceUrl}</p>
-          )}
-          <div className="sheet mt-4 max-h-[70vh] overflow-auto p-4 scroll-quiet">
-            <p className="whitespace-pre-wrap text-[14.5px] leading-[1.7] [overflow-wrap:anywhere]">
-              {parts.map((s) =>
-                s.req ? (
-                  // biome-ignore lint/a11y/useSemanticElements: inline highlight inside running text cannot be a block button
-                  <span
-                    key={`${s.req.id}-${s.text.length}`}
-                    id={`span-${s.req.id}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={s.req.id === selectedId}
-                    aria-label={`Requirement: ${s.text}`}
-                    onClick={() => select((s.req as { id: string }).id, false)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        select((s.req as { id: string }).id, false);
+            <div className="mt-8 grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+              {/* Requirements */}
+              <section aria-labelledby="req-h" className="min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="req-h" className="text-[24px] font-semibold">
+                    Requirements
+                  </h2>
+                  {p.canWrite && (
+                    <button
+                      type="button"
+                      className="btn btn-accent"
+                      disabled={busy !== null || p.requirements.length === 0}
+                      onClick={() =>
+                        run('match', () => api(`/applications/${p.application.id}/matches`, { body: {} }))
                       }
-                    }}
-                    className={`cursor-pointer rounded-[2px] px-0.5 focus-visible:outline-2 focus-visible:outline-accent ${MARK[s.req.priority]} ${
-                      s.req.id === selectedId ? 'ring-2 ring-accent' : ''
-                    }`}
-                  >
-                    {s.text}
-                  </span>
-                ) : (
-                  <span key={`t-${s.text.length}-${s.text.slice(0, 12)}`}>{s.text}</span>
-                ),
-              )}
-            </p>
-          </div>
+                    >
+                      {busy === 'match' ? (
+                        <LoaderCircle size={16} className="animate-spin" aria-hidden />
+                      ) : (
+                        <Play size={16} aria-hidden />
+                      )}
+                      {p.ran ? 'Re-run matching' : 'Match against evidence'}
+                    </button>
+                  )}
+                </div>
+                {error && (
+                  <div className="mt-3">
+                    <InlineError>{error}</InlineError>
+                  </div>
+                )}
+                {p.stale && (
+                  <div className="mt-3">
+                    <Note tone="warning" title="Evidence or requirements changed">
+                      The stored grades are out of date. Re-run matching to refresh them.
+                    </Note>
+                  </div>
+                )}
 
-          <ResearchPanel p={p} run={run} busy={busy} />
-        </section>
-      </div>
+                <AlignmentPanel p={p} />
+
+                {p.requirements.length === 0 ? (
+                  <p className="mt-6 text-sm text-muted">
+                    No requirements were found automatically. Add them below, or paste a posting with a clear
+                    requirements section.
+                  </p>
+                ) : (
+                  <div className="mt-6 space-y-7">
+                    {grouped
+                      .filter((g) => g.items.length)
+                      .map((g) => (
+                        <div key={g.priority}>
+                          <h3 className="eyebrow">
+                            {PRIORITY_LABEL[g.priority]} <span className="numeral">({g.items.length})</span>
+                          </h3>
+                          <ul className="mt-2 divide-y divide-line border-y hairline">
+                            {g.items.map((r) => {
+                              const m = p.matches[r.id];
+                              const active = r.id === selectedId;
+                              return (
+                                <li key={r.id}>
+                                  <button
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => select(r.id, true)}
+                                    className={`flex w-full items-start justify-between gap-3 px-2 py-2.5 text-left transition-colors hover:bg-accent-soft/50 focus-visible:outline-2 focus-visible:outline-accent ${
+                                      active ? 'bg-accent-soft/60' : ''
+                                    }`}
+                                  >
+                                    <span className="min-w-0">
+                                      <span className="block font-semibold leading-snug">{r.canonical}</span>
+                                      <span className="mt-0.5 block text-sm text-muted [overflow-wrap:anywhere]">
+                                        {r.phrase}
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 pt-0.5">
+                                      <GradeStamp grade={m?.grade ?? null} />
+                                    </span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ))}
+                  </div>
+                )}
+
+                {p.canWrite && <AddRequirement jobId={p.job.id} busy={busy} run={run} />}
+              </section>
+
+              {/* Source-thread inspector */}
+              <aside
+                ref={inspectorRef}
+                aria-labelledby="insp-h"
+                className="min-w-0 scroll-mt-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start"
+              >
+                <div className="sheet p-4 sm:p-5">
+                  <p className="eyebrow">Source thread</p>
+                  <h2 id="insp-h" className="mt-1 text-[22px] font-semibold">
+                    Inspector
+                  </h2>
+                  {!selected ? (
+                    <p className="mt-3 text-sm text-muted">
+                      Select a requirement, or a highlighted line in the posting, to follow it from the job
+                      text to the evidence that supports it.
+                    </p>
+                  ) : (
+                    <Inspector
+                      key={selected.id}
+                      jobId={p.job.id}
+                      req={selected}
+                      match={p.matches[selected.id] ?? null}
+                      text={p.job.text}
+                      canWrite={p.canWrite}
+                      busy={busy}
+                      run={run}
+                    />
+                  )}
+                </div>
+              </aside>
+
+              {/* Job snapshot */}
+              <section aria-labelledby="snap-h" className="min-w-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="snap-h" className="text-[24px] font-semibold">
+                    Posting snapshot
+                  </h2>
+                  <span className="eyebrow">Read-only text · untrusted</span>
+                </div>
+                <p className="mt-1 text-sm text-muted">
+                  Highlights mark where each requirement was read from. Darker underline means must-have.
+                </p>
+                {p.job.sourceUrl && (
+                  <p className="mt-1 break-all font-mono text-[11px] text-muted">Source: {p.job.sourceUrl}</p>
+                )}
+                <div className="sheet mt-4 max-h-[70vh] overflow-auto p-4 scroll-quiet">
+                  <p className="whitespace-pre-wrap text-[14.5px] leading-[1.7] [overflow-wrap:anywhere]">
+                    {parts.map((s) =>
+                      s.req ? (
+                        // biome-ignore lint/a11y/useSemanticElements: inline highlight inside running text cannot be a block button
+                        <span
+                          key={`${s.req.id}-${s.text.length}`}
+                          id={`span-${s.req.id}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={s.req.id === selectedId}
+                          aria-label={`Requirement: ${s.text}`}
+                          onClick={() => select((s.req as { id: string }).id, false)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              select((s.req as { id: string }).id, false);
+                            }
+                          }}
+                          className={`cursor-pointer rounded-[2px] px-0.5 focus-visible:outline-2 focus-visible:outline-accent ${MARK[s.req.priority]} ${
+                            s.req.id === selectedId ? 'ring-2 ring-accent' : ''
+                          }`}
+                        >
+                          {s.text}
+                        </span>
+                      ) : (
+                        <span key={`t-${s.text.length}-${s.text.slice(0, 12)}`}>{s.text}</span>
+                      ),
+                    )}
+                  </p>
+                </div>
+
+                <ResearchPanel p={p} run={run} busy={busy} />
+              </section>
+            </div>
+          </>
+        )}
+      </PaperTabs>
     </>
   );
 }
@@ -492,7 +531,7 @@ function StatusControl({
             }
           }}
         >
-          {STATUSES.map((s) => (
+          {STATUSES.filter((s) => s !== 'applied' || app.status === 'applied').map((s) => (
             <option key={s} value={s}>
               {s[0]?.toUpperCase()}
               {s.slice(1)}

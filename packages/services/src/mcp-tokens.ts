@@ -1,0 +1,211 @@
+/**
+ * Bearer tokens for external agents calling this app's MCP server (SPEC §15.1, A20).
+ * Only a SHA-256 hash is stored; the plaintext is returned once at creation. A token is bound to one workspace, an
+ * explicit candidate allowlist, a scope list and an expiry. Every request re-reads the row, so revocation is immediate.
+ */
+import { auditEvents, type Db, mcpTokens } from '@resume-studio/db';
+import { DomainError } from '@resume-studio/domain';
+import {
+  generateMcpToken,
+  hashToken,
+  MCP_TOKEN_PREFIX,
+  tokenPrefix,
+  verifyToken,
+} from '@resume-studio/security';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Actor } from './actor';
+import { audit } from './audit';
+import { loadCandidate } from './candidates';
+
+export const MCP_SCOPES = [
+  'candidates:read',
+  'jobs:read',
+  'documents:read',
+  'proposals:write',
+  'render:draft',
+] as const;
+export type McpScope = (typeof MCP_SCOPES)[number];
+
+export const MCP_SCOPE_LABELS: Record<McpScope, string> = {
+  'candidates:read': 'Read candidate profiles and confirmed evidence claims',
+  'jobs:read': 'Read applications and job requirements',
+  'documents:read': 'Read resumes and letters (drafts)',
+  'proposals:write': 'Submit pending proposals (never applied automatically)',
+  'render:draft': 'Render watermarked draft previews',
+};
+
+export const MAX_MCP_TOKENS_PER_WORKSPACE = 50;
+const TOUCH_INTERVAL_MS = 30_000;
+
+export const McpTokenInput = z.object({
+  label: z.string().trim().min(1).max(80),
+  scopes: z.array(z.enum(MCP_SCOPES)).min(1).max(MCP_SCOPES.length),
+  /** Explicit candidate ids; a token never defaults to "all candidates". */
+  candidateIds: z.array(z.uuid()).min(1).max(50),
+  expiresInDays: z.number().int().min(1).max(365).default(30),
+});
+
+export interface McpTokenView {
+  id: string;
+  label: string;
+  /** Non-secret identifier ("rs_mcp_ab12"). */
+  prefix: string;
+  scopes: string[];
+  candidateIds: string[];
+  expiresAt: Date | null;
+  revokedAt: Date | null;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+  status: 'active' | 'expired' | 'revoked';
+}
+
+type Row = typeof mcpTokens.$inferSelect;
+
+function requireOwner(actor: Actor) {
+  if (actor.kind !== 'user' || actor.role !== 'owner') {
+    throw new DomainError('forbidden', 'Only a workspace owner can manage MCP tokens.');
+  }
+}
+
+export function createMcpTokenService(db: Db, opts: { now?: () => Date } = {}) {
+  const now = opts.now ?? (() => new Date());
+
+  function toView(r: Row): McpTokenView {
+    const status = r.revokedAt ? 'revoked' : r.expiresAt && r.expiresAt <= now() ? 'expired' : 'active';
+    return {
+      id: r.id,
+      label: r.label,
+      prefix: r.tokenPrefix,
+      scopes: r.scopes,
+      candidateIds: r.candidateIds,
+      expiresAt: r.expiresAt,
+      revokedAt: r.revokedAt,
+      lastUsedAt: r.lastUsedAt,
+      createdAt: r.createdAt,
+      status,
+    };
+  }
+
+  function tokenActor(r: Row): Actor {
+    return {
+      kind: 'mcp_token',
+      id: r.id,
+      workspaceId: r.workspaceId,
+      // Read-only role: any service method that demands write access refuses this actor even if a tool called it by mistake.
+      role: 'viewer',
+      candidateScope: r.candidateIds,
+      scopes: r.scopes,
+    };
+  }
+
+  return {
+    async create(actor: Actor, input: z.input<typeof McpTokenInput>) {
+      requireOwner(actor);
+      const data = McpTokenInput.parse(input);
+      const candidateIds = [...new Set(data.candidateIds)];
+      for (const id of candidateIds) await loadCandidate(db, actor, id); // 404s for foreign or out-of-scope ids
+      const existing = await db
+        .select({ id: mcpTokens.id })
+        .from(mcpTokens)
+        .where(eq(mcpTokens.workspaceId, actor.workspaceId));
+      if (existing.length >= MAX_MCP_TOKENS_PER_WORKSPACE) {
+        throw new DomainError(
+          'conflict',
+          `At most ${MAX_MCP_TOKENS_PER_WORKSPACE} MCP tokens per workspace. Delete old ones first.`,
+        );
+      }
+      const issued = generateMcpToken();
+      const [row] = await db
+        .insert(mcpTokens)
+        .values({
+          workspaceId: actor.workspaceId,
+          label: data.label,
+          tokenHash: issued.hash,
+          tokenPrefix: tokenPrefix(issued.token, MCP_TOKEN_PREFIX),
+          scopes: [...new Set(data.scopes)],
+          candidateIds,
+          expiresAt: new Date(now().getTime() + data.expiresInDays * 86_400_000),
+        })
+        .returning();
+      await audit(db, actor, 'mcp_token.create', { type: 'mcp_token', id: row!.id }, 'ok', {
+        scopes: row!.scopes,
+        candidates: candidateIds.length,
+      });
+      // The plaintext leaves this function exactly once and is never stored.
+      return { token: issued.token, view: toView(row!) };
+    },
+
+    async list(actor: Actor): Promise<McpTokenView[]> {
+      requireOwner(actor);
+      const rows = await db
+        .select()
+        .from(mcpTokens)
+        .where(eq(mcpTokens.workspaceId, actor.workspaceId))
+        .orderBy(desc(mcpTokens.createdAt));
+      return rows.map(toView);
+    },
+
+    async revoke(actor: Actor, id: string): Promise<McpTokenView> {
+      requireOwner(actor);
+      if (!z.uuid().safeParse(id).success) throw new DomainError('not_found', 'Token not found.');
+      const [row] = await db
+        .select()
+        .from(mcpTokens)
+        .where(and(eq(mcpTokens.id, id), eq(mcpTokens.workspaceId, actor.workspaceId)));
+      if (!row) throw new DomainError('not_found', 'Token not found.');
+      if (row.revokedAt) return toView(row);
+      const [upd] = await db
+        .update(mcpTokens)
+        .set({ revokedAt: now() })
+        .where(eq(mcpTokens.id, id))
+        .returning();
+      await audit(db, actor, 'mcp_token.revoke', { type: 'mcp_token', id }, 'ok');
+      return toView(upd!);
+    },
+
+    /** Result of an earlier `propose_*` call made by this token with the same idempotency key, if any. */
+    async findReplay(actor: Actor, key: string): Promise<Record<string, unknown> | null> {
+      const [hit] = await db
+        .select({ meta: auditEvents.meta })
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.workspaceId, actor.workspaceId),
+            eq(auditEvents.actorId, actor.id),
+            eq(auditEvents.action, 'mcp.propose'),
+            sql`${auditEvents.meta}->>'idempotencyKey' = ${key}`,
+          ),
+        )
+        .limit(1);
+      const result = (hit?.meta as { result?: Record<string, unknown> } | undefined)?.result;
+      return result ?? null;
+    },
+
+    /**
+     * Resolves a presented bearer token to a scoped actor, or null. Reads the database on every call so a revoked or
+     * expired token stops working immediately. Never throws for a bad token (the caller answers 401).
+     */
+    async authenticate(raw: string | null | undefined): Promise<{ actor: Actor; tokenId: string } | null> {
+      if (!raw || raw.length > 200 || !raw.startsWith(MCP_TOKEN_PREFIX)) return null;
+      const [row] = await db
+        .select()
+        .from(mcpTokens)
+        .where(eq(mcpTokens.tokenHash, hashToken(raw)));
+      if (!row || !verifyToken(raw, row.tokenHash)) return null;
+      const actor = tokenActor(row);
+      if (row.revokedAt || (row.expiresAt && row.expiresAt <= now())) {
+        await audit(db, actor, 'mcp.auth', { type: 'mcp_token', id: row.id }, 'denied', {
+          reason: row.revokedAt ? 'revoked' : 'expired',
+        });
+        return null;
+      }
+      if (!row.lastUsedAt || now().getTime() - row.lastUsedAt.getTime() > TOUCH_INTERVAL_MS) {
+        await db.update(mcpTokens).set({ lastUsedAt: now() }).where(eq(mcpTokens.id, row.id));
+      }
+      return { actor, tokenId: row.id };
+    },
+  };
+}
+
+export type McpTokenService = ReturnType<typeof createMcpTokenService>;

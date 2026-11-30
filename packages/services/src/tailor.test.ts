@@ -113,7 +113,8 @@ beforeAll(async () => {
   const s = await svc.auth.enterDemo();
   demo = (await svc.auth.resolveSession(s.token))!;
 
-  // Base: the demo master with every experience and project bullet linked to its own confirmed claim.
+  // Base: the demo master. The coherent demo seed already links every experience and project bullet to its confirmed
+  // claim; only bullets without a seeded link get a claim added here.
   const master = (await svc.documents.findMaster(demo, DEMO_CANDIDATE_ID))!;
   masterId = master.id;
   const cur = await svc.documents.get(demo, masterId);
@@ -121,7 +122,8 @@ beforeAll(async () => {
   for (const s of content.sections.filter((x) => x.id === 'sec-experience' || x.id === 'sec-projects')) {
     for (const e of s.entries) {
       for (const b of e.bullets) {
-        const id = await addClaim(DEMO_CANDIDATE_ID, `exp:${e.id}`, e.title, stripMd(b.text));
+        const id =
+          b.claimIds[0] ?? (await addClaim(DEMO_CANDIDATE_ID, `exp:${e.id}`, e.title, stripMd(b.text)));
         b.claimIds = [id];
         claimByBlock.set(b.id, id);
       }
@@ -349,8 +351,11 @@ describe('A08 comprehensive tailoring (scripted model)', () => {
     expect(critical.has(claimByBlock.get(postgresBlockId)!)).toBe(true);
     const copy = structuredClone(doc.content) as ResumeDocument;
     for (const s of copy.sections)
-      for (const e of s.entries)
+      for (const e of s.entries) {
         e.bullets = e.bullets.filter((b) => !b.claimIds.some((c) => critical.has(c)));
+        // The coherent seed also links entries (titles, skill groups) to confirmed claims: those are alternate coverage.
+        e.claimIds = e.claimIds.filter((c) => !critical.has(c));
+      }
     await svc.documents.saveDraft(demo, docId, { content: copy, revision: doc.draftRevision });
     const { ledger } = await svc.review.ledger(demo, docId);
     expect(ledger!.blockers.length).toBeGreaterThan(0);

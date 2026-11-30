@@ -10,9 +10,16 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@resume-studio/domain": "workspace:*",
-    "@resume-studio/services": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@resume-studio/ai": "workspace:*",
+    "@resume-studio/db": "workspace:*",
+    "@resume-studio/documents": "workspace:*",
+    "@resume-studio/domain": "workspace:*",
+    "@resume-studio/security": "workspace:*",
+    "@resume-studio/services": "workspace:*",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@resume-studio/test-fixtures": "workspace:*"
   }
 }

@@ -20,6 +20,21 @@ const withModel = (m: ReturnType<typeof scriptedModel>['model'], cfg: Partial<Pr
   createModelAdapter({ ...TEST_COMPAT_CONFIG, ...cfg }, { modelFactory: () => m });
 
 describe('structured output (mock model, no network)', () => {
+  it('states every length/count limit of the schema explicitly, in the prompt and in the repair prompt', async () => {
+    const Limited = z.object({
+      positioning: z.string().max(800),
+      themes: z.array(z.object({ label: z.string().max(120) })).max(6),
+    });
+    const tooLong = JSON.stringify({ positioning: 'x'.repeat(900), themes: [] });
+    const { fetch, log } = scriptedFetch([chatCompletion(tooLong), chatCompletion(tooLong)]);
+    const adapter = createModelAdapter(TEST_COMPAT_CONFIG, { fetch });
+    await adapter.generateStructured({ prompt: 'plan' }, Limited).catch(() => undefined);
+    expect(log.bodies[0]).toContain('positioning: at most 800 characters');
+    expect(log.bodies[0]).toContain('themes: at most 6 items');
+    expect(log.bodies[0]).toContain('themes[].label: at most 120 characters');
+    expect(log.bodies[1]).toMatch(/Shorten any field that exceeds its limit/);
+  });
+
   it('returns schema-validated output on the first call', async () => {
     const m = scriptedModel(['{"title":"Platform engineer","score":7}']);
     const r = await withModel(m.model).generateStructured({ prompt: 'rate' }, Schema);
@@ -140,7 +155,10 @@ describe('error classification through the real SDK stack (scripted fetch)', () 
 
   it('429/402 for an empty balance or exhausted quota -> quota_exceeded, not retryable', async () => {
     for (const [status, body] of [
-      [429, '{"error":{"code":"1113","message":"Insufficient balance or no resource package. Please recharge."}}'],
+      [
+        429,
+        '{"error":{"code":"1113","message":"Insufficient balance or no resource package. Please recharge."}}',
+      ],
       [429, '{"error":{"type":"insufficient_quota","message":"You exceeded your current quota"}}'],
       [400, '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}'],
       [402, 'Payment required'],

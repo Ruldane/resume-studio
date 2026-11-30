@@ -4,6 +4,7 @@
  * functions so evidence gating, counting and scoring stay outside model control.
  */
 export * from './answers';
+export * from './copilot';
 export * from './dates';
 export * from './keywords';
 export * from './matching';

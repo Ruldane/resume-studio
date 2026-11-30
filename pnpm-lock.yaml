@@ -220,6 +220,9 @@ importers:
       '@resume-studio/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@resume-studio/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
       '@resume-studio/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
@@ -418,15 +421,31 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
+      '@resume-studio/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@resume-studio/db':
+        specifier: workspace:*
+        version: link:../db
+      '@resume-studio/documents':
+        specifier: workspace:*
+        version: link:../documents
       '@resume-studio/domain':
         specifier: workspace:*
         version: link:../domain
+      '@resume-studio/security':
+        specifier: workspace:*
+        version: link:../security
       '@resume-studio/services':
         specifier: workspace:*
         version: link:../services
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@resume-studio/test-fixtures':
+        specifier: workspace:*
+        version: link:../test-fixtures
 
   packages/renderer:
     dependencies:

@@ -15,6 +15,13 @@
       "when": 1796048132380,
       "tag": "0001_huge_violations",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796049481948,
+      "tag": "0002_slow_ben_parker",
+      "breakpoints": true
     }
   ]
 }

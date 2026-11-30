@@ -417,6 +417,242 @@ const M4_CONTRACTS: Record<string, OperationContract> = {
   },
 };
 
+// ───────────────────────────── M5: application copilot contracts (§12, §21) ─────────────────────────────
+
+const QuestionTypeEnum = z.enum([
+  'motivation',
+  'fit',
+  'technical',
+  'behavioral',
+  'short_text',
+  'long_text',
+  'yes_no',
+  'single_choice',
+  'multiple_choice',
+  'numeric',
+  'availability',
+  'salary',
+  'work_authorization',
+  'demographic',
+  'custom',
+]);
+
+export const LetterStrategyOutput = z.object({
+  /** One sentence: the argument of the letter, stated in terms the evidence supports. */
+  angle: z.string().min(1).max(600),
+  arguments: z
+    .array(
+      z.object({
+        point: z.string().min(1).max(400),
+        claimIds: ClaimRefs,
+        requirementIds: z.array(z.string().max(80)).max(12).default([]),
+      }),
+    )
+    .min(1)
+    .max(5),
+  /** Company facts the letter may use. Each must come from the job posting or the stored research. */
+  companyFacts: z
+    .array(
+      z.object({
+        fact: z.string().min(1).max(300),
+        source: z.enum(['job', 'research']),
+        sourceNote: z.string().max(300).default(''),
+      }),
+    )
+    .max(6)
+    .default([]),
+  /** Whether the candidate supplied their own motivation for this role. The model never supplies it. */
+  motivation: z.object({ status: z.enum(['supplied', 'missing']), note: z.string().max(400).default('') }),
+  questionsForCandidate: z.array(z.string().min(1).max(300)).max(5).default([]),
+});
+export type LetterStrategyOutput = z.infer<typeof LetterStrategyOutput>;
+
+export const LetterDraftOutput = z.object({
+  summary: z.string().min(1).max(500),
+  paragraphs: z
+    .array(z.object({ text: z.string().min(1).max(1800), claimIds: ClaimRefs }))
+    .min(1)
+    .max(6),
+  /** True only when the letter states a motivation the candidate supplied. */
+  usedCandidateMotivation: z.boolean(),
+  openQuestions: z.array(z.string().min(1).max(300)).max(5).default([]),
+});
+export type LetterDraftOutput = z.infer<typeof LetterDraftOutput>;
+
+export const AnswerDraftOutput = z.object({
+  value: z.string().min(1).max(6000),
+  claimIds: ClaimRefs,
+  companySourceIds: z.array(z.string().max(80)).max(6).default([]),
+  rationale: z.string().min(1).max(800),
+  /** Facts the answer needs but the evidence does not contain. The answer must not assert them. */
+  missingFacts: z.array(z.string().min(1).max(300)).max(8).default([]),
+});
+export type AnswerDraftOutput = z.infer<typeof AnswerDraftOutput>;
+
+export const QuestionClassifyOutput = z.object({
+  questions: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).max(200),
+        type: QuestionTypeEnum,
+        required: z.boolean().nullable(),
+        rationale: z.string().min(1).max(300),
+      }),
+    )
+    .max(200),
+});
+export type QuestionClassifyOutput = z.infer<typeof QuestionClassifyOutput>;
+
+const LETTER_RULES = [
+  'Write employer-facing prose only: no claim ids, no source ids, no brackets or citations in the letter text. Cite claim ids only in the claimIds fields.',
+  'Never invent a recruiter or hiring-manager name, a relationship with the company, product familiarity, enthusiasm, passion or a reason for wanting this company. State a motivation only if the user supplied it in the request or the user-confirmed facts; otherwise leave it out and add a question to openQuestions.',
+  'Use company facts only if they appear in the job posting or the stored company research, and only as stated there. Use numbers, employers, titles and project names only as they appear in the cited claims.',
+  'Distinguish personal, academic and professional work exactly as the claims do; never describe a personal project as production work.',
+  NO_INVENTION,
+].join('\n');
+
+const M5_CONTRACTS: Record<string, OperationContract> = {
+  letter_strategy: {
+    operation: 'letter_strategy',
+    version: '1',
+    title: 'Cover letter strategy',
+    instructions: [
+      'Plan a cover letter for this candidate and role: the angle, two or three fit arguments each tied to confirmed claims and job requirements, and the company facts (from the job posting or stored research only) the opening may use.',
+      'Report whether the candidate supplied their own motivation. If not, set motivation.status to "missing" and list targeted questions for the candidate; do not suggest a motivation.',
+      LETTER_RULES,
+      'Give an observable note for each argument; do not output hidden reasoning.',
+    ].join('\n'),
+    outputMode: 'structured',
+    outputSchema: LetterStrategyOutput,
+    reads: ['claims', 'job'],
+    needsDocument: false,
+    needsApplication: true,
+    producesProposal: false,
+    inputSchema: RequestInput,
+    policyVersion: POLICY_VERSION,
+    examples: {
+      valid: {
+        angle: 'Backend engineer whose retrieval work matches the role.',
+        arguments: [{ point: 'Built a retrieval service.', claimIds: ['claim-id-from-the-claims-block'] }],
+        companyFacts: [],
+        motivation: { status: 'missing', note: 'No motivation was supplied.' },
+        questionsForCandidate: ['Why does this team interest you?'],
+      },
+      invalid: { angle: '', arguments: [] },
+    },
+  },
+  letter_draft: {
+    operation: 'letter_draft',
+    version: '1',
+    title: 'Cover letter draft',
+    instructions: [
+      'Draft the body of the cover letter as three to five focused paragraphs (default 250-400 words unless the request sets a limit): a specific opening, two or three concrete fit arguments with evidence, the role-specific reason only if the candidate supplied it, and a short closing. Do not duplicate the resume verbatim.',
+      'Do not write the salutation, sign-off or sender block; the host owns them. Natural English, no flattery, no boilerplate. Honour the requested tone and length.',
+      'Your output becomes a pending proposal the user reviews; nothing you return changes the letter directly.',
+      LETTER_RULES,
+      'Give an observable rationale in the summary; do not output hidden reasoning.',
+    ].join('\n'),
+    outputMode: 'structured',
+    outputSchema: LetterDraftOutput,
+    reads: ['claims', 'job'],
+    needsDocument: false,
+    needsApplication: true,
+    producesProposal: false,
+    inputSchema: RequestInput,
+    policyVersion: POLICY_VERSION,
+    examples: {
+      valid: {
+        summary: 'Three paragraphs on retrieval and evaluation experience.',
+        paragraphs: [
+          {
+            text: 'I build retrieval services for production teams, which is the work this role describes.',
+            claimIds: ['claim-id-from-the-claims-block'],
+          },
+        ],
+        usedCandidateMotivation: false,
+        openQuestions: ['Why does this team interest you?'],
+      },
+      invalid: { summary: 'x', paragraphs: [] },
+    },
+  },
+  answer_draft: {
+    operation: 'answer_draft',
+    version: '1',
+    title: 'Application answer draft',
+    instructions: [
+      'Draft one answer to one employer application question, honouring its type and its character or word limit. State the count you aimed for only in your rationale, never inside the answer.',
+      'Use only the candidate claims, prior approved answers and stored company research supplied. If the question needs a fact that is not supplied (for example whether a project ran in production, a result, a motivation), do not assert it: list it in missingFacts and write the answer without it.',
+      'Never answer questions about work authorization, sponsorship, salary, availability, criminal history, health, disability or demographics: the host never sends those to you.',
+      'Write employer-facing prose without claim ids or citations. For behavioral questions use Situation, Task, Action, Result only with supplied facts; ask for a missing result instead of inventing one.',
+      NO_INVENTION,
+      'Give an observable rationale; do not output hidden reasoning.',
+    ].join('\n'),
+    outputMode: 'structured',
+    outputSchema: AnswerDraftOutput,
+    reads: ['claims', 'job'],
+    needsDocument: false,
+    needsApplication: true,
+    producesProposal: false,
+    inputSchema: RequestInput,
+    policyVersion: POLICY_VERSION,
+    examples: {
+      valid: {
+        value: 'I built a RAG evaluation toolkit as a personal open-source project.',
+        claimIds: ['claim-id-from-the-claims-block'],
+        companySourceIds: [],
+        rationale: 'Describes the project as personal because the claim does not state production use.',
+        missingFacts: ['Was the project deployed in production?'],
+      },
+      invalid: { value: '', rationale: '' },
+    },
+  },
+  question_classify: {
+    operation: 'question_classify',
+    version: '1',
+    title: 'Classify application questions',
+    instructions: [
+      'Classify each pasted employer question by type and say whether it is marked required. Keep the exact numbering given in the input.',
+      'You may refine the type only; the host decides sensitivity, limits and confirmation rules deterministically and never lets you lower them. Include a short reason for each.',
+    ].join('\n'),
+    outputMode: 'structured',
+    outputSchema: QuestionClassifyOutput,
+    reads: [],
+    needsDocument: false,
+    needsApplication: false,
+    producesProposal: false,
+    inputSchema: RequestInput,
+    policyVersion: POLICY_VERSION,
+    examples: {
+      valid: {
+        questions: [{ index: 0, type: 'motivation', required: true, rationale: 'Asks why this company.' }],
+      },
+      invalid: { questions: [{ index: 0, type: 'unknown_type', required: true }] },
+    },
+  },
+  consistency_review: {
+    operation: 'consistency_review',
+    version: '1',
+    title: 'Cross-document consistency review',
+    instructions: [
+      'Compare the resume, cover letter and application answers for contradictions in dates, titles, employers, numbers, project scope (personal versus production), availability and work-authorization statements.',
+      'The host runs the deterministic checks first and owns blocking decisions; report only additional contradictions you can quote from two of the documents.',
+      REVIEW_RULES,
+    ].join('\n'),
+    outputMode: 'structured',
+    outputSchema: ReviewFindingsOutput,
+    reads: ['claims', 'document'],
+    needsDocument: true,
+    needsApplication: false,
+    producesProposal: false,
+    inputSchema: RequestInput,
+    policyVersion: POLICY_VERSION,
+    examples: {
+      valid: { summary: 'No further contradictions.', findings: [] },
+      invalid: { findings: 'none' },
+    },
+  },
+};
+
 export const OPERATION_CONTRACTS: Record<string, OperationContract> = {
   free_text: {
     operation: 'free_text',
@@ -481,6 +717,7 @@ export const OPERATION_CONTRACTS: Record<string, OperationContract> = {
     },
   },
   ...M4_CONTRACTS,
+  ...M5_CONTRACTS,
 };
 
 export function getOperationContract(operation: string): OperationContract | undefined {

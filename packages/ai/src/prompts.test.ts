@@ -98,3 +98,46 @@ describe('M4 prompt contracts', () => {
     expect(ResumeDraftOutput.safeParse({ summary: 's', operations: [] }).success).toBe(true);
   });
 });
+
+const M5_OPERATIONS = [
+  'letter_strategy',
+  'letter_draft',
+  'answer_draft',
+  'question_classify',
+  'consistency_review',
+] as const;
+
+describe('M5 copilot prompt contracts', () => {
+  it.each(M5_OPERATIONS)('%s is a versioned structured contract with valid and invalid examples', (op) => {
+    const c = getOperationContract(op);
+    expect(c?.operation).toBe(op);
+    expect(c?.outputMode).toBe('structured');
+    expect(c?.policyVersion).toBe(POLICY_VERSION);
+    expect(c?.producesProposal).toBe(false);
+    expect(c?.instructions).not.toMatch(/chain[- ]of[- ]thought/i);
+    expect(c?.outputSchema.safeParse(c?.examples.valid).success).toBe(true);
+    expect(c?.outputSchema.safeParse(c?.examples.invalid).success).toBe(false);
+  });
+
+  it('letter and answer contracts forbid invented names, motivation and sensitive facts', () => {
+    const letter = getOperationContract('letter_draft')!.instructions;
+    expect(letter).toMatch(/Never invent a recruiter/);
+    expect(letter).toMatch(/motivation only if the user supplied/);
+    const answer = getOperationContract('answer_draft')!.instructions;
+    expect(answer).toMatch(/Never answer questions about work authorization, sponsorship, salary/);
+    expect(answer).toMatch(/missingFacts/);
+  });
+
+  it('draft output cannot be empty and bounds paragraph and answer size', () => {
+    const c = getOperationContract('letter_draft')!;
+    expect(
+      c.outputSchema.safeParse({ summary: 's', paragraphs: [], usedCandidateMotivation: false }).success,
+    ).toBe(false);
+    expect(
+      getOperationContract('answer_draft')!.outputSchema.safeParse({
+        value: 'x'.repeat(7000),
+        rationale: 'r',
+      }).success,
+    ).toBe(false);
+  });
+});

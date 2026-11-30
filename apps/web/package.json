@@ -24,6 +24,7 @@
     "@resume-studio/db": "workspace:*",
     "@resume-studio/documents": "workspace:*",
     "@resume-studio/domain": "workspace:*",
+    "@resume-studio/mcp": "workspace:*",
     "@resume-studio/renderer": "workspace:*",
     "@resume-studio/security": "workspace:*",
     "@resume-studio/services": "workspace:*",

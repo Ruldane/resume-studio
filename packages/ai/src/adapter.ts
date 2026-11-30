@@ -166,6 +166,48 @@ function schemaHint(schema: z.ZodType): string | null {
   }
 }
 
+type JsonSchemaNode = {
+  type?: string | string[];
+  properties?: Record<string, JsonSchemaNode>;
+  items?: JsonSchemaNode;
+  anyOf?: JsonSchemaNode[];
+  maxLength?: number;
+  maxItems?: number;
+};
+
+/**
+ * Plain-language list of the schema's length/count limits. Models often ignore maxLength buried in a JSON
+ * Schema, so the limits are restated explicitly (and again in the repair prompt).
+ */
+export function schemaLimitLines(schema: z.ZodType): string[] {
+  let root: JsonSchemaNode;
+  try {
+    root = z.toJSONSchema(schema) as JsonSchemaNode;
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  const walk = (node: JsonSchemaNode | undefined, path: string, depth: number) => {
+    if (!node || depth > 8 || out.length >= 40) return;
+    if (typeof node.maxLength === 'number')
+      out.push(`${path || '(value)'}: at most ${node.maxLength} characters`);
+    if (typeof node.maxItems === 'number') out.push(`${path || '(value)'}: at most ${node.maxItems} items`);
+    for (const [k, child] of Object.entries(node.properties ?? {}))
+      walk(child, path ? `${path}.${k}` : k, depth + 1);
+    if (node.items) walk(node.items, `${path}[]`, depth + 1);
+    for (const alt of node.anyOf ?? []) walk(alt, path, depth + 1);
+  };
+  walk(root, '', 0);
+  return out;
+}
+
+function limitsBlock(schema: z.ZodType): string | null {
+  const lines = schemaLimitLines(schema);
+  return lines.length
+    ? `Hard limits (count characters and stay well under them; prefer concise wording over truncation):\n${lines.map((l) => `- ${l}`).join('\n')}`
+    : null;
+}
+
 function issueSummary(error: unknown): string {
   if (error instanceof z.ZodError) {
     return error.issues
@@ -322,7 +364,8 @@ export function createModelAdapter(config: ProviderConfig, options: AdapterOptio
 
     async generateStructured<T>(req: ModelRequest, schema: z.ZodType<T>, signal?: AbortSignal) {
       const hint = schemaHint(schema);
-      const system = [req.system, hint ? `${STRUCTURED_RULE}\nJSON Schema: ${hint}` : STRUCTURED_RULE]
+      const limits = limitsBlock(schema);
+      const system = [req.system, hint ? `${STRUCTURED_RULE}\nJSON Schema: ${hint}` : STRUCTURED_RULE, limits]
         .filter(Boolean)
         .join('\n\n');
       const base: ModelRequest = { ...req, system };
@@ -364,6 +407,8 @@ export function createModelAdapter(config: ProviderConfig, options: AdapterOptio
           `Validation issues: ${lastIssue}`,
           untrustedBlock('previous invalid reply', lastText.slice(0, 6000)),
           'Reply again with only the corrected JSON value. Do not invent information to satisfy the schema; use null or empty values where the schema allows and the source does not say.',
+          'Shorten any field that exceeds its limit by rewording it more concisely; keep the facts.',
+          limits ?? '',
         ].join('\n\n');
         calls++;
         const r = await runText({ ...base, prompt: repairPrompt }, signal);

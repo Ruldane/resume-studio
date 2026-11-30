@@ -1,10 +1,15 @@
+import type { AdapterOptions } from '@resume-studio/ai';
 import type { Db } from '@resume-studio/db';
 import type { SecretBox } from '@resume-studio/security';
 import { createAuthService } from './auth';
 import { createCandidateService } from './candidates';
+import { createConversationService } from './conversations';
+import { createCopilotService } from './copilot';
 import { createDocumentService } from './documents';
 import { createEvidenceService } from './evidence';
 import { createJobService } from './jobs';
+import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connections';
+import { createMcpTokenService } from './mcp-tokens';
 import { createProviderService, type ProviderDeps } from './providers';
 import { createReviewService, type RenderParse } from './review';
 import { createRunDataSources, createRunService, type RunServiceDeps } from './runs';
@@ -17,9 +22,14 @@ export * from './actor';
 export * from './audit';
 export * from './auth';
 export * from './candidates';
+export * from './conversations';
+export * from './copilot';
+export * from './copilot-support';
 export * from './documents';
 export * from './evidence';
 export * from './jobs';
+export * from './mcp-connections';
+export * from './mcp-tokens';
 export * from './providers';
 export * from './review';
 export * from './review-core';
@@ -30,6 +40,7 @@ export * from './skills';
 export * from './storage';
 export * from './tailor';
 export * from './workflows';
+export * from './zip';
 
 export interface ServiceEnv {
   demoMode: boolean;
@@ -53,8 +64,12 @@ export function createServices(
     /** Defaults to ENCRYPTION_KEY from the environment, resolved lazily on first provider use. */
     secretBox?: SecretBox;
     providers?: ProviderDeps;
+    /** MCP: client transport (SDK-backed in the web app, fake in tests), local-host allowlist and test clock. */
+    mcp?: Pick<McpConnectionDeps, 'client' | 'allowLocalHosts'> & { now?: () => Date };
     /** Test seam for the review's parse check (default: render the real PDF and verify its text). */
     renderParse?: RenderParse;
+    /** Application copilot test seams (model factory and clock). Defaults to the runs seams. */
+    copilot?: { adapterOptions?: AdapterOptions; now?: () => Date };
     /** Wires the skill registry into runs (default: no skills). */
     runs?: Partial<
       Pick<
@@ -107,6 +122,13 @@ export function createServices(
     env,
     auth: createAuthService(db, env),
     candidates: createCandidateService(db),
+    conversations: createConversationService(db, { runs }),
+    mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),
+    mcpConnections: createMcpConnectionService(db, {
+      client: extra.mcp?.client,
+      allowLocalHosts: extra.mcp?.allowLocalHosts,
+      secretBox: extra.secretBox ? () => extra.secretBox as SecretBox : undefined,
+    }),
     documents,
     evidence,
     jobs,
@@ -116,6 +138,15 @@ export function createServices(
     workflows,
     review: createReviewService({ db, documents, jobs, providers, renderParse: extra.renderParse }),
     tailor: createTailorService({ db, documents, jobs, runs, workflows }),
+    copilot: createCopilotService({
+      db,
+      storage,
+      documents,
+      jobs,
+      providers,
+      adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
+      now: extra.copilot?.now ?? extra.runs?.now,
+    }),
   };
 }
 
