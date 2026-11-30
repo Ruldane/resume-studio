@@ -1,0 +1,18 @@
+{
+  "id": "linkedin-context-extractor",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["extract_candidate_facts"],
+  "permissions": ["candidate:read", "proposal:write"],
+  "triggers": [
+    "use my LinkedIn",
+    "import my LinkedIn export",
+    "compare my LinkedIn with my CV",
+    "here is my LinkedIn profile text",
+    "reconcile LinkedIn dates"
+  ],
+  "mandatory": false,
+  "inputSchema": "LinkedInAuthorizedContent",
+  "outputSchema": "LinkedInReconciliation"
+}

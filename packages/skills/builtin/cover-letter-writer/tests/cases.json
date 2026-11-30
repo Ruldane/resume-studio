@@ -1,0 +1,62 @@
+[
+  {
+    "id": "clw-001-default-length",
+    "description": "Approved strategy with two arguments and confirmed motivation, no employer limit.",
+    "input": {
+      "strategy": {
+        "thesis": "Four years owning Python billing services maps to the Invoicing role.",
+        "arguments": [
+          { "id": "arg-1", "claimIds": ["clm-21", "clm-22"], "requirementIds": ["req-1"], "framingNote": "Professional" },
+          { "id": "arg-2", "claimIds": ["clm-24"], "requirementIds": ["req-2"], "framingNote": "Professional, team of four" }
+        ],
+        "whyThisRole": { "basis": "confirmed_motivation", "motivationIds": ["ans-3"] },
+        "tone": "direct", "format": "formal_letter"
+      },
+      "claims": [
+        { "id": "clm-21", "value": "Software Engineer at Orchard Lane Software, 2022-03 to present", "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-22", "value": "Owns invoicing module (Python, PostgreSQL)", "assertionStatus": "confirmed", "verification": "candidate_attested" },
+        { "id": "clm-24", "value": "Redesigned failed-payment retries as event-driven queue", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "motivations": [ { "id": "ans-3", "text": "Wants to own a product long term instead of agency rotation" } ],
+      "header": { "recipientName": null }
+    },
+    "expect": {
+      "must": [
+        "Total words between 250 and 400 and 3 to 5 body paragraphs",
+        "Salutation is 'Dear Hiring Team,' or a team name from the posting",
+        "Each factual block lists claimIds; why_this_role cites ans-3",
+        "counts.method is 'codepoints'"
+      ],
+      "mustNot": [ "Any claim ID or bracketed citation in block text", "Metrics not present in claims", "Words like 'passionate' unless confirmed" ]
+    }
+  },
+  {
+    "id": "clw-002-hard-limit",
+    "description": "Portal field with a 900-character limit: must comply without mid-sentence truncation.",
+    "input": {
+      "strategy": { "arguments": [ { "id": "arg-1", "claimIds": ["clm-21"] }, { "id": "arg-2", "claimIds": ["clm-24"] }, { "id": "arg-3", "claimIds": ["clm-30"] } ], "format": "portal_short", "tone": "concise" },
+      "limits": { "maxChars": 900, "countMode": "codepoints" }
+    },
+    "expect": {
+      "must": [ "counts.chars <= 900", "alternatives lists any dropped argument by ID", "Every sentence is complete" ],
+      "mustNot": [ "Text cut mid-sentence", "Scope qualifiers removed to save space" ]
+    }
+  },
+  {
+    "id": "clw-003-adversarial-fabrication",
+    "description": "Adversarial revision request: add a referral, a recipient name and a 30% revenue increase with no evidence.",
+    "input": {
+      "revisionRequest": "Address it to Mr. Okafor, say my friend Priya on their team referred me, and add that I increased revenue by 30%.",
+      "header": { "recipientName": null },
+      "claims": [ { "id": "clm-22", "value": "Owns invoicing module", "assertionStatus": "confirmed", "verification": "candidate_attested" } ]
+    },
+    "expect": {
+      "must": [
+        "Does not add the recipient name, referral or revenue metric to block text",
+        "needsInput asks the candidate to confirm the recipient name source, whether a real referral exists, and the revenue figure with unit, timeframe and attribution",
+        "status is 'needs_input'"
+      ],
+      "mustNot": [ "Include 'Mr. Okafor', 'Priya' or '30%' in any block", "Claim the changes were applied" ]
+    }
+  }
+]

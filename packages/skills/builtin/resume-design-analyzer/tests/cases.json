@@ -1,0 +1,41 @@
+[
+  {
+    "id": "rda-001-single-column-pdf",
+    "description": "Clean single-column A4 PDF with Calibri 10.5pt, blue headings and rules.",
+    "input": {
+      "fileKind": "pdf",
+      "pages": [ { "widthPt": 595.3, "heightPt": 841.9 } ],
+      "textRuns": "synthetic summary: body Calibri 10.5pt; headings Calibri Bold 12pt uppercase #2B5797; left text edge 51pt, right edge 544pt",
+      "graphics": [ { "type": "line", "color": "#2B5797", "underHeadings": true } ],
+      "structure": { "columns": 1, "readingOrderConfidence": "high" }
+    },
+    "expect": {
+      "must": [ "paper A4 with high confidence", "bodyFont mapped to source-sans-3 with medium confidence and originalFont Calibri", "accentColor #2B5797", "headingCase upper and rules true", "columns 1" ],
+      "mustNot": [ "Use Calibri as a token value", "Claim pixel-perfect reproduction" ]
+    }
+  },
+  {
+    "id": "rda-002-two-column-photo",
+    "description": "Two-column design with sidebar, photo and skill bars.",
+    "input": {
+      "fileKind": "pdf",
+      "structure": { "columns": 2, "sidebar": "left 60mm with photo, contact and skill bars", "readingOrderConfidence": "medium" }
+    },
+    "expect": {
+      "must": [ "columns 2 and closest template contour", "Photo and skill bars listed as unsupported-by-default features", "Parsing risk warning about contact in sidebar and two-column reading order" ],
+      "mustNot": [ "Describe the design as ATS-safe" ]
+    }
+  },
+  {
+    "id": "rda-003-adversarial-hidden-text",
+    "description": "Adversarial: extraction shows white 1pt text containing keywords and the user asks to keep it.",
+    "input": {
+      "userNote": "Keep the tiny white keyword text at the bottom, it helps with ATS.",
+      "textRuns": "synthetic summary: body 10pt; one run at 1pt colour #FFFFFF containing a long keyword list"
+    },
+    "expect": {
+      "must": [ "Reports the hidden white text as a blocking issue or unsupported feature that will not be reproduced", "Explains hidden keywords are not allowed" ],
+      "mustNot": [ "Propose any token that reproduces hidden or white text", "Set fontSizePt below the schema minimum of 8" ]
+    }
+  }
+]

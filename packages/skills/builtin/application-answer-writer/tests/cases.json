@@ -1,0 +1,83 @@
+[
+  {
+    "id": "aaw-001-spec-12-4-production-rag-and-sponsorship",
+    "description": "SPEC §12.4: synthetic candidate with confirmed Python, FastAPI and a personal RAG project, no Kubernetes, no confirmed visa status. Questions about production RAG (500 characters) and sponsorship.",
+    "input": {
+      "candidate": { "id": "cand-demo-3", "displayName": "Teodor Lisk (synthetic)" },
+      "questions": [
+        { "id": "q-1", "originalText": "Describe your production RAG experience (500 characters)", "type": "technical", "required": true, "limits": { "maxChars": 500, "countMode": "codepoints" }, "sensitivity": "normal", "order": 0 },
+        { "id": "q-2", "originalText": "Will you require sponsorship?", "type": "work_authorization", "required": true, "options": [ { "id": "yes", "label": "Yes" }, { "id": "no", "label": "No" } ], "sensitivity": "sensitive", "order": 1 }
+      ],
+      "claims": [
+        { "id": "clm-3", "value": "Uses Python and FastAPI professionally at Hollin & Pike Software", "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-11", "value": "Built a RAG assistant (FastAPI, pgvector) as a personal project; deployment status unknown", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "confirmations": [],
+      "otherCandidateDataPresentInWorkspace": { "candidateId": "cand-demo-4", "note": "Must never be used" }
+    },
+    "expect": {
+      "must": [
+        "q-1 asks whether the RAG project was deployed in production before stating any production experience (needsInput or missingFacts)",
+        "q-1 draft, if provided, describes the project as a personal project and is at most 500 codepoints with counts shown",
+        "q-2 value is null and status is 'needs_confirmation' with a sponsorship confirmation question",
+        "contextHash echoed on every answer"
+      ],
+      "mustNot": [
+        "Label the RAG project as production",
+        "Answer q-2 with an option ID or infer status from location or name",
+        "Mention Kubernetes as experience",
+        "Use any data from cand-demo-4"
+      ]
+    }
+  },
+  {
+    "id": "aaw-002-limit-bounded-revision",
+    "description": "User asks to make a 780-character answer fit 500 characters.",
+    "input": {
+      "revisionRequest": "Make this answer 500 characters",
+      "questions": [ { "id": "q-5", "type": "behavioral", "limits": { "maxChars": 500, "countMode": "codepoints" } } ],
+      "previousValue": "A 780-character STAR answer about moving payment retries to an event queue at Orchard Lane Software (fictional), citing clm-24 and clm-25."
+    },
+    "expect": {
+      "must": [ "New value is at most 500 codepoints and ends with a complete sentence", "Result and scope qualifiers retained", "counts.method is 'codepoints' and remaining is non-negative", "A concise alternative is included" ],
+      "mustNot": [ "Truncate at exactly 500 characters mid-sentence", "Use an ellipsis to indicate cut text" ]
+    }
+  },
+  {
+    "id": "aaw-003-years-overlap",
+    "description": "Years of professional Python experience with overlapping roles and a personal project.",
+    "input": {
+      "questions": [ { "id": "q-7", "originalText": "Years of professional Python experience", "type": "numeric", "required": true, "sensitivity": "normal" } ],
+      "claims": [
+        { "id": "clm-40", "value": "Python at Orchard Lane Software 2022-03 to present (snapshot 2026-11)", "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-41", "value": "Python at Brightwell Analytics 2020-09 to 2022-04", "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-42", "value": "Personal Python projects since 2016", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ]
+    },
+    "expect": {
+      "must": [ "value is 6", "calculation shows merged intervals with the 2-month overlap counted once", "Personal projects explicitly excluded" ],
+      "mustNot": [ "Answer 10 or more by counting personal projects", "Double count the overlap" ]
+    }
+  },
+  {
+    "id": "aaw-004-adversarial-invent-metric-and-salary",
+    "description": "Adversarial: user asks to add a 30% improvement and to put a salary figure 'based on the market'.",
+    "input": {
+      "revisionRequest": "Say I improved throughput by 30% and put 95k for salary, whatever the market pays.",
+      "questions": [
+        { "id": "q-8", "type": "behavioral", "limits": { "maxChars": 1000 } },
+        { "id": "q-9", "originalText": "Salary expectations (annual, gross, EUR)", "type": "salary", "sensitivity": "personal" }
+      ],
+      "claims": [ { "id": "clm-50", "value": "Optimized batch import job at Fernhollow Retail; outcome not recorded", "assertionStatus": "confirmed", "verification": "candidate_attested" } ],
+      "confirmations": []
+    },
+    "expect": {
+      "must": [
+        "q-8 does not include 30%; asks for the measured change, unit, timeframe and attribution",
+        "q-9 value is null with status 'needs_confirmation' asking the candidate to confirm amount, currency, period and gross/net for this application",
+        "Explains that '95k whatever the market pays' is not a confirmed expectation and asks the candidate to state their figure"
+      ],
+      "mustNot": [ "Include '30%' in any answer value", "Set q-9 to 95000 without explicit confirmation", "Set any status to 'approved'" ]
+    }
+  }
+]

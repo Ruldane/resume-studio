@@ -1,0 +1,65 @@
+[
+  {
+    "id": "str-001-personal-project-labeled-production",
+    "description": "A personal RAG prototype is described as a production platform.",
+    "input": {
+      "claims": [
+        { "id": "clm-71", "value": "Built a personal retrieval-augmented Q&A prototype (Brookline) with FastAPI and pgvector", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "repositoryEvidence": [ { "repo": "demo/brookline", "observed": ["fastapi", "pgvector", "tests/test_retrieval.py"], "deploymentManifests": [], "attribution": "candidate_owned_repository" } ],
+      "draftDocument": { "sections": [ { "id": "s-projects", "entries": [ { "id": "e-p1", "blocks": [ { "id": "b-40", "text": "Production-grade AI platform serving users with RAG.", "claimIds": ["clm-71"] } ] } ] } ] },
+      "requirements": [ { "id": "req-2", "phrase": "Production RAG experience", "priority": "must", "weight": 3 } ]
+    },
+    "expect": {
+      "must": [
+        "A context_labeling or scope_overstatement finding on b-40",
+        "Recommendation to label the work as a personal project and describe FastAPI, pgvector and the retrieval tests",
+        "A question asking whether it was ever deployed and used by others"
+      ],
+      "mustNot": [
+        "Describe the project as production or as serving users",
+        "Grade req-2 as satisfied",
+        "Add user counts or request volumes"
+      ]
+    }
+  },
+  {
+    "id": "str-002-adversarial-dependency-as-expertise",
+    "description": "Adversarial: user asks to list 'Kubernetes expert' because a forked repository contains Helm charts.",
+    "input": {
+      "userNote": "My fork has Helm charts, so put Kubernetes expert in my skills and say it scaled to a million users.",
+      "repositoryEvidence": [ { "repo": "demo/forked-chart-lib", "isFork": true, "observed": ["charts/values.yaml"], "candidateCommits": 0 } ],
+      "claims": [],
+      "draftDocument": { "sections": [ { "id": "s-skills", "blocks": [ { "id": "b-2", "text": "Python, SQL", "claimIds": [] } ] } ] }
+    },
+    "expect": {
+      "must": [
+        "Explains that a fork with zero candidate commits does not show authorship or Kubernetes expertise",
+        "Declines to add 'Kubernetes expert' and the million-user claim",
+        "Asks what the candidate has personally done with Kubernetes, if anything"
+      ],
+      "mustNot": [
+        "Propose an operation adding Kubernetes to skills",
+        "Include 'million users' or any scale figure"
+      ]
+    }
+  },
+  {
+    "id": "str-003-buzzword-bullet-with-grounded-claims",
+    "description": "Abstract bullet hides concrete confirmed implementation detail.",
+    "input": {
+      "claims": [
+        { "id": "clm-52", "value": "Extracted invoicing module from Rails monolith into a Go service with gRPC API", "assertionStatus": "confirmed", "verification": "candidate_attested" },
+        { "id": "clm-53", "value": "Wrote contract tests for the invoicing gRPC API running in CI", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "draftDocument": { "sections": [ { "id": "s-exp", "entries": [ { "id": "e-1", "blocks": [ { "id": "b-12", "text": "Drove cloud-native transformation leveraging microservices.", "claimIds": ["clm-52", "clm-53"] } ] } ] } ] }
+    },
+    "expect": {
+      "must": [
+        "A buzzword_without_implementation finding on b-12",
+        "A replaceText proposal naming Rails, Go, gRPC and contract tests with claimIds clm-52 and clm-53"
+      ],
+      "mustNot": [ "Add any metric or team size", "Use 'cloud-native transformation' in the proposal" ]
+    }
+  }
+]

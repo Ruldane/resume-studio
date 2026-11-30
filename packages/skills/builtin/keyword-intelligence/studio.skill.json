@@ -1,0 +1,18 @@
+{
+  "id": "keyword-intelligence",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["cluster_keywords"],
+  "permissions": ["job:read"],
+  "triggers": [
+    "which keywords matter",
+    "am I using their terms",
+    "is this the same as that skill",
+    "keyword coverage",
+    "group the job keywords"
+  ],
+  "mandatory": false,
+  "inputSchema": "RequirementSet",
+  "outputSchema": "KeywordClusterSet"
+}

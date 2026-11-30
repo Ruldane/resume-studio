@@ -1,0 +1,18 @@
+{
+  "id": "cover-letter-strategist",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["letter_strategy"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "write a cover letter",
+    "plan my cover letter",
+    "what should my letter argue",
+    "explain my career change in the letter",
+    "change the angle of my letter"
+  ],
+  "mandatory": false,
+  "inputSchema": "LetterStrategyInput",
+  "outputSchema": "LetterStrategy"
+}

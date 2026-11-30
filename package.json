@@ -6,7 +6,9 @@
   "license": "UNLICENSED",
   "type": "module",
   "packageManager": "pnpm@12.18.0",
-  "engines": { "node": ">=24.11.0" },
+  "engines": {
+    "node": ">=24.11.0"
+  },
   "scripts": {
     "dev": "pnpm --parallel --filter @resume-studio/web --filter @resume-studio/worker dev",
     "build": "pnpm --filter @resume-studio/web build",
@@ -19,7 +21,7 @@
     "typecheck": "pnpm -r --workspace-concurrency=4 typecheck",
     "db:generate": "pnpm --filter @resume-studio/db generate",
     "db:migrate": "pnpm --filter @resume-studio/db migrate",
-    "seed:demo": "pnpm --filter @resume-studio/db seed:demo",
+    "seed:demo": "pnpm --filter @resume-studio/services seed:demo",
     "worker": "pnpm --filter @resume-studio/worker start"
   },
   "devDependencies": {

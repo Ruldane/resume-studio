@@ -1,0 +1,19 @@
+{
+  "id": "cover-letter-writer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["letter_draft", "repair_proposal"],
+  "permissions": ["candidate:read", "job:read", "proposal:write"],
+  "triggers": [
+    "write a cover letter",
+    "make my letter shorter",
+    "make it warmer",
+    "turn the letter into an email",
+    "fit the letter into the character limit",
+    "rewrite the second paragraph"
+  ],
+  "mandatory": false,
+  "inputSchema": "LetterDraftInput",
+  "outputSchema": "LetterDraftProposal"
+}

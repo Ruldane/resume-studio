@@ -3,7 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@resume-studio/domain": "workspace:*", "@resume-studio/documents": "workspace:*", "playwright-core": "1.65.1", "docx": "9.16.2", "unpdf": "2.2.3", "mammoth": "1.13.0", "@fontsource/ibm-plex-sans": "5.3.0", "@fontsource/source-serif-4": "5.3.1", "@fontsource/source-sans-3": "5.3.1", "@fontsource/ibm-plex-serif": "5.3.0" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@resume-studio/domain": "workspace:*",
+    "@resume-studio/documents": "workspace:*",
+    "playwright-core": "1.65.1",
+    "docx": "9.16.2",
+    "unpdf": "2.2.3",
+    "mammoth": "1.13.0",
+    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource/source-serif-4": "5.3.1",
+    "@fontsource/source-sans-3": "5.3.1",
+    "@fontsource/ibm-plex-serif": "5.3.0"
+  }
 }

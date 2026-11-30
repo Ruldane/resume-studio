@@ -1,0 +1,18 @@
+{
+  "id": "candidate-intelligence-builder",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["extract_candidate_facts"],
+  "permissions": ["candidate:read", "proposal:write"],
+  "triggers": [
+    "build my profile from this CV",
+    "import my resume",
+    "extract facts from this document",
+    "refresh my career profile",
+    "what does this CV say about me"
+  ],
+  "mandatory": false,
+  "inputSchema": "CandidateSourceBundle",
+  "outputSchema": "CandidateFactProposalSet"
+}

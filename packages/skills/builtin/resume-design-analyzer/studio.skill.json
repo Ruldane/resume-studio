@@ -1,0 +1,18 @@
+{
+  "id": "resume-design-analyzer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["design_suggestion"],
+  "permissions": ["candidate:read", "renderer"],
+  "triggers": [
+    "keep my original design",
+    "analyze my resume layout",
+    "reconstruct my CV design",
+    "why does my export look different",
+    "match my current template"
+  ],
+  "mandatory": false,
+  "inputSchema": "DesignSourceInput",
+  "outputSchema": "DesignProfile"
+}

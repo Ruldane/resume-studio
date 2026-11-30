@@ -1,0 +1,19 @@
+{
+  "id": "application-answer-writer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["answer_draft", "repair_proposal"],
+  "permissions": ["candidate:read", "job:read", "proposal:write"],
+  "triggers": [
+    "answer these application questions",
+    "make this answer 500 characters",
+    "draft my screening answers",
+    "use my STAR story for this question",
+    "how many years of experience should I put",
+    "shorter alternative"
+  ],
+  "mandatory": false,
+  "inputSchema": "AnswerDraftInput",
+  "outputSchema": "AnswerProposalSet"
+}

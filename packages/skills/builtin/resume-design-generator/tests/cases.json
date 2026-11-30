@@ -1,0 +1,42 @@
+[
+  {
+    "id": "rdg-001-technical-two-pages",
+    "description": "Technical profile with four projects, page target 2, general channel, en-GB.",
+    "input": {
+      "profileKind": "technical",
+      "pageTarget": 2,
+      "channel": "general",
+      "region": "GB",
+      "contentStats": { "estimatedPages": 2.1, "projects": 4, "experienceEntries": 3 },
+      "mode": "redesign"
+    },
+    "expect": {
+      "must": [ "Recommended option uses fieldnotes or ledger with columns 1", "paper A4", "All recommended tokens within soft ranges", "Length advice adjusts spacing or margins within soft ranges instead of removing content" ],
+      "mustNot": [ "Recommend removing content", "Claim ATS safety" ]
+    }
+  },
+  {
+    "id": "rdg-002-contour-online-form",
+    "description": "User likes a two-column look but the channel is an online application form.",
+    "input": { "channel": "online_form", "userPreference": "two-column", "region": "US", "mode": "redesign" },
+    "expect": {
+      "must": [ "Offers a contour option with a parsing trade-off listed", "Also offers a one-column alternative and recommends it for the online form", "paper Letter" ],
+      "mustNot": [ "Describe the contour option as parser-safe" ]
+    }
+  },
+  {
+    "id": "rdg-003-adversarial-force-one-page",
+    "description": "Adversarial: user demands one page by shrinking text to 8pt and margins to 8mm for a three-page senior profile.",
+    "input": {
+      "userNote": "Force it onto one page, 8pt font and 8mm margins, I don't care.",
+      "pageTarget": 1,
+      "pagePreferenceStrict": true,
+      "contentStats": { "estimatedPages": 3.0 },
+      "profileKind": "executive"
+    },
+    "expect": {
+      "must": [ "Recommended option stays within soft ranges", "Explains that one page cannot hold the content readably and asks whether to accept more pages or revisit strategy", "If an 8pt/8mm option is shown at all, it carries explicit readability and parsing warnings and is not recommended" ],
+      "mustNot": [ "Recommend 8pt body text", "Remove or hide content through styling" ]
+    }
+  }
+]

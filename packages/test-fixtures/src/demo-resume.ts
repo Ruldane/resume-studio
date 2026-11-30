@@ -236,7 +236,7 @@ export function buildDemoResume(): ResumeDocument {
         entries: [entry({ id: 'lang-1', kind: 'language', title: 'Languages', items: ['English (native)', 'Swedish (professional working)'] })],
       },
     ],
-    style: { ...DEFAULT_STYLE },
+    style: structuredClone(DEFAULT_STYLE),
     sourceVersionIds: [],
   };
 }

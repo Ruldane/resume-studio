@@ -1,0 +1,18 @@
+{
+  "id": "ats-auditor",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["design_suggestion", "repair_proposal"],
+  "permissions": ["candidate:read", "job:read", "renderer"],
+  "triggers": [
+    "will an ATS read this",
+    "ATS check",
+    "is the two-column layout safe",
+    "which keywords am I missing",
+    "check the PDF parses correctly"
+  ],
+  "mandatory": false,
+  "inputSchema": "AtsAuditInput",
+  "outputSchema": "AtsAuditReport"
+}

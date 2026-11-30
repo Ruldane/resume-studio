@@ -1,0 +1,18 @@
+{
+  "id": "resume-design-generator",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["design_suggestion"],
+  "permissions": ["candidate:read", "renderer", "proposal:write"],
+  "triggers": [
+    "give me a cleaner design",
+    "change the template",
+    "make it look more executive",
+    "plain version for online forms",
+    "fit it on two pages without cutting content"
+  ],
+  "mandatory": false,
+  "inputSchema": "DesignConstraintInput",
+  "outputSchema": "DesignProposalSet"
+}

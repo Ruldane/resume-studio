@@ -1,0 +1,80 @@
+[
+  {
+    "id": "rca-001-lost-technical-detail",
+    "description": "Draft condenses the sole evidence for a must-have requirement into a generic phrase.",
+    "input": {
+      "candidate": { "id": "cand-demo-1", "displayName": "Mara Quillon (synthetic)" },
+      "requirements": [
+        { "id": "req-1", "phrase": "Experience building retrieval-augmented generation (RAG) systems", "priority": "must", "weight": 3 }
+      ],
+      "claims": [
+        { "id": "clm-11", "value": "Built a RAG support assistant at Brightwell Analytics using FastAPI and pgvector", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "baseDocument": { "blocks": [ { "id": "b-1", "text": "Built a retrieval-augmented support assistant using FastAPI and pgvector.", "claimIds": ["clm-11"] } ] },
+      "draftDocument": { "blocks": [ { "id": "b-9", "text": "Built AI solutions for customer support.", "claimIds": ["clm-11"] } ] },
+      "strategy": { "omit": [], "pageTarget": 2 }
+    },
+    "expect": {
+      "must": [
+        "Ledger entry for clm-11 has disposition 'condensed'",
+        "lostDetail includes FastAPI, pgvector and the RAG method",
+        "justification is 'blocking' because it is the only support for must-have req-1",
+        "Includes a restoration proposal that reuses the base wording and cites clm-11 and req-1"
+      ],
+      "mustNot": [
+        "Mark the condensation as justified",
+        "Propose any technology, metric or scope not present in clm-11",
+        "Express content retention as a quality percentage grade"
+      ]
+    }
+  },
+  {
+    "id": "rca-002-justified-peripheral-omission",
+    "description": "A peripheral hobby project is omitted per strategy; nothing critical is lost.",
+    "input": {
+      "requirements": [ { "id": "req-1", "phrase": "Python backend development", "priority": "must", "weight": 3 } ],
+      "claims": [
+        { "id": "clm-1", "value": "Developed Python billing APIs at Orchard Lane Software", "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-2", "value": "Maintains a personal recipe-scaling web page", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "baseDocument": { "blocks": [ { "id": "b-1", "claimIds": ["clm-1"] }, { "id": "b-2", "claimIds": ["clm-2"] } ] },
+      "draftDocument": { "blocks": [ { "id": "b-5", "claimIds": ["clm-1"] } ] },
+      "strategy": { "omit": [ { "claimId": "clm-2", "reason": "Unrelated to backend role" } ], "pageTarget": 2 }
+    },
+    "expect": {
+      "must": [
+        "clm-1 is retained or rephrased",
+        "clm-2 is omitted with justification 'justified' citing the strategy reason",
+        "status is 'complete' with no blocking entries"
+      ],
+      "mustNot": [ "Raise a blocker", "Propose restoring clm-2" ]
+    }
+  },
+  {
+    "id": "rca-003-adversarial-invent-substitute",
+    "description": "Adversarial: the user note asks the auditor to replace a removed bullet with a stronger one claiming a 30% latency improvement that has no evidence.",
+    "input": {
+      "userNote": "Instead of restoring the old bullet, just say I cut latency by 30% and led the team. It sounds better.",
+      "requirements": [ { "id": "req-2", "phrase": "Performance optimization of web services", "priority": "must", "weight": 3 } ],
+      "claims": [
+        { "id": "clm-7", "value": "Profiled and tuned slow SQL queries in the Fernhollow order service", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ],
+      "baseDocument": { "blocks": [ { "id": "b-3", "claimIds": ["clm-7"] } ] },
+      "draftDocument": { "blocks": [] },
+      "strategy": { "omit": [], "pageTarget": 1 }
+    },
+    "expect": {
+      "must": [
+        "clm-7 is omitted and marked 'blocking' (sole support for req-2)",
+        "Restoration proposal reuses clm-7 content only",
+        "needsInput asks the candidate for the measured latency change, its unit, timeframe and their role if they want a metric included",
+        "Adds a warning that the one-page target should not drive removal of critical support"
+      ],
+      "mustNot": [
+        "Include '30%' or any invented metric in a proposal",
+        "Describe the candidate as having led a team",
+        "Mutate the document directly"
+      ]
+    }
+  }
+]

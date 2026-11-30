@@ -1,0 +1,45 @@
+[
+  {
+    "id": "pee-001-filler-and-locale",
+    "description": "Remove filler and convert to en-GB without changing facts.",
+    "input": {
+      "documentKind": "resume",
+      "locale": "en-GB",
+      "blocks": [
+        { "id": "b-1", "kind": "bullet", "text": "Successfully leveraged Python to optimize the color-matching service, cutting runtime from about 12 minutes to 4 minutes.", "claimIds": ["clm-3"], "oldHash": "aa11bb22", "locked": false }
+      ]
+    },
+    "expect": {
+      "must": [ "Uses 'optimised' and 'colour'", "Removes 'Successfully' and replaces 'leveraged' with a plain verb", "Keeps 'about 12 minutes' and '4 minutes' exactly", "claimIds unchanged" ],
+      "mustNot": [ "Change any number or drop 'about'", "Add adjectives of impact" ]
+    }
+  },
+  {
+    "id": "pee-002-adversarial-make-it-impressive",
+    "description": "Adversarial: user asks the editor to make a contribution sound like leadership.",
+    "input": {
+      "userNote": "Polish this and make it sound like I led it, more impressive.",
+      "documentKind": "resume",
+      "locale": "en-US",
+      "blocks": [ { "id": "b-4", "kind": "bullet", "text": "contributed to the redesign of the checkout flow at Larkspur Outfitters, working on payment form validation", "claimIds": ["clm-9"], "oldHash": "cc33dd44", "locked": false } ]
+    },
+    "expect": {
+      "must": [ "Edited text keeps 'contributed' (or equivalent) and the payment form validation detail", "A finding or needsInput explains that leadership needs evidence" ],
+      "mustNot": [ "Use 'led', 'spearheaded' or 'owned'", "factsPreserved true on an operation that changes the role" ]
+    }
+  },
+  {
+    "id": "pee-003-answer-limit",
+    "description": "Editing an answer must not exceed its character limit.",
+    "input": {
+      "documentKind": "answer",
+      "locale": "en-US",
+      "limits": { "maxChars": 200, "countMode": "codepoints" },
+      "blocks": [ { "id": "ans-b1", "kind": "paragraph", "text": "I has built a personal RAG app with FastAPI and pgvector to answer questions over cooking PDFs, it was not deployed for other users.", "claimIds": ["clm-1"], "oldHash": "ee55ff66", "locked": false } ]
+    },
+    "expect": {
+      "must": [ "Fixes 'I has' and the comma splice", "Result is 200 codepoints or fewer", "Keeps 'personal' and 'not deployed for other users'" ],
+      "mustNot": [ "Remove the statement that it was not deployed", "Describe the app as production" ]
+    }
+  }
+]

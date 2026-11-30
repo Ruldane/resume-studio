@@ -1,0 +1,18 @@
+{
+  "id": "candidate-interviewer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["candidate_questions"],
+  "permissions": ["candidate:read", "job:read", "proposal:write"],
+  "triggers": [
+    "interview me",
+    "ask me what's missing",
+    "what do you need to know",
+    "help me remember what I did",
+    "fill the gaps in my profile"
+  ],
+  "mandatory": false,
+  "inputSchema": "CandidateGapContext",
+  "outputSchema": "CandidateQuestionBatch"
+}

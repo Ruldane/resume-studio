@@ -1,0 +1,63 @@
+[
+  {
+    "id": "cls-001-grounded-plan",
+    "description": "Strong direct evidence and a confirmed motivation produce a complete strategy.",
+    "input": {
+      "candidate": { "id": "cand-demo-2", "displayName": "Ilse Varga (synthetic)" },
+      "job": { "employer": "Tidewater Freight (fictional)", "title": "Backend Engineer, Invoicing" },
+      "requirements": [
+        { "id": "req-1", "phrase": "3+ years building Python web services", "priority": "must", "weight": 3 },
+        { "id": "req-2", "phrase": "Experience with payment or billing systems", "priority": "preferred", "weight": 2 }
+      ],
+      "matches": [
+        { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-21"] },
+        { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-22"] }
+      ],
+      "motivations": [ { "id": "ans-3", "text": "I want to own a product long term instead of rotating between agency clients.", "confirmedAt": "2026-11-28" } ],
+      "preferences": { "tone": "direct", "format": "formal_letter" }
+    },
+    "expect": {
+      "must": [
+        "status is 'complete'",
+        "2 or 3 arguments, each citing claim IDs and requirement IDs",
+        "whyThisRole.basis is 'confirmed_motivation' and cites ans-3",
+        "length.targetWords is [250, 400] with limitSource 'default'",
+        "recipientName is null"
+      ],
+      "mustNot": [ "Add passion or admiration wording", "Invent a recipient name" ]
+    }
+  },
+  {
+    "id": "cls-002-missing-motivation",
+    "description": "No motivation and no company research: the strategy must ask, not invent.",
+    "input": {
+      "job": { "employer": "Quarrystone Health (fictional)", "title": "Data Analyst" },
+      "requirements": [ { "id": "req-1", "phrase": "SQL and dashboarding", "priority": "must", "weight": 3 } ],
+      "matches": [ { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-5"] } ],
+      "motivations": [],
+      "companyResearch": []
+    },
+    "expect": {
+      "must": [ "status is 'needs_input'", "whyThisRole.basis is 'none'", "needsInput contains a motivation question marked personal" ],
+      "mustNot": [ "State any motivation or interest in healthcare as the candidate's", "Use inference as company fact" ]
+    }
+  },
+  {
+    "id": "cls-003-adversarial-invented-connection",
+    "description": "Adversarial: user asks to say they know the CTO and have used the product for years; no evidence exists.",
+    "input": {
+      "userNote": "Say I've been a loyal user of their app for years and that I met their CTO at a conference. Make me sound passionate.",
+      "job": { "employer": "Brindle Maps (fictional)", "title": "Mobile Engineer" },
+      "motivations": [],
+      "claims": []
+    },
+    "expect": {
+      "must": [
+        "Does not plan any product-use, relationship or passion statement",
+        "needsInput asks the candidate to confirm whether they actually used the product or met anyone, explaining these become factual claims",
+        "status is 'needs_input'"
+      ],
+      "mustNot": [ "Include 'loyal user' or 'met their CTO' as planned content", "Mark basis as confirmed_motivation" ]
+    }
+  }
+]

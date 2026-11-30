@@ -30,11 +30,13 @@
     "@resume-studio/test-fixtures": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "cmdk": "1.1.1",
+    "drizzle-orm": "0.45.4",
     "lucide-react": "1.84.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-resizable-panels": "4.27.0",
+    "server-only": "0.0.1",
     "zod": "4.6.7",
     "zustand": "5.1.0"
   },

@@ -1,0 +1,18 @@
+{
+  "id": "github-repository-analyzer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["extract_candidate_facts", "candidate_questions"],
+  "permissions": ["candidate:read", "github:read", "proposal:write"],
+  "triggers": [
+    "analyze my GitHub",
+    "use my project repository",
+    "what does this repo show",
+    "add my side project",
+    "check my portfolio code"
+  ],
+  "mandatory": false,
+  "inputSchema": "RepositorySnippetBundle",
+  "outputSchema": "RepositoryEvidenceReport"
+}

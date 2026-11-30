@@ -1,0 +1,18 @@
+{
+  "id": "skill-builder",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P1",
+  "operations": ["skill_generate"],
+  "permissions": ["proposal:write"],
+  "triggers": [
+    "create a skill",
+    "build a skill for",
+    "make a custom reviewer",
+    "improve this imported skill",
+    "turn my checklist into a skill"
+  ],
+  "mandatory": false,
+  "inputSchema": "SkillBuildRequest",
+  "outputSchema": "SkillPackageProposal"
+}

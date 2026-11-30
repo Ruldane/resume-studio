@@ -1,0 +1,458 @@
+@import 'tailwindcss';
+
+/* ───────────────────────── Editorial Intelligence Desk — tokens (SPEC §3.2) ───────────────────────── */
+:root {
+  --canvas: #f4f1e9;
+  --surface: #fffefa;
+  --paper: #ffffff;
+  --ink: #192b2a;
+  --muted: #52615d;
+  --line: #d7dbd2;
+  --line-strong: #b9c0b5;
+  --accent: #086b61;
+  --accent-ink: #ffffff;
+  --accent-soft: #ddefe9;
+  --copper: #9a4a2a;
+  --copper-soft: #f5e5d9;
+  --success: #276749;
+  --warning: #855014;
+  --danger: #a52e37;
+  --danger-soft: #f8e3e4;
+  --focus: #086b61;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --shadow-paper: 0 10px 32px rgb(25 43 42 / 0.09);
+  --shadow-lift: 0 1px 0 rgb(25 43 42 / 0.04), 0 4px 14px rgb(25 43 42 / 0.06);
+  --grain-opacity: 0.35;
+  --font-ui: 'Manrope Variable', 'Manrope', ui-sans-serif, 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --canvas: #131d1d;
+  --surface: #1c2928;
+  --paper: #ffffff;
+  --ink: #edf2eb;
+  --muted: #b1c0ba;
+  --line: #394c49;
+  --line-strong: #4f6662;
+  --accent: #80d7c5;
+  --accent-ink: #0f1c1b;
+  --accent-soft: #253e38;
+  --copper: #f0ae86;
+  --copper-soft: #493328;
+  --success: #8dd7a9;
+  --warning: #f0c274;
+  --danger: #ff9da5;
+  --danger-soft: #4a2a2e;
+  --focus: #80d7c5;
+  --shadow-paper: 0 14px 40px rgb(0 0 0 / 0.38);
+  --shadow-lift: 0 1px 0 rgb(0 0 0 / 0.2), 0 6px 18px rgb(0 0 0 / 0.25);
+  --grain-opacity: 0.18;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-copper: var(--copper);
+  --color-copper-soft: var(--copper-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-ui: var(--font-ui);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --shadow-paper: var(--shadow-paper);
+  --shadow-lift: var(--shadow-lift);
+  /* Type scale 12/14/16/20/28/40/52 */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+  --text-3xl: 52px;
+}
+
+/* ───────────────────────── base ───────────────────────── */
+@layer base {
+  html {
+    font-family: var(--font-ui);
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--ink);
+    background: var(--canvas);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    min-height: 100dvh;
+    background-color: var(--canvas);
+    /* A faint paper grain: atmosphere for the desk, never on the document itself. */
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.1  0 0 0 0 0.17  0 0 0 0 0.16  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    background-blend-mode: multiply;
+  }
+  [data-theme='dark'] body {
+    background-blend-mode: screen;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+  }
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ───────────────────────── primitives ───────────────────────── */
+@layer components {
+  /* Small mono label used for metadata, counts and IDs */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .numeral {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .hairline {
+    border-color: var(--line);
+  }
+  .rule {
+    height: 1px;
+    background: var(--line);
+  }
+  .rule-double {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    height: 3px;
+  }
+
+  /* Buttons — ink-forward, square-shouldered; no pills, no gradients */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    border: 1px solid transparent;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      transform 140ms ease;
+    white-space: nowrap;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+  }
+  .btn-primary {
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ink) 86%, var(--accent));
+  }
+  .btn-accent {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .btn-accent:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+  }
+  .btn-outline {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--line) 45%, transparent);
+  }
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border-color: color-mix(in oklab, var(--danger) 45%, var(--line));
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+  }
+  .btn-sm {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .btn-icon {
+    width: 36px;
+    padding: 0;
+  }
+  .btn-icon.btn-sm {
+    width: 30px;
+  }
+  @media (pointer: coarse) {
+    .btn {
+      min-height: 44px;
+    }
+    .btn-icon {
+      width: 44px;
+    }
+  }
+
+  /* Inputs — ruled, like writing on a form */
+  .field {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-size: 14px;
+    color: var(--ink);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .field::placeholder {
+    color: color-mix(in oklab, var(--muted) 75%, transparent);
+  }
+  .field:hover {
+    border-color: var(--line-strong);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+  .field[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+  .label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  /* Panels are sheets of paper on the desk, not floating cards */
+  .sheet {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  /* Paper tabs — the document switcher (Resume / Letter / Questions) */
+  .paper-tab {
+    position: relative;
+    padding: 8px 16px 9px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease;
+  }
+  .paper-tab:hover {
+    color: var(--ink);
+  }
+  .paper-tab[data-state='active'],
+  .paper-tab[aria-selected='true'] {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--line);
+  }
+  .paper-tab[data-state='active']::after,
+  .paper-tab[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1px;
+    background: var(--surface);
+  }
+
+  /* Evidence stamp — status as a small inked stamp: icon + text, never colour alone */
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid currentColor;
+    border-radius: 2px;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .stamp-accent {
+    color: var(--accent);
+    background: color-mix(in oklab, var(--accent-soft) 70%, transparent);
+  }
+  .stamp-copper {
+    color: var(--copper);
+    background: color-mix(in oklab, var(--copper-soft) 70%, transparent);
+  }
+  .stamp-muted {
+    color: var(--muted);
+  }
+  .stamp-danger {
+    color: var(--danger);
+    background: color-mix(in oklab, var(--danger-soft) 70%, transparent);
+  }
+  .stamp-success {
+    color: var(--success);
+  }
+  .stamp-warning {
+    color: var(--warning);
+  }
+
+  /* Source thread — the signature motif: a fine teal line joining requirement → evidence → line */
+  .thread {
+    position: relative;
+    padding-left: 18px;
+  }
+  .thread::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 4px;
+    bottom: 4px;
+    width: 1px;
+    background: linear-gradient(var(--accent), color-mix(in oklab, var(--accent) 25%, transparent));
+  }
+  .thread-node {
+    position: relative;
+  }
+  .thread-node::before {
+    content: '';
+    position: absolute;
+    left: -16px;
+    top: 0.55em;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    background: var(--surface);
+  }
+  .thread-node[data-active='true']::before {
+    background: var(--accent);
+  }
+
+  /* Paper canvas holding the rendered document pages */
+  .desk-paper {
+    background: var(--paper);
+    box-shadow: var(--shadow-paper);
+  }
+
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 5px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    color: var(--muted);
+    background: var(--surface);
+  }
+
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--line) 50%, transparent) 0%,
+      color-mix(in oklab, var(--line) 90%, transparent) 50%,
+      color-mix(in oklab, var(--line) 50%, transparent) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  .rise {
+    animation: rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

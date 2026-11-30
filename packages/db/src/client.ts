@@ -1,3 +1,4 @@
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as schema from './schema';
@@ -8,7 +9,13 @@ export type Db = PgDatabase<PgQueryResultHKT, Schema>;
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type DbOrTx = Db | Tx;
 
-export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../drizzle', import.meta.url));
+/**
+ * SQL migrations folder. Computed lazily (and overridable with MIGRATIONS_FOLDER) so bundlers that statically
+ * analyse `new URL(…, import.meta.url)` do not try to bundle the folder; only CLIs and tests run migrations.
+ */
+export function migrationsFolder(): string {
+  return process.env.MIGRATIONS_FOLDER ?? resolve(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
+}
 
 export interface DbHandle {
   db: Db;
@@ -40,10 +47,10 @@ export async function createDb(url: string, opts: { max?: number } = {}): Promis
 export async function migrateDb(handle: DbHandle): Promise<void> {
   if (handle.driver === 'pglite') {
     const { migrate } = await import('drizzle-orm/pglite/migrator');
-    await migrate(handle.db as never, { migrationsFolder: MIGRATIONS_FOLDER });
+    await migrate(handle.db as never, { migrationsFolder: migrationsFolder() });
   } else {
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
-    await migrate(handle.db as never, { migrationsFolder: MIGRATIONS_FOLDER });
+    await migrate(handle.db as never, { migrationsFolder: migrationsFolder() });
   }
 }
 

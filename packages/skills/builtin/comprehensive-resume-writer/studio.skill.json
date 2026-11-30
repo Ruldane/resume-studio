@@ -1,0 +1,18 @@
+{
+  "id": "comprehensive-resume-writer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["resume_draft", "repair_proposal"],
+  "permissions": ["candidate:read", "job:read", "proposal:write"],
+  "triggers": [
+    "write my resume for this job",
+    "tailor my CV",
+    "rewrite the experience section",
+    "make a technical deep-dive version",
+    "draft a resume"
+  ],
+  "mandatory": false,
+  "inputSchema": "DraftInput",
+  "outputSchema": "ResumeDraftProposal"
+}

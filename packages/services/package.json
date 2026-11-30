@@ -3,7 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@resume-studio/domain": "workspace:*", "@resume-studio/db": "workspace:*", "@resume-studio/security": "workspace:*", "@resume-studio/documents": "workspace:*", "@resume-studio/intelligence": "workspace:*", "@resume-studio/renderer": "workspace:*", "@resume-studio/skills": "workspace:*", "@node-rs/argon2": "2.2.2", "drizzle-orm": "0.45.4", "zod": "4.6.7" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "seed:demo": "tsx src/cli/seed-demo.ts"
+  },
+  "dependencies": {
+    "@resume-studio/domain": "workspace:*",
+    "@resume-studio/db": "workspace:*",
+    "@resume-studio/security": "workspace:*",
+    "@resume-studio/documents": "workspace:*",
+    "@resume-studio/intelligence": "workspace:*",
+    "@resume-studio/renderer": "workspace:*",
+    "@resume-studio/skills": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7",
+    "@resume-studio/test-fixtures": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
 }

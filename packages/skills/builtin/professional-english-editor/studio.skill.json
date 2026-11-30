@@ -1,0 +1,18 @@
+{
+  "id": "professional-english-editor",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["repair_proposal"],
+  "permissions": ["candidate:read", "proposal:write"],
+  "triggers": [
+    "polish this",
+    "proofread my resume",
+    "make it sound more natural",
+    "fix the tone",
+    "convert to British English"
+  ],
+  "mandatory": false,
+  "inputSchema": "EditorialInput",
+  "outputSchema": "EditorialProposalSet"
+}

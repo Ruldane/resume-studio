@@ -1,0 +1,18 @@
+{
+  "id": "screening-question-classifier",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["question_classify"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "answer these application questions",
+    "here are the screening questions",
+    "I pasted the application form",
+    "what kind of question is this",
+    "add these questions to my application"
+  ],
+  "mandatory": false,
+  "inputSchema": "QuestionIntakeInput",
+  "outputSchema": "ClassifiedQuestionSet"
+}

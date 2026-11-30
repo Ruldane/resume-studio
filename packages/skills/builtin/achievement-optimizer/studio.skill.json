@@ -1,0 +1,18 @@
+{
+  "id": "achievement-optimizer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["resume_draft", "repair_proposal", "candidate_questions"],
+  "permissions": ["candidate:read", "proposal:write"],
+  "triggers": [
+    "make this bullet stronger",
+    "quantify my achievements",
+    "this sounds like a job description",
+    "improve my bullet points",
+    "add impact to my experience"
+  ],
+  "mandatory": false,
+  "inputSchema": "AchievementInput",
+  "outputSchema": "AchievementBulletSet"
+}

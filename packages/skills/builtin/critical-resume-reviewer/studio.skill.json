@@ -1,0 +1,18 @@
+{
+  "id": "critical-resume-reviewer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["hr_review", "technical_review"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "one last critical read",
+    "is this ready",
+    "final review",
+    "what is still blocking my resume",
+    "be brutally honest about this draft"
+  ],
+  "mandatory": false,
+  "inputSchema": "CriticalReviewInput",
+  "outputSchema": "CriticalReviewReport"
+}

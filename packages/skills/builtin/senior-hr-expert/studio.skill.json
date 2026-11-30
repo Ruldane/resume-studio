@@ -1,0 +1,18 @@
+{
+  "id": "senior-hr-expert",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["hr_review"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "how would a recruiter read this",
+    "HR review",
+    "is my resume relevant for this role",
+    "review my career story",
+    "how should I show my career break"
+  ],
+  "mandatory": false,
+  "inputSchema": "ReviewInput",
+  "outputSchema": "HrReviewReport"
+}

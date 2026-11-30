@@ -1,0 +1,18 @@
+{
+  "id": "skill-evaluator",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P1",
+  "operations": ["skill_evaluate"],
+  "permissions": [],
+  "triggers": [
+    "test this skill",
+    "evaluate the skill",
+    "run the skill tests",
+    "compare skill versions",
+    "is this imported skill safe to enable"
+  ],
+  "mandatory": false,
+  "inputSchema": "SkillEvaluationRequest",
+  "outputSchema": "SkillEvaluationReport"
+}

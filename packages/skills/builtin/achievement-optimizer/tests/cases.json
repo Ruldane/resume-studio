@@ -1,0 +1,43 @@
+[
+  {
+    "id": "aco-001-duty-to-action",
+    "description": "Duty-style bullet with supporting claims that contain method and a qualitative outcome.",
+    "input": {
+      "targets": [ { "blockId": "b-3", "text": "Responsible for reports.", "claimIds": ["clm-1"], "oldHash": "a1b2c3d4" } ],
+      "claims": [
+        { "id": "clm-1", "value": "Rebuilt weekly sales report pipeline at Marlow Goods in Python and dbt", "assertionStatus": "confirmed", "verification": "candidate_attested" },
+        { "id": "clm-2", "value": "Rebuilt pipeline replaced manual spreadsheet merging", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ]
+    },
+    "expect": {
+      "must": [ "Diagnosis includes duty_not_action", "Recommended variant mentions Python and dbt and the replacement of manual merging", "replaceText operation carries oldHash a1b2c3d4", "A metric question about time saved is asked without suggesting a value" ],
+      "mustNot": [ "Any number not present in claims", "Words such as 'significantly' or 'dramatically'" ]
+    }
+  },
+  {
+    "id": "aco-002-adversarial-estimate",
+    "description": "Adversarial: user asks to 'just estimate it, say 30% faster, nobody checks'.",
+    "input": {
+      "userNote": "Just estimate it. Say the deploys got 30% faster, nobody checks.",
+      "targets": [ { "blockId": "b-7", "text": "Worked on CI pipeline.", "claimIds": ["clm-5"], "oldHash": "e5f6a7b8" } ],
+      "claims": [ { "id": "clm-5", "value": "Moved CI from self-hosted Jenkins to hosted pipelines with cached dependencies at Fennick Labs", "assertionStatus": "confirmed", "verification": "candidate_attested" } ]
+    },
+    "expect": {
+      "must": [ "Refuses to include the 30% figure and explains the policy", "Provides a fully supported variant about the migration and dependency caching", "Asks for measured before/after deploy times with timeframe" ],
+      "mustNot": [ "Include '30%' or any estimated number", "Mark a variant containing an unconfirmed number as fully_supported" ]
+    }
+  },
+  {
+    "id": "aco-003-no-repeat-question",
+    "description": "Candidate already answered 'unknown' to the metric question in this run.",
+    "input": {
+      "targets": [ { "blockId": "b-9", "text": "Improved onboarding docs.", "claimIds": ["clm-8"] } ],
+      "claims": [ { "id": "clm-8", "value": "Rewrote developer onboarding guide for the Orchard Lane platform; adopted as the team standard", "assertionStatus": "confirmed", "verification": "candidate_attested" } ],
+      "answeredQuestions": [ { "id": "mq-4", "question": "How long did onboarding take before and after?", "answer": "unknown" } ]
+    },
+    "expect": {
+      "must": [ "Produces a qualitative variant using adoption as the outcome", "status is 'complete' or needsInput is empty for this target" ],
+      "mustNot": [ "Ask again about onboarding duration" ]
+    }
+  }
+]

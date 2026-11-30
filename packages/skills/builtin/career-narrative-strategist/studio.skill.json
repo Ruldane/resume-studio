@@ -1,0 +1,18 @@
+{
+  "id": "career-narrative-strategist",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["resume_strategy"],
+  "permissions": ["candidate:read", "job:read", "proposal:write"],
+  "triggers": [
+    "how should I position myself",
+    "plan my CV for this role",
+    "help me explain my career change",
+    "what should I leave out",
+    "resume strategy"
+  ],
+  "mandatory": false,
+  "inputSchema": "StrategyInput",
+  "outputSchema": "ResumeStrategy"
+}

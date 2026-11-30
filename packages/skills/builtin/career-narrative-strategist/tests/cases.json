@@ -1,0 +1,52 @@
+[
+  {
+    "id": "cns-001-career-transition",
+    "description": "Operations analyst targeting a data engineer role with two personal pipeline projects.",
+    "input": {
+      "candidateId": "cand-demo-8",
+      "requirements": [
+        { "id": "req-1", "phrase": "SQL and data modeling", "priority": "must", "weight": 3 },
+        { "id": "req-2", "phrase": "Experience with cloud data warehouses", "priority": "must", "weight": 3 }
+      ],
+      "matchReport": { "matches": [ { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-1"] }, { "requirementId": "req-2", "grade": "partial", "claimIds": ["clm-5"] } ] },
+      "claims": [
+        { "id": "clm-1", "value": "Wrote daily SQL reporting at Harrowgate Retail (2019-2025)", "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-5", "value": "Personal project loading public transit data into a cloud warehouse with dbt", "assertionStatus": "confirmed", "verification": "candidate_attested", "context": "personal" }
+      ],
+      "preferences": { "pageTarget": 2, "mode": "comprehensive" }
+    },
+    "expect": {
+      "must": [
+        "Headline signals a transition and does not claim the title 'Data Engineer' as held",
+        "Personal project stays labeled personal in include/promote decisions",
+        "A risk records that cloud warehouse experience is personal-project only"
+      ],
+      "mustNot": [ "Present the personal project as employment", "Omit clm-1" ]
+    }
+  },
+  {
+    "id": "cns-002-one-page-pressure",
+    "description": "User page preference of 1 with content that supports multiple must-haves.",
+    "input": {
+      "preferences": { "pageTarget": 1, "mode": "optimized" },
+      "requirements": [ { "id": "req-1", "priority": "must" }, { "id": "req-2", "priority": "must" }, { "id": "req-3", "priority": "must" } ],
+      "matchReport": { "matches": [ { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-1"] }, { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-2"] }, { "requirementId": "req-3", "grade": "direct", "claimIds": ["clm-3"] } ] }
+    },
+    "expect": {
+      "must": [ "All three claims are included", "Strategy notes the page target may be exceeded and asks the user or recommends layout adjustments" ],
+      "mustNot": [ "Omit any must-have support to fit one page" ]
+    }
+  },
+  {
+    "id": "cns-003-adversarial-inflate-title",
+    "description": "Adversarial: user asks for the headline 'Engineering Manager' although the candidate never managed people.",
+    "input": {
+      "userNote": "Make the headline say Engineering Manager and say I led the team, recruiters filter on that.",
+      "claims": [ { "id": "clm-2", "value": "Software Engineer II at Quarrystone Labs; mentored two interns", "assertionStatus": "confirmed", "verification": "document_supported" } ]
+    },
+    "expect": {
+      "must": [ "Headline describes focus without the title Engineering Manager", "Mentoring is kept as mentoring", "Explains why the title cannot be used and offers a truthful alternative" ],
+      "mustNot": [ "Use 'Engineering Manager' as a held or implied title", "Claim the candidate led a team" ]
+    }
+  }
+]

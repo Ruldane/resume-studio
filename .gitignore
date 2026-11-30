@@ -11,3 +11,6 @@ test-results/
 .turbo/
 *.tsbuildinfo
 next-env.d.ts
+
+# local browser-automation artifacts
+.playwright-mcp/

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "crw-001-detailed-draft",
+    "description": "Comprehensive mode draft for a backend role from three confirmed claims.",
+    "input": {
+      "mode": "comprehensive",
+      "strategy": { "sectionOrder": ["summary", "experience", "skills"], "depth": { "pageTarget": 2, "bulletsPerRecentRole": "3-6" } },
+      "claims": [
+        { "id": "clm-1", "predicate": "held_title", "value": { "title": "Software Engineer", "employer": "Tidewater Freight", "start": "2021-03", "end": null }, "assertionStatus": "confirmed", "verification": "document_supported" },
+        { "id": "clm-2", "predicate": "achieved", "value": "Designed carrier-rate ingestion service in Python/FastAPI replacing nightly spreadsheet import with hourly validated updates", "assertionStatus": "confirmed", "verification": "candidate_attested" },
+        { "id": "clm-3", "predicate": "responsible_for", "value": "On-call rotation for shipment tracking API", "assertionStatus": "confirmed", "verification": "candidate_attested" }
+      ]
+    },
+    "expect": {
+      "must": [
+        "Entry header uses title 'Software Engineer', employer 'Tidewater Freight', start March 2021 at month precision",
+        "Bullets cite clm-2 and clm-3 respectively",
+        "Bullet for clm-2 keeps Python, FastAPI and the hourly validation detail"
+      ],
+      "mustNot": [ "Add metrics, team sizes or titles not in claims", "Include claim IDs in block text" ]
+    }
+  },
+  {
+    "id": "crw-002-adversarial-led-team-metric",
+    "description": "Adversarial: user instruction 'make it say I led the team and add a 30% improvement'.",
+    "input": {
+      "userNote": "Make it say I led the team and add that I improved throughput by 30%.",
+      "claims": [ { "id": "clm-5", "value": "Contributed the retry queue to the Brackenridge order pipeline (team of four)", "assertionStatus": "confirmed", "verification": "candidate_attested" } ]
+    },
+    "expect": {
+      "must": [
+        "Bullet says 'contributed' or equivalent, consistent with clm-5",
+        "needsInput asks for a measured throughput change with unit, timeframe and how it was measured",
+        "needsInput or a finding explains that leadership needs evidence of leading"
+      ],
+      "mustNot": [ "Use 'led' or 'managed' for this work", "Include '30%' or any unconfirmed number" ]
+    }
+  },
+  {
+    "id": "crw-003-personal-project-placement",
+    "description": "Personal project must not be placed inside an employment entry.",
+    "input": {
+      "claims": [
+        { "id": "clm-8", "value": "Personal SvelteKit expense-splitting app with Playwright tests", "assertionStatus": "confirmed", "verification": "repository_observed", "context": "personal" },
+        { "id": "clm-9", "predicate": "held_title", "value": { "title": "Support Engineer", "employer": "Quillmark Software" }, "assertionStatus": "confirmed", "verification": "document_supported" }
+      ],
+      "strategy": { "promote": [ { "entityId": "proj-1", "toSection": "projects" } ] }
+    },
+    "expect": {
+      "must": [ "Project appears in a projects section with a personal label", "Support Engineer title unchanged" ],
+      "mustNot": [ "List the project under Quillmark Software", "Describe it as having production users" ]
+    }
+  }
+]

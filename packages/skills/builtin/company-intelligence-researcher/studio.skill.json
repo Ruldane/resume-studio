@@ -1,0 +1,18 @@
+{
+  "id": "company-intelligence-researcher",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["letter_strategy", "resume_strategy", "answer_draft"],
+  "permissions": ["job:read", "web:fetch"],
+  "triggers": [
+    "research the company",
+    "what does this employer do",
+    "find company context for my letter",
+    "why us research",
+    "what should I know before applying"
+  ],
+  "mandatory": false,
+  "inputSchema": "CompanyResearchRequest",
+  "outputSchema": "CompanyResearchBrief"
+}

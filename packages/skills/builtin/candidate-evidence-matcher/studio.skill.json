@@ -1,0 +1,18 @@
+{
+  "id": "candidate-evidence-matcher",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["match_evidence"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "how well do I fit this job",
+    "what am I missing",
+    "match my experience to the requirements",
+    "which project covers this requirement",
+    "gap analysis"
+  ],
+  "mandatory": false,
+  "inputSchema": "MatchInput",
+  "outputSchema": "MatchReport"
+}

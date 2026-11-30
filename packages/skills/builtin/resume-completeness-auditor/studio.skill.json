@@ -1,0 +1,18 @@
+{
+  "id": "resume-completeness-auditor",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P0",
+  "operations": ["completeness_review"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "did I lose anything",
+    "compare with my master CV",
+    "check what was removed",
+    "omission report",
+    "is the shorter version missing detail"
+  ],
+  "mandatory": false,
+  "inputSchema": "CompletenessReviewInput",
+  "outputSchema": "OmissionLedger"
+}
