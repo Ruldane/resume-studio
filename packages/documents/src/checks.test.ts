@@ -1,7 +1,7 @@
 import { buildDemoResume } from '@resume-studio/test-fixtures';
 import { describe, expect, it } from 'vitest';
-import { createLetterFromResume } from './create';
 import { checkDocument, hasBlockingFindings } from './checks';
+import { createLetterFromResume } from './create';
 
 const codes = (doc: Parameters<typeof checkDocument>[0]) => checkDocument(doc).map((f) => f.code);
 

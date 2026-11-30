@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_STYLE } from './documents';
 import {
   inlineToHtml,
   inlineToPlain,
@@ -8,7 +9,6 @@ import {
   styleWarnings,
   untrustedBlock,
 } from './index';
-import { DEFAULT_STYLE } from './documents';
 
 describe('rich text subset', () => {
   it('escapes raw HTML instead of rendering it', () => {

@@ -1,5 +1,5 @@
-import { loadEnv } from './env';
 import { createDb, migrateDb } from '../client';
+import { loadEnv } from './env';
 
 loadEnv();
 const url = process.env.DATABASE_URL;

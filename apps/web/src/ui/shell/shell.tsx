@@ -6,7 +6,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { enabledNav } from '@/lib/nav';
 import { BrandMark, Wordmark } from '@/ui/brand';
 import { ThemeToggle } from '@/ui/theme';
-import { CandidateSwitcher, type CandidateOption } from './candidate-switcher';
+import { type CandidateOption, CandidateSwitcher } from './candidate-switcher';
 import { CommandPalette } from './command-palette';
 import { MobileNav } from './mobile-nav';
 import { UserMenu } from './user-menu';

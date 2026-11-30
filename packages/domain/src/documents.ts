@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, LinkUrl, LocalId, Locale, PartialDate } from './common';
+import { Id, LinkUrl, Locale, LocalId, PartialDate } from './common';
 
 /** A block of safe inline rich text with provenance links (§5.2 DocumentBlock). */
 export const DocumentBlock = z.object({

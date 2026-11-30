@@ -1,7 +1,7 @@
 'use client';
 
-import type { AnyDocument } from '@resume-studio/domain';
 import { checkDocument } from '@resume-studio/documents';
+import type { AnyDocument } from '@resume-studio/domain';
 import {
   CloudOff,
   Loader2,

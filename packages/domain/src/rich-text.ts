@@ -91,6 +91,10 @@ function walkHtml(nodes: InlineNode[]): string {
           return `<em>${walkHtml(n.children)}</em>`;
         case 'link':
           return `<a href="${escapeHtml(n.href)}">${walkHtml(n.children)}</a>`;
+        default: {
+          const unreachable: never = n;
+          return unreachable;
+        }
       }
     })
     .join('');

@@ -1,5 +1,6 @@
 import { extractRequirementsHeuristic } from '@resume-studio/intelligence';
 import { it } from 'vitest';
+
 const JOB = `Applied AI Engineer
 Company: Lumenvale Analytics (fictional)
 Location: Remote (EU time zones)

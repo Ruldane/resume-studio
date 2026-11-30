@@ -3,8 +3,8 @@ import { type Db, memberships, sessions, users, workspaces } from '@resume-studi
 import { DomainError } from '@resume-studio/domain';
 import { and, count, eq, gt } from 'drizzle-orm';
 import { z } from 'zod';
-import { hashPassword, verifyPassword } from './password';
 import type { Actor, Role } from './actor';
+import { hashPassword, verifyPassword } from './password';
 
 export const SESSION_COOKIE = 'rs_session';
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;

@@ -19,22 +19,22 @@ import {
 import {
   AnyDocument,
   ContactFields,
-  Locale,
-  DomainError,
   DocumentKind,
+  DomainError,
+  Locale,
   POLICY_VERSION,
   ProposalOperation,
   ProposalOrigin,
 } from '@resume-studio/domain';
 import {
   artifactFilename,
+  type ParserReport,
   paginate,
   RENDERER_VERSION,
   renderDocx,
   renderJson,
   renderMarkdown,
   renderPdf,
-  type ParserReport,
   renderPlainText,
   verifyArtifact,
 } from '@resume-studio/renderer';

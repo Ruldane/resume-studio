@@ -1,4 +1,3 @@
-import { documentHash } from '@resume-studio/documents';
 import {
   candidates,
   careerProfiles,
@@ -9,6 +8,7 @@ import {
   users,
   workspaces,
 } from '@resume-studio/db';
+import { documentHash } from '@resume-studio/documents';
 import { POLICY_VERSION, type ResumeDocument } from '@resume-studio/domain';
 import { buildDemoResume, DEMO_CANDIDATE_B_ID, DEMO_CANDIDATE_ID } from '@resume-studio/test-fixtures';
 import { eq } from 'drizzle-orm';

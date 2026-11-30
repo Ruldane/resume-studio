@@ -1,12 +1,12 @@
 'use client';
 
 import {
-  checkDocument,
   type ContentChange,
+  checkDocument,
   type DocumentDiff,
   type DocumentFinding,
 } from '@resume-studio/documents';
-import { type AnyDocument, DocumentFont, ResumeStyle, TemplateId } from '@resume-studio/domain';
+import { type AnyDocument, DocumentFont, ResumeStyle, type TemplateId } from '@resume-studio/domain';
 import {
   AlertOctagon,
   AlertTriangle,
