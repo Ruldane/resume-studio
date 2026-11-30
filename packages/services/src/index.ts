@@ -3,16 +3,21 @@ import type { Db } from '@resume-studio/db';
 import type { SecretBox } from '@resume-studio/security';
 import { createAuthService } from './auth';
 import { createCandidateService } from './candidates';
+import { createCareerService } from './career';
 import { createConversationService } from './conversations';
 import { createCopilotService } from './copilot';
+import { createDesignService } from './design';
 import { createDocumentService } from './documents';
 import { createEvidenceService } from './evidence';
 import { createJobService } from './jobs';
 import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connections';
 import { createMcpTokenService } from './mcp-tokens';
+import { createPacketExtrasService } from './packet-extras';
 import { createProviderService, type ProviderDeps } from './providers';
+import { createQuestionImportService } from './question-import';
 import { createReviewService, type RenderParse } from './review';
 import { createRunDataSources, createRunService, type RunServiceDeps } from './runs';
+import { createSkillAi, createSkillBuilder } from './skill-ai';
 import { asRunSkillSource, createSkillService } from './skills';
 import { createLocalStorage, type ObjectStorage } from './storage';
 import { createTailorService } from './tailor';
@@ -22,20 +27,25 @@ export * from './actor';
 export * from './audit';
 export * from './auth';
 export * from './candidates';
+export * from './career';
 export * from './conversations';
 export * from './copilot';
 export * from './copilot-support';
+export * from './design';
 export * from './documents';
 export * from './evidence';
 export * from './jobs';
 export * from './mcp-connections';
 export * from './mcp-tokens';
+export * from './packet-extras';
 export * from './providers';
+export * from './question-import';
 export * from './review';
 export * from './review-core';
 export * from './run-tools';
 export * from './runs';
 export * from './seed-skills';
+export * from './skill-ai';
 export * from './skills';
 export * from './storage';
 export * from './tailor';
@@ -86,7 +96,6 @@ export function createServices(
     >;
   } = {},
 ) {
-  const skills = createSkillService(db);
   const documents = createDocumentService(db, storage);
   const evidence = createEvidenceService(db, storage);
   const jobs = createJobService(db);
@@ -94,7 +103,21 @@ export function createServices(
     ...extra.providers,
     secretBox: extra.secretBox ? () => extra.secretBox as SecretBox : extra.providers?.secretBox,
   });
+  // AI skill evaluation uses the workspace default provider (unavailable, never passed, when none is usable).
+  const skillAi = createSkillAi({
+    providers,
+    adapterOptions: extra.runs?.adapterOptions,
+  });
+  const skills = createSkillService(db, { aiEvaluation: skillAi.evaluate });
+  const skillBuilder = createSkillBuilder({ ai: skillAi, skills });
+  const mcpConnections = createMcpConnectionService(db, {
+    client: extra.mcp?.client,
+    allowLocalHosts: extra.mcp?.allowLocalHosts,
+    secretBox: extra.secretBox ? () => extra.secretBox as SecretBox : undefined,
+  });
   const runs = createRunService(db, {
+    // External MCP read tools reach run `tool` steps only through the broker (consent re-checked per call).
+    mcpTools: (actor, candidateId) => mcpConnections.brokerTools(actor, candidateId),
     // Skills selected by the registry (host-validated, pinned versions) feed run prompts.
     skillSource: asRunSkillSource(skills),
     ...extra.runs,
@@ -115,7 +138,19 @@ export function createServices(
       },
     },
   });
-  const workflows = createWorkflowService(db, skills);
+  const workflows = createWorkflowService(db, skills, {
+    grantedPermissions: extra.runs?.grantedPermissions,
+    externalTools: (actor) => mcpConnections.brokerTools(actor, ''),
+  });
+  const copilot = createCopilotService({
+    db,
+    storage,
+    documents,
+    jobs,
+    providers,
+    adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
+    now: extra.copilot?.now ?? extra.runs?.now,
+  });
   return {
     db,
     storage,
@@ -124,28 +159,33 @@ export function createServices(
     candidates: createCandidateService(db),
     conversations: createConversationService(db, { runs }),
     mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),
-    mcpConnections: createMcpConnectionService(db, {
-      client: extra.mcp?.client,
-      allowLocalHosts: extra.mcp?.allowLocalHosts,
-      secretBox: extra.secretBox ? () => extra.secretBox as SecretBox : undefined,
-    }),
+    mcpConnections,
     documents,
     evidence,
     jobs,
     providers,
     runs,
     skills,
+    skillBuilder,
     workflows,
     review: createReviewService({ db, documents, jobs, providers, renderParse: extra.renderParse }),
     tailor: createTailorService({ db, documents, jobs, runs, workflows }),
-    copilot: createCopilotService({
+    copilot,
+    design: createDesignService({ db, storage, documents }),
+    career: createCareerService({
       db,
-      storage,
-      documents,
       jobs,
       providers,
       adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
       now: extra.copilot?.now ?? extra.runs?.now,
+    }),
+    packetExtras: createPacketExtrasService({ db, jobs, documents, copilot }),
+    questionImport: createQuestionImportService({
+      db,
+      jobs,
+      providers,
+      copilot,
+      adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
     }),
   };
 }

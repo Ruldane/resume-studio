@@ -9,7 +9,6 @@ import {
   GitFork,
   LoaderCircle,
   Lock,
-  Pin,
   Play,
   Plus,
   Save,
@@ -29,6 +28,7 @@ import {
   StatusStamp,
   shortHash,
 } from './common';
+import { SkillUpdatePreview } from './skill-update-preview';
 
 type SkillDetail = Awaited<ReturnType<SkillService['get']>>;
 type ScopeOptions = Record<'candidate' | 'profile' | 'workflow', Array<{ id: string; label: string }>>;
@@ -481,18 +481,12 @@ function VersionsPanel({ skill, canWrite }: { skill: SkillDetail; canWrite: bool
                   <td className="py-2 pr-3">{formatDate(v.createdAt)}</td>
                   <td className="py-2 text-right">
                     {canWrite && v.state === 'published' && !current && (
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          call(`pin-${v.id}`, () =>
-                            api(`/skills/${skill.id}/pin`, { body: { versionId: v.id } }),
-                          )
-                        }
-                      >
-                        <Pin size={14} aria-hidden /> Pin v{v.version}
-                      </button>
+                      <SkillUpdatePreview
+                        skillId={skill.id}
+                        versionId={v.id}
+                        version={v.version}
+                        canWrite={canWrite}
+                      />
                     )}
                   </td>
                 </tr>

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
 import { formatDate } from './common';
+import { type OperationCatalog, type ProviderOption, WorkflowGraph } from './workflow-graph';
 
 type Kind = 'deterministic' | 'model' | 'tool' | 'review' | 'human';
 type Condition =
@@ -38,6 +39,7 @@ export interface StepNode {
   optional: boolean;
   condition?: Condition;
   onFailure: 'stop' | 'review' | 'skip_optional';
+  providerId?: string;
 }
 
 interface Policy {
@@ -66,6 +68,8 @@ interface Props {
   versions: VersionView[];
   mandatory: ReadonlyArray<{ operation: string; kind: string; label: string }>;
   skillOptions: Array<{ versionId: string; name: string; status: string; origin: string }>;
+  catalog: OperationCatalog;
+  providers: ProviderOption[];
   canWrite: boolean;
 }
 
@@ -121,6 +125,8 @@ export function WorkflowEditor({
   versions,
   mandatory,
   skillOptions,
+  catalog,
+  providers,
   canWrite,
 }: Props) {
   const router = useRouter();
@@ -266,6 +272,18 @@ export function WorkflowEditor({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-4">
+        <WorkflowGraph
+          nodes={nodes}
+          onChange={(next) => edit(next)}
+          gateOps={gateOps}
+          errors={issues?.errors ?? []}
+          canWrite={canWrite}
+          catalog={catalog}
+          providers={providers}
+          skillOptions={skillOptions}
+          maxConcurrency={policy.maxConcurrency}
+          onConcurrency={(n) => edit(nodes, { ...policy, maxConcurrency: n })}
+        />
         <ol className="space-y-3">
           {nodes.map((n, i) => {
             const locked = gateOps.has(n.operation);

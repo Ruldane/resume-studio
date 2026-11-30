@@ -16,9 +16,11 @@ import {
   FileCheck2,
   History,
   Info,
+  Palette,
   RotateCcw,
   Stamp,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
@@ -173,6 +175,7 @@ function TemplateThumb({ id }: { id: TemplateId }) {
 
 export function DesignPanel() {
   const doc = useEditor((s) => s.doc);
+  const documentId = useEditor((s) => s.documentId);
   const apply = useEditor((s) => s.apply);
   const [error, setError] = useState<string | null>(null);
   if (!doc) return null;
@@ -187,6 +190,9 @@ export function DesignPanel() {
 
   return (
     <div className="space-y-5">
+      <Link href={`/documents/${documentId}/design`} className="btn btn-outline w-full justify-center">
+        <Palette size={16} aria-hidden /> Open the design atelier
+      </Link>
       <fieldset>
         <legend className="label">Template</legend>
         <div className="grid grid-cols-2 gap-2">

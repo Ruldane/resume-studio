@@ -19,7 +19,14 @@ import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { EmptyState, InlineError } from '@/ui/feedback';
 
-type ProviderType = 'openai' | 'anthropic' | 'zai_glm' | 'openai_compatible';
+type ProviderType =
+  | 'openai'
+  | 'anthropic'
+  | 'zai_glm'
+  | 'openai_compatible'
+  | 'ollama'
+  | 'gemini'
+  | 'openrouter';
 type Probe = {
   status: 'pass' | 'fail' | 'skipped';
   latencyMs?: number;
@@ -52,6 +59,7 @@ export interface ProviderRow {
     maxOutputTokens?: number;
     temperature?: number;
     supportsStructuredOutputs?: boolean;
+    supportsVision?: boolean;
     contextLimit?: number;
   };
   hasKey: boolean;
@@ -150,6 +158,7 @@ function ProviderDialog({
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<ProviderType>(provider?.providerType ?? 'openai_compatible');
   const needsUrl = type === 'zai_glm' || type === 'openai_compatible';
+  const isLocal = type === 'ollama';
 
   async function submit(form: FormData) {
     setBusy(true);
@@ -168,7 +177,12 @@ function ProviderDialog({
       if (temp !== undefined) settings.temperature = temp;
       const ctx = num('contextLimit');
       if (ctx) settings.contextLimit = ctx;
-      if (needsUrl && form.get('structured') === 'on') settings.supportsStructuredOutputs = true;
+      if (
+        (needsUrl || type === 'ollama' || type === 'gemini' || type === 'openrouter') &&
+        form.get('structured') === 'on'
+      )
+        settings.supportsStructuredOutputs = true;
+      if (form.get('vision') === 'on') settings.supportsVision = true;
 
       const body: Record<string, unknown> = {
         label: String(form.get('label') ?? ''),
@@ -367,7 +381,7 @@ function ProviderDialog({
                 defaultValue={provider?.settings.contextLimit ?? ''}
               />
             </div>
-            {needsUrl && (
+            {(needsUrl || type === 'ollama' || type === 'gemini' || type === 'openrouter') && (
               <label className="sm:col-span-2 flex items-start gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -382,6 +396,28 @@ function ProviderDialog({
                   </span>
                 </span>
               </label>
+            )}
+            <label className="sm:col-span-2 flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="vision"
+                className="mt-1"
+                defaultChecked={provider?.settings.supportsVision}
+              />
+              <span>
+                This model accepts image input (declared, not verified)
+                <span className="block text-xs text-muted">
+                  Required for consented screenshot import of employer questions. The capability test does not
+                  verify vision: it stays &quot;untested&quot;.
+                </span>
+              </span>
+            </label>
+            {isLocal && (
+              <p className="sm:col-span-2 text-xs text-muted">
+                Ollama runs on this machine or network. The administrator must list its host:port (default
+                localhost:11434) in ALLOW_LOCAL_PROVIDER_HOSTS; no API key is needed. Leave the base URL empty
+                to use http://localhost:11434/v1.
+              </p>
             )}
             <label className="sm:col-span-2 flex items-start gap-2 border-t hairline pt-3 text-sm">
               <input type="checkbox" name="consent" className="mt-1" defaultChecked={provider?.dataConsent} />

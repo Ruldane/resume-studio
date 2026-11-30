@@ -52,6 +52,7 @@ import { z } from 'zod';
 import { type Actor, candidateInScope, requireWrite } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
+import { MCP_READ_PERMISSION } from './mcp-connections';
 import type { ProviderService } from './providers';
 import {
   extractRequirementsOutput,
@@ -61,11 +62,20 @@ import {
   policyCheck,
   previewProposals,
 } from './run-deterministic';
-import { assemblePrompt, evaluateCondition, hashOf, type PromptInputs, planOrder } from './run-plan';
+import {
+  assemblePrompt,
+  evaluateCondition,
+  hashOf,
+  type PromptInputs,
+  parallelGroups,
+  planOrder,
+} from './run-plan';
 import { type ClaimResult, createTaskQueue, LeaseLostError } from './run-queue';
 import {
+  type BrokerTool,
   type ClaimLite,
   createToolBroker,
+  HOST_TOOLS,
   type JobLite,
   type ModelEdit,
   type ProposalWriter,
@@ -110,6 +120,11 @@ export interface RunServiceDeps {
   /** Heartbeat / cancel-poll interval while a step is executing. */
   heartbeatMs?: number;
   hooks?: RunHooks;
+  /**
+   * External MCP read tools for a candidate (enabled + consented connections only). Only `tool` steps whose operation
+   * is an `ext_*` broker tool can call them, and only when the workspace grants `mcp:external`.
+   */
+  mcpTools?: (actor: Actor, candidateId: string) => Promise<ReadonlyArray<BrokerTool>>;
 }
 
 /** Workspace ceiling for skill permissions. `script:execute` is always denied by `effectivePermissions`. */
@@ -151,6 +166,8 @@ const Snapshot = z.object({
   candidateRevision: z.number(),
   documentRevision: z.number().nullable(),
   workflowVersionId: z.string().nullable(),
+  /** Bounded concurrency for independent model/review steps (workflow policy). 1 = strictly sequential. */
+  maxConcurrency: z.number().int().min(1).max(4).default(1),
 });
 type Snapshot = z.infer<typeof Snapshot>;
 
@@ -615,21 +632,31 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         `The model-call budget (${budget.maxModelCalls}) for this run is used up.`,
       );
     }
-    if (!c.snap.provider) throw new StepFailure('provider_unavailable', 'This run has no AI provider.');
-    const provider = await deps.providers.resolveRuntime(c.run.workspaceId, c.snap.provider.id).catch(() => {
-      throw new StepFailure(
-        'provider_changed',
-        'The provider used by this run no longer exists. Start a new run with the current provider.',
-      );
-    });
+    // A step may name its own provider (explicit workflow configuration, validated at save time); otherwise the
+    // run's pinned provider is used. There is never an automatic fallback to another provider.
+    const overrideId = c.node.providerId;
+    if (!overrideId && !c.snap.provider)
+      throw new StepFailure('provider_unavailable', 'This run has no AI provider.');
+    const provider = await deps.providers
+      .resolveRuntime(c.run.workspaceId, overrideId ?? c.snap.provider!.id)
+      .catch(() => {
+        throw new StepFailure(
+          'provider_changed',
+          overrideId
+            ? 'The provider chosen for this step no longer exists. Edit the workflow step.'
+            : 'The provider used by this run no longer exists. Start a new run with the current provider.',
+        );
+      });
     if (!provider.enabled)
       throw new StepFailure('provider_changed', 'The provider for this run is disabled.');
     if (!provider.dataConsent) {
       throw new StepFailure('consent_required', 'Data sharing is not enabled for this provider.');
     }
     if (
-      provider.config.model !== c.snap.provider.model ||
-      provider.config.providerType !== c.snap.provider.providerType
+      !overrideId &&
+      c.snap.provider &&
+      (provider.config.model !== c.snap.provider.model ||
+        provider.config.providerType !== c.snap.provider.providerType)
     ) {
       throw new StepFailure(
         'provider_changed',
@@ -787,16 +814,26 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     const budget = budgetOf(c.run);
     const events: BufferedEvent[] = [];
     const { effective } = stepPermissions(undefined, c.skills);
+    const actor = workerActor(c.run);
+    // External MCP read tools: built per step so enablement/consent changes apply immediately, and consent is
+    // re-checked again on every call inside the tool. `mcp:read` is derived from the `mcp:external` grant.
+    const external =
+      c.node.operation.startsWith('ext_') && deps.mcpTools
+        ? await deps.mcpTools(actor, c.run.candidateId)
+        : [];
+    const permissions = new Set(effective);
+    if (external.length > 0 && granted.includes('mcp:external')) permissions.add(MCP_READ_PERMISSION);
     const broker = createToolBroker({
       ctx: {
-        actor: workerActor(c.run),
+        actor,
         runId: c.run.id,
         candidateId: c.run.candidateId,
         applicationId: c.input.applicationId,
         documentId: c.input.documentId,
         data: deps.data,
       },
-      permissions: effective,
+      permissions,
+      tools: [...HOST_TOOLS, ...external],
       maxCalls: budget.maxToolCalls,
       usedCalls: usage.toolCalls,
       emit: (e) => events.push({ type: e.type, payload: e.payload }),
@@ -1175,6 +1212,24 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
 
   // ── the worker entry point ──
 
+  // Bounded parallel execution of independent model/review steps.
+  //
+  // Steps in the same static group (see parallelGroups) do not depend on each other. While one member runs, the
+  // provider calls of its not-yet-started peers are started too (bounded by the group size). Outcomes are NOT
+  // committed here: each member still commits in its own task in plan order, so run events, usage and step rows are
+  // appended deterministically. The cache is an optimisation only: after a restart a peer simply runs normally.
+  interface Prefetch {
+    ctl: AbortController;
+    promise: Promise<StepOutcome>;
+  }
+  const prefetched = new Map<string, Prefetch>();
+  const prefetchKey = (runId: string, nodeId: string, attempt: number) => `${runId}:${nodeId}:${attempt}`;
+
+  function groupPeers(snap: Snapshot, nodeId: string): string[] {
+    const group = parallelGroups(snap.nodes, snap.plan, snap.maxConcurrency).find((g) => g.includes(nodeId));
+    return group && group.length > 1 ? group.filter((id) => id !== nodeId) : [];
+  }
+
   async function processClaimed(
     claimed: ClaimResult,
     workerId: string,
@@ -1336,6 +1391,10 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       }
     }
     const denied = stepPermissions(getOperationContract(node.operation), skills).denied;
+    // Steps of the same parallel group never see each other's outputs, whichever order they actually ran in.
+    const peers = groupPeers(snap, node.id);
+    const nodeRows = rows.filter((r) => !peers.includes(r.nodeId));
+    const done = doneSet(rows);
     const inputHash = hashOf({
       node,
       input,
@@ -1343,7 +1402,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       provider: snap.provider?.model ?? null,
       documentRevision: snap.documentRevision,
       skills: skills.map((s) => s.versionId),
-      priors: rows.filter((r) => r.state === 'completed').map((r) => [r.nodeId, r.attempt]),
+      priors: nodeRows.filter((r) => r.state === 'completed').map((r) => [r.nodeId, r.attempt]),
     });
 
     // Phase A: record that this attempt started (once), proving we hold the lease.
@@ -1432,7 +1491,66 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     const bufferedEvents: BufferedEvent[] = [];
     try {
       if (!failure) {
-        out = await executeStep({ run: run0, snap, input, node, attempt, skills, signal: ctl.signal, rows });
+        const mine = prefetched.get(prefetchKey(runId, nodeId, attempt));
+        prefetched.delete(prefetchKey(runId, nodeId, attempt));
+        const exec = () =>
+          executeStep({ run: run0, snap, input, node, attempt, skills, signal: ctl.signal, rows: nodeRows });
+        if (mine) {
+          // Cancelling this task cancels the shared in-flight call.
+          ctl.signal.addEventListener('abort', () => mine.ctl.abort(), { once: true });
+          out = await mine.promise.catch((e) => {
+            if (e instanceof SimulatedCrash) throw e;
+            return ctl.signal.aborted ? Promise.reject(e) : exec();
+          });
+        } else {
+          for (const peerId of peers) {
+            const peer = snap.nodes.find((n) => n.id === peerId);
+            const key = prefetchKey(
+              runId,
+              peerId,
+              1 + Math.max(0, ...rows.filter((r) => r.nodeId === peerId).map((r) => r.attempt)),
+            );
+            if (!peer || peer.kind === 'human' || done.has(peerId) || prefetched.has(key)) continue;
+            if (peer.condition) {
+              const scope = {
+                input,
+                run: { input },
+                steps: Object.fromEntries(
+                  rows.filter((r) => r.state === 'completed').map((r) => [r.nodeId, r.output]),
+                ),
+              };
+              if (!evaluateCondition(peer.condition as SafeCondition, scope)) continue;
+            }
+            const peerAttempt =
+              1 + Math.max(0, ...rows.filter((r) => r.nodeId === peerId).map((r) => r.attempt));
+            const peerSkills = await skillSource
+              .select(workerActor(run0), {
+                candidateId: run0.candidateId,
+                profileId: input.profileId ?? undefined,
+                operation: peer.operation,
+                request: input.request,
+                workflowStepId: peer.id,
+              })
+              .catch(() => null);
+            if (!peerSkills) continue; // the peer's own task reports the skill error
+            const entry: Prefetch = { ctl: new AbortController(), promise: undefined as never };
+            ctl.signal.addEventListener('abort', () => entry.ctl.abort(), { once: true });
+            entry.promise = executeStep({
+              run: run0,
+              snap,
+              input,
+              node: peer,
+              attempt: peerAttempt,
+              skills: peerSkills,
+              signal: entry.ctl.signal,
+              rows: rows.filter((r) => !peers.includes(r.nodeId)),
+            });
+            entry.promise.catch(() => {}); // a never-consumed rejection must not crash the worker
+            prefetched.set(prefetchKey(runId, peerId, peerAttempt), entry);
+            setTimeout(() => prefetched.delete(prefetchKey(runId, peerId, peerAttempt)), 600_000).unref?.();
+          }
+          out = await exec();
+        }
         await deps.hooks?.beforeCommit?.({ runId, nodeId, attempt, workerId });
       }
     } catch (e) {
@@ -1490,6 +1608,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       // Nodes: a pinned workflow version, or one ad-hoc step.
       let nodes: WorkflowNode[];
       let kind: string;
+      let maxConcurrency = 1;
       if (data.workflowVersionId) {
         const [v] = await db
           .select()
@@ -1506,6 +1625,8 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
           throw new DomainError('validation_failed', 'The workflow version is not valid.');
         nodes = parsedNodes.data;
         kind = `workflow:${v.id}`;
+        const mc = Number((v.policy as { maxConcurrency?: unknown } | null)?.maxConcurrency);
+        maxConcurrency = Number.isInteger(mc) && mc >= 1 && mc <= 4 ? mc : 1;
       } else {
         const operation = data.operation ?? 'free_text';
         const contract = getOperationContract(operation);
@@ -1609,6 +1730,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         candidateRevision: candidate.revision,
         documentRevision,
         workflowVersionId: data.workflowVersionId ?? null,
+        maxConcurrency,
       };
       const runInput: RunInput = {
         request: data.request,

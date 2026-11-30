@@ -36,6 +36,8 @@ export const WorkflowNode = z.object({
   optional: z.boolean().default(false),
   condition: SafeCondition.optional(),
   onFailure: z.enum(['stop', 'review', 'skip_optional']).default('stop'),
+  /** Optional per-step AI provider override (model/review steps only). Never a silent fallback. */
+  providerId: z.uuid().optional(),
 });
 export type WorkflowNode = z.infer<typeof WorkflowNode>;
 

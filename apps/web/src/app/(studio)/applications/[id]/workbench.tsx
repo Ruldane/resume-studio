@@ -21,6 +21,7 @@ import { PacketPanel } from '@/ui/copilot/packet-panel';
 import { QuestionsPanel } from '@/ui/copilot/questions-panel';
 import { ResumePanel } from '@/ui/copilot/resume-panel';
 import { InlineError, Note } from '@/ui/feedback';
+import { InterviewPanel } from '@/ui/interview/interview-panel';
 import { ClaimSourceSpan } from './claim-source-hook';
 import {
   ACTION_LABEL,
@@ -127,6 +128,7 @@ const TABS = [
   { id: 'letter', label: 'Letter' },
   { id: 'questions', label: 'Questions' },
   { id: 'packet', label: 'Packet' },
+  { id: 'interview', label: 'Interview' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -242,6 +244,7 @@ export function Workbench(p: WorkbenchProps) {
         {tab === 'letter' && <LetterPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'questions' && <QuestionsPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'packet' && <PacketPanel applicationId={p.application.id} canWrite={p.canWrite} />}
+        {tab === 'interview' && <InterviewPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'brief' && (
           <>
             {p.canWrite && <TailorPanel applicationId={p.application.id} ran={p.ran} />}

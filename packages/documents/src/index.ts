@@ -1,5 +1,6 @@
 export * from './checks';
 export * from './create';
+export * from './design';
 export * from './diff';
 export * from './edit';
 export * from './hash';

@@ -49,7 +49,7 @@ import {
   parseQuestionList,
   validateAnswer,
 } from '@resume-studio/intelligence';
-import { artifactFilename, renderPlainText } from '@resume-studio/renderer';
+import { artifactFilename, mergePdfs, renderPlainText } from '@resume-studio/renderer';
 import { and, asc, desc, eq, inArray, max } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Actor, candidateInScope, requireWrite } from './actor';
@@ -1692,7 +1692,11 @@ export function createCopilotService(deps: CopilotDeps) {
      * Builds the employer-facing ZIP from the exact approved versions. Refused (policy_blocked with the preflight)
      * when anything is unapproved, stale or inconsistent. The manifest stays in the database, never in the ZIP.
      */
-    async build(actor: Actor, applicationId: string, opts: { includeLetter?: boolean } = {}) {
+    async build(
+      actor: Actor,
+      applicationId: string,
+      opts: { includeLetter?: boolean; combinedPdf?: boolean } = {},
+    ) {
       requireWrite(actor);
       const pre = await packet.preflight(actor, applicationId, opts);
       if (pre.blocked)
@@ -1731,6 +1735,31 @@ export function createCopilotService(deps: CopilotDeps) {
       if (ctx.resume) await addDocument(ctx.resume.id, 'resume');
       const letterItem = pre.items.find((i) => i.kind === 'letter');
       if (letterItem?.documentId) await addDocument(letterItem.documentId, 'letter');
+
+      // Optional: resume then letter in one PDF, made from the same approved PDFs that are in the ZIP.
+      if (opts.combinedPdf) {
+        const resumePdf = files.find((f) => f.kind === 'resume' && f.name.endsWith('.pdf'));
+        const letterPdf = files.find((f) => f.kind === 'letter' && f.name.endsWith('.pdf'));
+        if (!resumePdf || !letterPdf)
+          throw new DomainError(
+            'policy_blocked',
+            'A combined PDF needs both an approved resume and an approved letter.',
+          );
+        const merged = await mergePdfs(
+          [resumePdf.data, letterPdf.data],
+          `${ctx.candidate.displayName} application`,
+        );
+        const name = artifactFilename({
+          candidateName: ctx.candidate.displayName,
+          company,
+          role,
+          kind: 'Application',
+          version: 1,
+          ext: 'pdf',
+        });
+        files.push({ name, data: merged.bytes, kind: 'combined' });
+        manifestFiles.push({ file: name, kind: 'combined', format: 'pdf', sha256: sha256(merged.bytes) });
+      }
 
       const qs = await qa.list(actor, applicationId);
       const included = qs.filter(

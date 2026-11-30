@@ -2,7 +2,15 @@ import type { z } from 'zod';
 import type { ProviderError } from './errors';
 
 /** Provider families with a direct adapter. Model IDs are always user configuration, never hardcoded. */
-export const PROVIDER_TYPES = ['openai', 'anthropic', 'zai_glm', 'openai_compatible'] as const;
+export const PROVIDER_TYPES = [
+  'openai',
+  'anthropic',
+  'zai_glm',
+  'openai_compatible',
+  'ollama',
+  'gemini',
+  'openrouter',
+] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
@@ -10,6 +18,9 @@ export const PROVIDER_LABELS: Record<ProviderType, string> = {
   anthropic: 'Anthropic',
   zai_glm: 'Z.AI GLM (OpenAI-compatible)',
   openai_compatible: 'OpenAI-compatible API',
+  ollama: 'Ollama (local, OpenAI-compatible)',
+  gemini: 'Google Gemini (OpenAI-compatible)',
+  openrouter: 'OpenRouter',
 };
 
 /** A provider configuration with the secret already decrypted. Never log, serialise or persist this object. */
@@ -28,11 +39,20 @@ export interface ProviderConfig {
   supportsStructuredOutputs?: boolean;
   /** Informational context window, supplied by the user (never guessed). */
   contextLimit?: number;
+  /** User-declared (not verified) image input support; gates consented screenshot import. */
+  supportsVision?: boolean;
+}
+
+export interface ModelImage {
+  data: Uint8Array;
+  mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
 }
 
 export interface ModelRequest {
   system?: string;
   prompt: string;
+  /** Image inputs (vision). Only sent by callers that checked consent and the provider's declared vision support. */
+  images?: ModelImage[];
   maxOutputTokens?: number;
   temperature?: number;
 }

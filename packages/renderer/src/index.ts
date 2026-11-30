@@ -3,6 +3,16 @@
  * Server-side only (uses Node fs/crypto and headless Chromium).
  */
 export { closeRenderer, rendererBrowserInfo } from './browser';
+export {
+  CHECKLIST_NOTICE,
+  type Checklist,
+  type ChecklistSection,
+  checklistMarkdown,
+  mergePdfs,
+  renderChecklistPdf,
+  renderVariant,
+  type VariantRender,
+} from './contact-sheet';
 export { type DocxResult, renderDocx } from './docx';
 export { type ArtifactFilenameInput, artifactFilename } from './filename';
 export { contactLinkText, displayUrl, formatDateRange, formatPartialDate, safeHref } from './format';
@@ -13,6 +23,16 @@ export { type Distribution, distributeBlocks, type MeasuredBlock, type OverflowE
 export { normalizeText, tokenize } from './normalize';
 export { type BlockBox, layoutWarnings, type PaginatedResult, paginate } from './paginate';
 export { type PdfResult, renderPdf } from './pdf';
+export {
+  allowlistedFont,
+  type Confidence,
+  type DesignProfile,
+  type DesignToken,
+  embeddedFontNames,
+  RECONSTRUCT_VERSION,
+  type ReconstructionReport,
+  reconstructDesign,
+} from './reconstruct';
 export {
   type CriticalField,
   type ExpectedText,

@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
 import { type Finding, FindingList, StateStamp, useApiData } from './common';
+import { PacketExtras } from './packet-extras';
 import type { PacketState, TrackerState } from './types';
 
 const KIND_LABEL = { resume: 'Resume', letter: 'Cover letter', answer: 'Answer' } as const;
@@ -30,6 +31,7 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<{ reasons: string[]; findings: Finding[] } | null>(null);
   const [submittedMyself, setSubmittedMyself] = useState(false);
+  const [combined, setCombined] = useState(false);
 
   async function build() {
     setBusy('build');
@@ -39,7 +41,7 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
       const res = await fetch(`/api/v1/applications/${applicationId}/packet`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ combinedPdf: combined }),
         credentials: 'same-origin',
       });
       if (!res.ok) {
@@ -182,6 +184,12 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
                 </p>
               </div>
             )}
+            <PacketExtras
+              applicationId={applicationId}
+              canWrite={canWrite}
+              combined={combined}
+              onCombined={setCombined}
+            />
           </>
         )}
       </div>

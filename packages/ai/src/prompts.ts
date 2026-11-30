@@ -5,6 +5,8 @@
  */
 import { POLICY_VERSION } from '@resume-studio/domain';
 import { z } from 'zod';
+import { CAREER_CONTRACTS } from './prompts-career';
+import { M6_CONTRACTS } from './prompts-m6';
 
 export type ReadSource = 'claims' | 'job' | 'document';
 
@@ -718,6 +720,8 @@ export const OPERATION_CONTRACTS: Record<string, OperationContract> = {
   },
   ...M4_CONTRACTS,
   ...M5_CONTRACTS,
+  ...M6_CONTRACTS,
+  ...CAREER_CONTRACTS,
 };
 
 export function getOperationContract(operation: string): OperationContract | undefined {

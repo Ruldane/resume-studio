@@ -236,3 +236,38 @@ export function assemblePrompt(input: PromptInputs): AssembledPrompt {
     })),
   };
 }
+
+// ───────────────────────────── parallel independent steps ─────────────────────────────
+
+/**
+ * Static partition of the plan into groups of steps that may run concurrently: consecutive model/review steps in
+ * plan order where no member depends on another member (so all of them depend only on earlier steps). Groups are
+ * capped at `maxSize` (the workflow's bounded concurrency). Deterministic and independent of run progress, so a
+ * step sees the same prior outputs whether its group ran in parallel, sequentially or after a restart.
+ */
+export function parallelGroups(
+  nodes: readonly WorkflowNode[],
+  plan: readonly string[],
+  maxSize: number,
+): string[][] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const eligible = (n: WorkflowNode | undefined): n is WorkflowNode =>
+    !!n &&
+    (n.kind === 'model' || n.kind === 'review') &&
+    !(n.kind === 'review' && n.operation === 'fact_review');
+  const groups: string[][] = [];
+  let cur: string[] = [];
+  for (const id of plan) {
+    const n = byId.get(id);
+    const independent = eligible(n) && n.dependsOn.every((d) => !cur.includes(d));
+    if (eligible(n) && independent && cur.length < Math.max(1, maxSize)) {
+      cur.push(id);
+      continue;
+    }
+    if (cur.length) groups.push(cur);
+    cur = eligible(n) ? [id] : [];
+    if (!eligible(n)) groups.push([id]);
+  }
+  if (cur.length) groups.push(cur);
+  return groups;
+}

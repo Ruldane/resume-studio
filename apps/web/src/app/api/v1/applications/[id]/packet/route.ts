@@ -18,9 +18,10 @@ export const GET = route(async ({ req, actor, services, params }) => {
  * inconsistent. Nothing is ever submitted to an employer.
  */
 export const POST = route(async ({ req, actor, services, params }) => {
-  const body = (await readJson(req)) as { includeLetter?: boolean };
+  const body = (await readJson(req)) as { includeLetter?: boolean; combinedPdf?: boolean };
   const { packet, bytes } = await services.copilot.packet.build(actor, params.id!, {
     includeLetter: body.includeLetter,
+    combinedPdf: body.combinedPdf === true,
   });
   return new Response(Buffer.from(bytes), {
     headers: {

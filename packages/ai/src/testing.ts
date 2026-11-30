@@ -25,6 +25,8 @@ export interface ScriptedModel {
   calls(): number;
   /** The system+user text of every call, for prompt-assembly assertions. */
   prompts(): string[];
+  /** Highest number of generate calls that were in flight at once (needs `delayMs` to be meaningful). */
+  maxConcurrent(): number;
 }
 
 function promptText(options: { prompt?: unknown }): string {
@@ -35,8 +37,13 @@ function promptText(options: { prompt?: unknown }): string {
  * A language model that answers with the scripted replies in order (the last reply repeats). A reply may be an Error
  * to simulate a provider failure. Streaming replays the same script as text chunks.
  */
-export function scriptedModel(replies: ScriptedReply[], opts: { modelId?: string } = {}): ScriptedModel {
+export function scriptedModel(
+  replies: ScriptedReply[],
+  opts: { modelId?: string; delayMs?: number } = {},
+): ScriptedModel {
   let n = 0;
+  let inFlight = 0;
+  let peak = 0;
   const seen: string[] = [];
   const next = (options: { prompt?: unknown }) => {
     seen.push(promptText(options));
@@ -50,7 +57,18 @@ export function scriptedModel(replies: ScriptedReply[], opts: { modelId?: string
   const model = new MockLanguageModelV4({
     modelId: opts.modelId ?? 'mock-model',
     doGenerate: async (options) => {
-      const text = next(options);
+      const text = (() => {
+        try {
+          return next(options);
+        } catch (e) {
+          return e as Error;
+        }
+      })();
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+      inFlight--;
+      if (text instanceof Error) throw text;
       return {
         content: [{ type: 'text', text }],
         finishReason: { unified: 'stop', raw: undefined },
@@ -77,7 +95,7 @@ export function scriptedModel(replies: ScriptedReply[], opts: { modelId?: string
       };
     },
   });
-  return { model, calls: () => n, prompts: () => seen };
+  return { model, calls: () => n, prompts: () => seen, maxConcurrent: () => peak };
 }
 
 /** A model that never answers until its abort signal fires (cancellation / timeout tests). */

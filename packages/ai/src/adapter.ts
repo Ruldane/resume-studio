@@ -31,6 +31,16 @@ const DEFAULT_HOSTS = {
   anthropic: 'api.anthropic.com',
 } as const;
 
+/**
+ * Vendor-documented OpenAI-compatible endpoints for the providers reached through `@ai-sdk/openai-compatible`.
+ * These are constants, not user input; a user-supplied override still goes through the SSRF policy below.
+ */
+const COMPAT_DEFAULTS = {
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  openrouter: 'https://openrouter.ai/api/v1',
+  ollama: 'http://localhost:11434/v1',
+} as const;
+
 export interface ResolvedEndpoint {
   baseUrl: string | undefined;
   host: string;
@@ -48,6 +58,20 @@ export function resolveEndpoint(config: ProviderConfig, allowLocalHosts?: string
   if (!raw) {
     if (config.providerType === 'openai' || config.providerType === 'anthropic') {
       return { baseUrl: undefined, host: DEFAULT_HOSTS[config.providerType], local: false };
+    }
+    if (config.providerType === 'gemini' || config.providerType === 'openrouter') {
+      const def = COMPAT_DEFAULTS[config.providerType];
+      return { baseUrl: def, host: new URL(def).host, local: false };
+    }
+    if (config.providerType === 'ollama') {
+      const def = COMPAT_DEFAULTS.ollama;
+      if (!isAllowedLocalProviderEndpoint(def, allowLocalHosts)) {
+        throw new ProviderError(
+          'unsafe_endpoint',
+          'Ollama is a local provider: the administrator must list its host:port (default localhost:11434) in ALLOW_LOCAL_PROVIDER_HOSTS.',
+        );
+      }
+      return { baseUrl: def, host: new URL(def).host, local: true };
     }
     throw new ProviderError('unsafe_endpoint', 'A base URL is required for this provider type.');
   }
@@ -89,6 +113,9 @@ function buildModel(
       return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch: options.fetch })(config.model);
     case 'zai_glm':
     case 'openai_compatible':
+    case 'ollama':
+    case 'gemini':
+    case 'openrouter':
       return createOpenAICompatible({
         name: config.providerType,
         baseURL: endpoint.baseUrl as string,
@@ -246,7 +273,23 @@ export function createModelAdapter(config: ProviderConfig, options: AdapterOptio
   const common = (req: ModelRequest) => ({
     model,
     system: req.system,
-    prompt: req.prompt,
+    ...(req.images?.length
+      ? {
+          messages: [
+            {
+              role: 'user' as const,
+              content: [
+                { type: 'text' as const, text: req.prompt },
+                ...req.images.map((img) => ({
+                  type: 'image' as const,
+                  image: img.data,
+                  mediaType: img.mediaType,
+                })),
+              ],
+            },
+          ],
+        }
+      : { prompt: req.prompt }),
     maxOutputTokens: req.maxOutputTokens ?? config.maxOutputTokens,
     temperature: req.temperature ?? config.temperature,
     maxRetries: 0, // retries belong to the durable run engine (jitter, retry-after, bounded attempts)

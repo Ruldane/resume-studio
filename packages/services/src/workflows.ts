@@ -1,9 +1,20 @@
-import { type Db, skills, skillVersions, workflows, workflowVersions } from '@resume-studio/db';
+import { getOperationContract, OPERATION_CONTRACTS } from '@resume-studio/ai';
+import {
+  type Db,
+  providerConfigs,
+  skills,
+  skillVersions,
+  workflows,
+  workflowVersions,
+} from '@resume-studio/db';
 import { DomainError, RUN_LIMITS, type SafeCondition, WorkflowNode } from '@resume-studio/domain';
+import { HOST_PERMISSIONS } from '@resume-studio/skills';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Actor, requireWrite } from './actor';
 import { audit } from './audit';
+import { DETERMINISTIC_OPERATIONS, isDeterministicNode } from './run-deterministic';
+import { HOST_TOOLS } from './run-tools';
 import type { SkillService } from './skills';
 import { slugify } from './skills-text';
 
@@ -424,7 +435,20 @@ function toView(row: VersionRow): WorkflowVersionView {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createWorkflowService(db: Db, skillService?: Pick<SkillService, 'registerBuiltins'>) {
+export interface WorkflowServiceOptions {
+  /** Workspace ceiling for host permissions (same value the run engine uses). Defaults to every permission. */
+  grantedPermissions?: readonly string[];
+  /** Names of the external MCP read tools currently available to runs (enabled + consented connections only). */
+  externalTools?: (actor: Actor) => Promise<ReadonlyArray<{ name: string }>>;
+}
+
+export function createWorkflowService(
+  db: Db,
+  skillService?: Pick<SkillService, 'registerBuiltins'>,
+  options: WorkflowServiceOptions = {},
+) {
+  const granted = new Set<string>(options.grantedPermissions ?? HOST_PERMISSIONS);
+  const HOST_TOOL_BY_NAME = new Map(HOST_TOOLS.map((t) => [t.name, t]));
   async function loadWorkflow(actor: Actor, id: string) {
     if (!UUID.test(id)) throw new DomainError('not_found', 'Workflow not found.');
     const [row] = await db
@@ -456,6 +480,88 @@ export function createWorkflowService(db: Db, skillService?: Pick<SkillService, 
     return { nodes: parsed.data, policy: policy.data };
   }
 
+  /**
+   * Operation, permission and provider checks that depend on the host (not on graph shape): every step must name an
+   * operation the engine can execute, tool steps need granted permissions, and a provider override must be usable.
+   */
+  async function operationChecks(actor: Actor, nodes: WorkflowNode[], result: WorkflowValidation) {
+    const err = (code: string, message: string, stepId: string) =>
+      result.errors.push({ code, message, stepId });
+    const external = nodes.some((n) => n.kind === 'tool' && n.operation.startsWith('ext_'))
+      ? new Set((await options.externalTools?.(actor))?.map((t) => t.name) ?? [])
+      : new Set<string>();
+    const providerIds = [...new Set(nodes.map((n) => n.providerId).filter((v): v is string => !!v))];
+    const providers = providerIds.length
+      ? await db
+          .select({
+            id: providerConfigs.id,
+            enabled: providerConfigs.enabled,
+            dataConsent: providerConfigs.dataConsent,
+            label: providerConfigs.label,
+          })
+          .from(providerConfigs)
+          .where(
+            and(inArray(providerConfigs.id, providerIds), eq(providerConfigs.workspaceId, actor.workspaceId)),
+          )
+      : [];
+    for (const n of nodes) {
+      if (n.kind === 'deterministic') {
+        if (!(DETERMINISTIC_OPERATIONS as readonly string[]).includes(n.operation))
+          err(
+            'unknown_operation',
+            `Step "${n.id}" uses "${n.operation}", which the engine cannot run.`,
+            n.id,
+          );
+      } else if ((n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n)) {
+        if (!getOperationContract(n.operation))
+          err(
+            'unknown_operation',
+            `Step "${n.id}" uses "${n.operation}", which has no prompt contract in this release.`,
+            n.id,
+          );
+      } else if (n.kind === 'tool') {
+        if (n.operation.startsWith('ext_')) {
+          if (!granted.has('mcp:external'))
+            err(
+              'tool_permission',
+              `Step "${n.id}" calls an external MCP tool but "mcp:external" is not granted for this workspace.`,
+              n.id,
+            );
+          else if (!external.has(n.operation))
+            err(
+              'unknown_operation',
+              `Step "${n.id}" names an external tool that is not available: it must be a read tool of an enabled connection with private-data consent.`,
+              n.id,
+            );
+        } else {
+          const tool = HOST_TOOL_BY_NAME.get(n.operation);
+          if (!tool || tool.name === 'propose_document_edit')
+            err('unknown_operation', `Step "${n.id}" uses an unknown tool "${n.operation}".`, n.id);
+          else if (!granted.has(tool.permission))
+            err(
+              'tool_permission',
+              `Step "${n.id}" needs the "${tool.permission}" permission, which is not granted.`,
+              n.id,
+            );
+        }
+      }
+      if (n.providerId) {
+        const usesModel = (n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n);
+        const p = providers.find((x) => x.id === n.providerId);
+        if (!usesModel)
+          err(
+            'provider_not_applicable',
+            `Step "${n.id}" does not call a model, so it cannot name a provider.`,
+            n.id,
+          );
+        else if (!p) err('unknown_provider', `Step "${n.id}" names a provider that does not exist.`, n.id);
+        else if (!p.enabled) err('provider_disabled', `Provider "${p.label}" is disabled.`, n.id);
+        else if (!p.dataConsent)
+          err('provider_no_consent', `Data sharing is not enabled for provider "${p.label}".`, n.id);
+      }
+    }
+  }
+
   /** Structure plus skill checks against the database. */
   async function fullValidation(
     actor: Actor,
@@ -480,6 +586,7 @@ export function createWorkflowService(db: Db, skillService?: Pick<SkillService, 
           .innerJoin(skills, eq(skills.id, skillVersions.skillId))
           .where(and(inArray(skillVersions.id, good), eq(skillVersions.workspaceId, actor.workspaceId)))
       : [];
+    await operationChecks(actor, nodes, result);
     for (const n of nodes) {
       for (const v of n.skillVersionIds) {
         if (!UUID.test(v)) continue;
@@ -696,6 +803,26 @@ export function createWorkflowService(db: Db, skillService?: Pick<SkillService, 
           origin: r.skill.origin,
         }))
         .sort((a, b) => (a.name < b.name ? -1 : 1));
+    },
+
+    /** Operations a step can use, per kind, so the graph editor only offers what the engine can run. */
+    async operationCatalog(actor: Actor) {
+      const external = (await options.externalTools?.(actor)) ?? [];
+      return {
+        deterministic: [...DETERMINISTIC_OPERATIONS].filter((o) => o !== 'fact_review'),
+        model: Object.values(OPERATION_CONTRACTS)
+          .filter((c) => c.outputMode === 'structured' || c.outputMode === 'text')
+          .map((c) => ({ operation: c.operation, title: c.title }))
+          .sort((a, b) => (a.operation < b.operation ? -1 : 1)),
+        tool: [
+          ...HOST_TOOLS.filter((t) => t.name !== 'propose_document_edit' && granted.has(t.permission)).map(
+            (t) => ({ operation: t.name, title: t.description.slice(0, 80) }),
+          ),
+          ...(granted.has('mcp:external')
+            ? external.map((t) => ({ operation: t.name, title: 'External read tool (untrusted)' }))
+            : []),
+        ],
+      };
     },
 
     async validate(actor: Actor, input: WorkflowSaveInput) {

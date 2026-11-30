@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { SkillGenerateOutput } from '@resume-studio/ai';
 import {
   applications,
   careerProfiles,
@@ -48,7 +49,7 @@ import {
   type TreeFile,
   validateSkill,
 } from '@resume-studio/skills';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { type Actor, candidateInScope, requireWrite } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
@@ -404,6 +405,59 @@ function viewOf(row: VersionRow): SkillVersionView {
     findings: (row.auditFindings ?? []) as AuditFinding[],
     testResults: row.testResults ?? null,
     host: readHost(row.host),
+  };
+}
+
+/** File-level and SKILL.md text diff between two stored versions (pure; used before a new version is enabled). */
+function diffRows(from: VersionRow, to: VersionRow) {
+  const skillText = (v: VersionRow) => {
+    const f = ((v.files ?? []) as StoredFile[]).find((x) => x.path === 'SKILL.md');
+    return f?.content ?? `---\n${JSON.stringify(v.frontmatter, null, 2)}\n---\n\n${v.instructions}`;
+  };
+  const fromFiles = new Map(((from.files ?? []) as StoredFile[]).map((f) => [f.path, f]));
+  const toFiles = new Map(((to.files ?? []) as StoredFile[]).map((f) => [f.path, f]));
+  const added = [...toFiles.keys()].filter((p) => !fromFiles.has(p));
+  const removed = [...fromFiles.keys()].filter((p) => !toFiles.has(p));
+  const changed = [...toFiles.keys()].filter(
+    (p) => fromFiles.has(p) && fromFiles.get(p)?.sha256 !== toFiles.get(p)?.sha256,
+  );
+  const MAX_FILE_DIFFS = 20;
+  const MAX_DIFF_LINES = 400;
+  const fileDiffs = [
+    ...added.map((p) => ({ path: p, status: 'added' as const })),
+    ...removed.map((p) => ({ path: p, status: 'removed' as const })),
+    ...changed.map((p) => ({ path: p, status: 'changed' as const })),
+  ]
+    .filter((d) => d.path !== 'SKILL.md')
+    .slice(0, MAX_FILE_DIFFS)
+    .map((d) => {
+      const a = fromFiles.get(d.path)?.content;
+      const b = toFiles.get(d.path)?.content;
+      const script = (toFiles.get(d.path) ?? fromFiles.get(d.path))?.kind === 'script';
+      if (a === undefined && b === undefined)
+        return { ...d, binary: true, script, lines: [] as ReturnType<typeof diffLines> };
+      return {
+        ...d,
+        binary: false,
+        script,
+        lines: diffLines(a ?? '', b ?? '')
+          .filter((l) => l.type !== 'same')
+          .slice(0, MAX_DIFF_LINES),
+      };
+    });
+  return {
+    from: { id: from.id, version: from.version },
+    to: { id: to.id, version: to.version },
+    lines: diffLines(skillText(from), skillText(to)),
+    changes: {
+      license: from.license === to.license ? null : { from: from.license, to: to.license },
+      requestedTools: {
+        added: to.requestedTools.filter((p) => !from.requestedTools.includes(p)),
+        removed: from.requestedTools.filter((p) => !to.requestedTools.includes(p)),
+      },
+      files: { added, removed, changed },
+    },
+    fileDiffs,
   };
 }
 
@@ -1729,31 +1783,163 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
         loadVersion(db, actor, skill.id, fromId),
         loadVersion(db, actor, skill.id, toId),
       ]);
-      const text = (v: VersionRow) => {
-        const f = ((v.files ?? []) as StoredFile[]).find((x) => x.path === 'SKILL.md');
-        return f?.content ?? `---\n${JSON.stringify(v.frontmatter, null, 2)}\n---\n\n${v.instructions}`;
-      };
-      const fromFiles = new Map(((from.files ?? []) as StoredFile[]).map((f) => [f.path, f.sha256]));
-      const toFiles = new Map(((to.files ?? []) as StoredFile[]).map((f) => [f.path, f.sha256]));
+      return diffRows(from, to);
+    },
+
+    /**
+     * Everything the user should see before switching a skill to another version: SKILL.md and file-level diff,
+     * license and permission changes, audit and test status, and the workflow versions that reference the current
+     * version (they stay pinned to it; nothing is updated automatically).
+     */
+    async updatePreview(actor: Actor, skillId: string, versionId: string) {
+      const skill = await loadSkill(db, actor, skillId);
+      const target = await loadVersion(db, actor, skill.id, versionId);
+      const current = await currentVersionOf(db, skill);
+      const findings = (target.auditFindings ?? []) as AuditFinding[];
+      const blocking = findings.filter((f) => f.severity === 'block');
+      const published = readHost(target.host).state === 'published';
+      const pinnedWorkflows = current
+        ? await db
+            .select({ id: workflowVersions.id })
+            .from(workflowVersions)
+            .where(
+              and(
+                eq(workflowVersions.workspaceId, actor.workspaceId),
+                sql`${workflowVersions.nodes}::text like ${`%${current.id}%`}`,
+              ),
+            )
+        : [];
+      const test = (target.testResults ?? null) as { passed?: boolean; ranAt?: string } | null;
       return {
-        from: { id: from.id, version: from.version },
-        to: { id: to.id, version: to.version },
-        lines: diffLines(text(from), text(to)),
-        changes: {
-          license: from.license === to.license ? null : { from: from.license, to: to.license },
-          requestedTools: {
-            added: to.requestedTools.filter((p) => !from.requestedTools.includes(p)),
-            removed: from.requestedTools.filter((p) => !to.requestedTools.includes(p)),
-          },
-          files: {
-            added: [...toFiles.keys()].filter((p) => !fromFiles.has(p)),
-            removed: [...fromFiles.keys()].filter((p) => !toFiles.has(p)),
-            changed: [...toFiles.keys()].filter(
-              (p) => fromFiles.has(p) && fromFiles.get(p) !== toFiles.get(p),
-            ),
-          },
-        },
+        skillId: skill.id,
+        current: current ? { id: current.id, version: current.version } : null,
+        target: { id: target.id, version: target.version, state: published ? 'published' : 'draft' },
+        isCurrent: current?.id === target.id,
+        diff: current && current.id !== target.id ? diffRows(current, target) : null,
+        findingCounts: countFindings(findings),
+        blocking: blocking.map((f) => ({ code: f.code, message: f.message })).slice(0, 10),
+        newPermissions: current
+          ? target.requestedTools.filter((p) => !current.requestedTools.includes(p))
+          : target.requestedTools,
+        test: test ? { passed: test.passed === true, ranAt: test.ranAt ?? null } : null,
+        workflowsPinnedToCurrent: pinnedWorkflows.length,
+        canPin: published && blocking.length === 0 && skill.status !== 'quarantined',
+        reasonsCannotPin: [
+          ...(published ? [] : ['This version is a draft: publish it first.']),
+          ...(blocking.length ? [`${blocking.length} blocking audit finding(s).`] : []),
+          ...(skill.status === 'quarantined' ? ['The skill is quarantined.'] : []),
+        ],
+        scriptsEnabled: false as const,
       };
+    },
+
+    /** Audit summary of one pack at its pinned source ref, from the stored audit of each skill's current version. */
+    async packAudit(actor: Actor, packId: string) {
+      const packs = await listPacksImpl(actor);
+      const pack = packs.find((p) => p.id === packId);
+      if (!pack) throw notFound('Pack');
+      const rows = await db
+        .select({ skill: skills, v: skillVersions })
+        .from(skills)
+        .leftJoin(skillVersions, eq(skillVersions.id, skills.currentVersionId))
+        .where(and(eq(skills.workspaceId, actor.workspaceId), eq(skills.packId, pack.id)));
+      const items = rows
+        .map(({ skill, v }) => {
+          const all = (v?.auditFindings ?? []) as AuditFinding[];
+          return {
+            skillId: skill.id,
+            name: v?.name ?? skill.slug,
+            status: skill.status,
+            license: v?.license ?? null,
+            requestedTools: v?.requestedTools ?? [],
+            hasScripts: ((v?.files ?? []) as StoredFile[]).some((f) => f.kind === 'script'),
+            findingCounts: countFindings(all),
+            topFindings: all
+              .filter((f) => f.severity !== 'info')
+              .slice(0, 5)
+              .map((f) => ({ severity: f.severity, code: f.code, message: f.message })),
+          };
+        })
+        .sort((a, b) => (a.name < b.name ? -1 : 1));
+      const curated = CURATED_DEFS.find((d) => pack.sourceUrl === d.url);
+      return {
+        pack,
+        pinnedRef: pack.sourceRef,
+        curated: curated ? { id: curated.id, ref: curated.ref, license: curated.license } : null,
+        skills: items,
+        totals: {
+          skills: items.length,
+          withBlockingFindings: items.filter((i) => i.findingCounts.block > 0).length,
+          withScripts: items.filter((i) => i.hasScripts).length,
+        },
+        scriptsEnabled: false as const,
+      };
+    },
+
+    /**
+     * Stores an AI-generated skill as a local DRAFT (status disabled, version state draft). The result is only a
+     * proposal: it is never published, enabled or bound here, and scripts are recorded as text proposals only.
+     */
+    async createFromGenerated(actor: Actor, gen: SkillGenerateOutput) {
+      requireWrite(actor);
+      const allowed = gen.requestedPermissions.filter((p) => isHostPermission(p) && p !== 'script:execute');
+      const references = gen.references.map((r) => ({ path: r.path, text: r.content }));
+      if (gen.scriptProposals.length > 0) {
+        references.push({
+          path: 'references/proposed-scripts.md',
+          text: [
+            '# Proposed scripts (not included, not executable)',
+            '',
+            'The skill author asked for the scripts below. Script execution is disabled in this release; they are listed for human review only.',
+            '',
+            ...gen.scriptProposals.map((sp) => `- ${sp.name}: ${sp.purpose}`),
+            '',
+          ].join('\n'),
+        });
+      }
+      const cases = gen.testCases.map((t, i) => ({
+        id: `case-${i + 1}`,
+        description: t.input.slice(0, 120),
+        input: { request: t.input },
+        expect: { behavior: t.expectation },
+      }));
+      const carry: StoredFile[] = cases.length
+        ? [
+            {
+              path: 'tests/cases.json',
+              sha256: '',
+              size: 0,
+              kind: 'other',
+              content: JSON.stringify(cases, null, 2),
+            },
+          ]
+        : [];
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const name = attempt === 0 ? gen.name : `${gen.name.slice(0, 60)}-${attempt + 1}`;
+        const markdown = buildSkillMarkdown(
+          {
+            name,
+            description: gen.description,
+            ...(allowed.length ? { allowedTools: allowed } : {}),
+            metadata: { 'generated-by': 'skill-builder', status: 'ai-draft-needs-human-review' },
+          },
+          gen.body,
+        );
+        try {
+          const res = await createCustomImpl(actor, { markdown, references }, { carry });
+          await audit(db, actor, 'skills.generate_draft', { type: 'skill', id: res.skillId }, 'ok', {
+            name,
+            references: references.length,
+            cases: cases.length,
+            scriptProposals: gen.scriptProposals.length,
+          });
+          return { ...res, name };
+        } catch (e) {
+          if (e instanceof DomainError && e.code === 'conflict' && /already exists/.test(e.message)) continue;
+          throw e;
+        }
+      }
+      throw new DomainError('conflict', 'Could not find a free name for the generated skill.');
     },
 
     async curatedCatalog(): Promise<CuratedPack[]> {
@@ -2244,7 +2430,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
             },
             audit: { blocking, warnings: result.audit.warnings },
             cases,
-            ai: { status: ai.status, summary: ai.summary },
+            ai: { status: ai.status, summary: ai.summary, details: ai.details ?? null },
           },
         })
         .where(eq(skillVersions.id, row.id));

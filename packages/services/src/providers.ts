@@ -29,6 +29,8 @@ export const ProviderSettings = z
     maxOutputTokens: z.number().int().min(16).max(200_000).optional(),
     temperature: z.number().min(0).max(2).optional(),
     supportsStructuredOutputs: z.boolean().optional(),
+    /** Declared by the administrator, not verified by the capability test. */
+    supportsVision: z.boolean().optional(),
     contextLimit: z.number().int().min(1_024).max(10_000_000).optional(),
   })
   .strict();

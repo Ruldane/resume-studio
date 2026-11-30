@@ -722,6 +722,37 @@ export const applicationPackets = pgTable(
   ],
 );
 
+/**
+ * Career-tool drafts per application (SPEC §17): interview prep and follow-up/thank-you drafts. Drafts only; nothing
+ * here is ever sent. `body` is the validated model output, `grounding` the deterministic grounding findings.
+ */
+export const applicationNotes = pgTable(
+  'application_notes',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    kind: text('kind', { enum: ['interview_prep', 'follow_up'] }).notNull(),
+    title: text('title').notNull(),
+    status: text('status', { enum: ['draft', 'stale'] })
+      .notNull()
+      .default('draft'),
+    body: jsonb('body').notNull(),
+    grounding: jsonb('grounding').notNull().default([]),
+    meta: jsonb('meta').notNull().default({}),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    index('application_notes_app_idx').on(t.applicationId, t.kind, t.createdAt),
+  ],
+);
+
 // ───────────────────────────── skills & workflows ─────────────────────────────
 
 export const skillPacks = pgTable(

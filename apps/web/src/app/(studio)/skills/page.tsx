@@ -8,6 +8,7 @@ import { Crumbs } from '@/ui/shell/shell';
 import { MandatoryStamp, StatusStamp } from '@/ui/skills/common';
 import { shortHash } from '@/ui/skills/format';
 import { NewSkillButton, PackToggle, SkillToggle } from '@/ui/skills/library-controls';
+import { SkillBuilderButton } from '@/ui/skills/skill-builder';
 
 export const metadata: Metadata = { title: 'Skills' };
 
@@ -52,12 +53,20 @@ export default async function SkillsPage({
         {canWrite && (
           <div className="flex flex-wrap items-start gap-2">
             <NewSkillButton />
+            <SkillBuilderButton />
             <Link href="/skills/import" className="btn btn-primary">
               <Download size={16} aria-hidden /> Import skills
             </Link>
           </div>
         )}
       </header>
+
+      <p className="mt-4 max-w-[80ch] text-sm text-muted" id="script-limit">
+        Limitation: script execution is disabled. Skill scripts are stored and shown for review but never run,
+        because no isolated sandbox (non-root container, no network, no host mounts) is available in this
+        release. For the same reason there is no local stdio MCP bridge; external tools are reached only
+        through the permission-checked HTTP client.
+      </p>
 
       <search>
         <form method="get" className="mt-5 flex flex-wrap items-end gap-3">
@@ -145,6 +154,12 @@ export default async function SkillsPage({
                     )}
                   </p>
                 </div>
+                <Link
+                  href={`/skills/packs/${pack.id}`}
+                  className="text-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  Audit and pinned source
+                </Link>
                 {canWrite && (
                   <PackToggle
                     packId={pack.id}
