@@ -83,7 +83,8 @@ export function Preview({ onData }: { onData?: (d: PreviewData) => void }) {
   }, [pageW]);
 
   const scale = zoom === 'fit' ? fitScale : zoom;
-  const step = (d: number) => setZoom(Math.max(0.4, Math.min(2, Math.round(((zoom === 'fit' ? fitScale : zoom) + d) * 10) / 10)));
+  const step = (d: number) =>
+    setZoom(Math.max(0.4, Math.min(2, Math.round(((zoom === 'fit' ? fitScale : zoom) + d) * 10) / 10)));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -94,16 +95,36 @@ export function Preview({ onData }: { onData?: (d: PreviewData) => void }) {
         </span>
         {loading && <span className="text-muted">Rendering…</span>}
         <div className="ml-auto flex items-center gap-1">
-          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Zoom out" onClick={() => step(-0.1)}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label="Zoom out"
+            onClick={() => step(-0.1)}
+          >
             <Minus size={14} aria-hidden />
           </button>
-          <button type="button" className="btn btn-ghost btn-sm numeral !px-2" onClick={() => setZoom('fit')} title="Fit width">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm numeral !px-2"
+            onClick={() => setZoom('fit')}
+            title="Fit width"
+          >
             {zoom === 'fit' ? 'Fit' : `${Math.round(scale * 100)}%`}
           </button>
-          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Zoom in" onClick={() => step(0.1)}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label="Zoom in"
+            onClick={() => step(0.1)}
+          >
             <Plus size={14} aria-hidden />
           </button>
-          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Re-render preview" onClick={() => void load()}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label="Re-render preview"
+            onClick={() => void load()}
+          >
             <RefreshCw size={14} aria-hidden />
           </button>
         </div>
@@ -117,7 +138,12 @@ export function Preview({ onData }: { onData?: (d: PreviewData) => void }) {
         {data && (
           <div
             className="relative mx-auto"
-            style={{ width: pageW * PX_PER_MM * scale, height: totalH * PX_PER_MM * scale, opacity: loading ? 0.75 : 1, transition: 'opacity 160ms' }}
+            style={{
+              width: pageW * PX_PER_MM * scale,
+              height: totalH * PX_PER_MM * scale,
+              opacity: loading ? 0.75 : 1,
+              transition: 'opacity 160ms',
+            }}
           >
             <div
               className="absolute left-0 top-0 origin-top-left"
@@ -134,7 +160,8 @@ export function Preview({ onData }: { onData?: (d: PreviewData) => void }) {
               <div className="absolute inset-0" aria-hidden>
                 {data.blockMap.map((b) => {
                   const top = GAP_MM + (b.page - 1) * ((data.pageSize.heightMm ?? 297) + GAP_MM) + b.y;
-                  const sel = selectedId !== null && b.blockId.replace(/^(section|entry|items):/, '') === selectedId;
+                  const sel =
+                    selectedId !== null && b.blockId.replace(/^(section|entry|items):/, '') === selectedId;
                   return (
                     <button
                       key={`${b.blockId}-${b.page}-${b.y}`}

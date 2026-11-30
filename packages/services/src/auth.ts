@@ -99,11 +99,14 @@ export function createAuthService(db: Db, env: { bootstrapToken?: string; demoMo
         .from(memberships)
         .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
         .where(eq(workspaces.isDemo, true));
-      if (!row) throw new DomainError('unavailable', 'The demo workspace has not been seeded. Run pnpm seed:demo.');
+      if (!row)
+        throw new DomainError('unavailable', 'The demo workspace has not been seeded. Run pnpm seed:demo.');
       return issueSession(row.memberships.userId, row.memberships.workspaceId);
     },
 
-    async resolveSession(token: string | undefined): Promise<(Actor & { displayName: string; isDemo: boolean }) | null> {
+    async resolveSession(
+      token: string | undefined,
+    ): Promise<(Actor & { displayName: string; isDemo: boolean }) | null> {
       if (!token || token.length > 200) return null;
       const [row] = await db
         .select()

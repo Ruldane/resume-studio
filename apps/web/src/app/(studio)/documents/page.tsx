@@ -20,17 +20,26 @@ export default async function DocumentsPage() {
           <p className="eyebrow">Document drawer {current ? `· ${current.displayName}` : ''}</p>
           <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Documents</h1>
           <p className="mt-2 max-w-[60ch] text-muted">
-            Resumes and letters for the selected candidate. Each one keeps its own history; approvals freeze an exact revision.
+            Resumes and letters for the selected candidate. Each one keeps its own history; approvals freeze
+            an exact revision.
           </p>
         </div>
       </header>
 
       {!current ? (
         <EmptyState eyebrow="No candidate" title="Create a candidate first">
-          Documents always belong to one candidate. <Link className="underline" href="/candidates">Go to candidates</Link>.
+          Documents always belong to one candidate.{' '}
+          <Link className="underline" href="/candidates">
+            Go to candidates
+          </Link>
+          .
         </EmptyState>
       ) : docs.length === 0 ? (
-        <EmptyState eyebrow="Empty drawer" title="No documents yet" action={<CreateMasterButton candidateId={current.id} />}>
+        <EmptyState
+          eyebrow="Empty drawer"
+          title="No documents yet"
+          action={<CreateMasterButton candidateId={current.id} />}
+        >
           Start with a master resume: the complete, unabridged record that tailored versions are drawn from.
         </EmptyState>
       ) : (
@@ -45,16 +54,26 @@ export default async function DocumentsPage() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <Icon size={20} className="text-accent" aria-hidden />
-                    <span className={`stamp ${d.status === 'approved' ? 'stamp-success' : 'stamp-muted'}`}>{d.status}</span>
+                    <span className={`stamp ${d.status === 'approved' ? 'stamp-success' : 'stamp-muted'}`}>
+                      {d.status}
+                    </span>
                   </div>
                   <div>
-                    <p className="eyebrow">{d.isMaster ? 'Master resume' : d.kind === 'letter' ? 'Cover letter' : 'Resume'}</p>
-                    <h2 className="mt-1 font-display text-[19px] font-semibold leading-snug group-hover:underline">{d.title}</h2>
+                    <p className="eyebrow">
+                      {d.isMaster ? 'Master resume' : d.kind === 'letter' ? 'Cover letter' : 'Resume'}
+                    </p>
+                    <h2 className="mt-1 font-display text-[19px] font-semibold leading-snug group-hover:underline">
+                      {d.title}
+                    </h2>
                   </div>
                   <p className="mt-auto flex justify-between font-mono text-[11px] text-muted">
                     <span>rev {d.draftRevision}</span>
                     <time dateTime={new Date(d.updatedAt).toISOString()}>
-                      {new Date(d.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {new Date(d.updatedAt).toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
                     </time>
                   </p>
                 </Link>

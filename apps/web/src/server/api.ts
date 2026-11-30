@@ -19,7 +19,13 @@ export interface ApiContext {
 type Handler = (ctx: ApiContext) => Promise<unknown>;
 type RouteCtx = { params: Promise<Record<string, string>> };
 
-function errorResponse(requestId: string, code: keyof typeof HTTP_STATUS, message: string, details?: unknown, retryable = false) {
+function errorResponse(
+  requestId: string,
+  code: keyof typeof HTTP_STATUS,
+  message: string,
+  details?: unknown,
+  retryable = false,
+) {
   return NextResponse.json(
     { error: { code, message, requestId, ...(details !== undefined && { details }), retryable } },
     { status: HTTP_STATUS[code], headers: { 'x-request-id': requestId } },
@@ -38,7 +44,8 @@ function sameOrigin(req: NextRequest) {
 }
 
 export function toErrorResponse(err: unknown, requestId: string) {
-  if (err instanceof DomainError) return errorResponse(requestId, err.code, err.message, err.details, err.retryable);
+  if (err instanceof DomainError)
+    return errorResponse(requestId, err.code, err.message, err.details, err.retryable);
   if (err instanceof ZodError) {
     return errorResponse(
       requestId,
@@ -49,7 +56,13 @@ export function toErrorResponse(err: unknown, requestId: string) {
   }
   // Never leak internals; the request id links to server logs.
   console.error(`[${requestId}]`, err instanceof Error ? err.message : 'unknown error');
-  return errorResponse(requestId, 'internal', 'Something went wrong. Reference the request id if you report it.', undefined, true);
+  return errorResponse(
+    requestId,
+    'internal',
+    'Something went wrong. Reference the request id if you report it.',
+    undefined,
+    true,
+  );
 }
 
 export function route(handler: Handler, opts: { auth?: boolean } = {}) {

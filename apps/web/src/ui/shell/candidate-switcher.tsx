@@ -17,7 +17,13 @@ export function setCandidateCookie(id: string) {
   document.cookie = `rs_candidate=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax`;
 }
 
-export function CandidateSwitcher({ candidates, currentId }: { candidates: CandidateOption[]; currentId: string | null }) {
+export function CandidateSwitcher({
+  candidates,
+  currentId,
+}: {
+  candidates: CandidateOption[];
+  currentId: string | null;
+}) {
   const router = useRouter();
   const current = candidates.find((c) => c.id === currentId);
 
@@ -50,7 +56,11 @@ export function CandidateSwitcher({ candidates, currentId }: { candidates: Candi
               }}
               className="flex items-start gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[highlighted]:bg-accent-soft cursor-pointer"
             >
-              <Check size={15} className={`mt-0.5 shrink-0 ${c.id === currentId ? 'text-accent' : 'opacity-0'}`} aria-hidden />
+              <Check
+                size={15}
+                className={`mt-0.5 shrink-0 ${c.id === currentId ? 'text-accent' : 'opacity-0'}`}
+                aria-hidden
+              />
               <span className="min-w-0">
                 <span className="block font-semibold truncate">{c.name}</span>
                 {c.headline && <span className="block text-xs text-muted truncate">{c.headline}</span>}

@@ -1,4 +1,9 @@
-import { DEFAULT_STYLE, type DocumentBlock, type ResumeDocument, type ResumeEntry } from '@resume-studio/domain';
+import {
+  DEFAULT_STYLE,
+  type DocumentBlock,
+  type ResumeDocument,
+  type ResumeEntry,
+} from '@resume-studio/domain';
 
 /**
  * SYNTHETIC DEMO DATA. "Avery Lindqvist" is a fictional person. Organisations are fictional.
@@ -43,7 +48,10 @@ export function buildDemoResume(): ResumeDocument {
         { label: 'avery-demo.example.com', url: 'https://avery-demo.example.com' },
       ],
     },
-    headline: b('Backend engineer moving into applied AI: retrieval systems, evaluation and production APIs', 'heading'),
+    headline: b(
+      'Backend engineer moving into applied AI: retrieval systems, evaluation and production APIs',
+      'heading',
+    ),
     summary: [
       b(
         'Backend engineer with eight years of experience building Python and Go services for logistics and fintech platforms. For the last two years I have focused on retrieval-augmented generation: designing ingestion pipelines, vector retrieval and evaluation harnesses, and shipping them behind well-tested FastAPI services. I care about measurable quality, clear interfaces and systems that other engineers can operate.',
@@ -103,7 +111,9 @@ export function buildDemoResume(): ResumeDocument {
               b(
                 'Reduced failed nightly reconciliation runs by introducing schema validation at ingestion and replayable job checkpoints.',
               ),
-              b('Contributed to PCI DSS evidence collection by documenting data flows and access controls for card-adjacent services.'),
+              b(
+                'Contributed to PCI DSS evidence collection by documenting data flows and access controls for card-adjacent services.',
+              ),
             ],
           }),
           entry({
@@ -115,9 +125,15 @@ export function buildDemoResume(): ResumeDocument {
             start: { precision: 'month', year: 2016, month: 7 },
             end: { precision: 'month', year: 2017, month: 12 },
             bullets: [
-              b('Developed ETL jobs and REST endpoints for a retail analytics product using Python, Flask and PostgreSQL.'),
-              b('Wrote the first automated test suite for the reporting module, raising coverage of critical paths before a major client launch.'),
-              b('Supported customer data onboarding, translating client CSV exports into the internal schema with validation reports.'),
+              b(
+                'Developed ETL jobs and REST endpoints for a retail analytics product using Python, Flask and PostgreSQL.',
+              ),
+              b(
+                'Wrote the first automated test suite for the reporting module, raising coverage of critical paths before a major client launch.',
+              ),
+              b(
+                'Supported customer data onboarding, translating client CSV exports into the internal schema with validation reports.',
+              ),
             ],
           }),
         ],
@@ -142,8 +158,12 @@ export function buildDemoResume(): ResumeDocument {
               b(
                 'Personal open-source project: a toolkit for building retrieval test sets, measuring recall@k and checking answer grounding against cited passages.',
               ),
-              b('Implements pluggable retrievers (BM25, pgvector, hybrid) behind a typed interface with property-based tests.'),
-              b('Documentation includes a reproducible benchmark on a public dataset; not deployed as a production service.'),
+              b(
+                'Implements pluggable retrievers (BM25, pgvector, hybrid) behind a typed interface with property-based tests.',
+              ),
+              b(
+                'Documentation includes a reproducible benchmark on a public dataset; not deployed as a production service.',
+              ),
             ],
           }),
           entry({
@@ -180,13 +200,27 @@ export function buildDemoResume(): ResumeDocument {
             id: 'sk-ai',
             kind: 'skill_group',
             title: 'Applied AI',
-            items: ['Retrieval-augmented generation (RAG)', 'pgvector', 'Hybrid search', 'LLM evaluation', 'Prompt design'],
+            items: [
+              'Retrieval-augmented generation (RAG)',
+              'pgvector',
+              'Hybrid search',
+              'LLM evaluation',
+              'Prompt design',
+            ],
           }),
           entry({
             id: 'sk-platform',
             kind: 'skill_group',
             title: 'Platform',
-            items: ['FastAPI', 'Django', 'PostgreSQL', 'Kafka', 'Docker', 'GitHub Actions', 'AWS (ECS, S3, RDS)'],
+            items: [
+              'FastAPI',
+              'Django',
+              'PostgreSQL',
+              'Kafka',
+              'Docker',
+              'GitHub Actions',
+              'AWS (ECS, S3, RDS)',
+            ],
           }),
         ],
       },
@@ -205,7 +239,12 @@ export function buildDemoResume(): ResumeDocument {
             organization: 'University of Lowmoor (fictional)',
             start: { precision: 'year', year: 2013 },
             end: { precision: 'year', year: 2016 },
-            description: [b('Dissertation: incremental indexing strategies for full-text search over versioned documents.', 'paragraph')],
+            description: [
+              b(
+                'Dissertation: incremental indexing strategies for full-text search over versioned documents.',
+                'paragraph',
+              ),
+            ],
           }),
         ],
       },
@@ -233,7 +272,14 @@ export function buildDemoResume(): ResumeDocument {
         order: 5,
         locked: false,
         hidden: false,
-        entries: [entry({ id: 'lang-1', kind: 'language', title: 'Languages', items: ['English (native)', 'Swedish (professional working)'] })],
+        entries: [
+          entry({
+            id: 'lang-1',
+            kind: 'language',
+            title: 'Languages',
+            items: ['English (native)', 'Swedish (professional working)'],
+          }),
+        ],
       },
     ],
     style: structuredClone(DEFAULT_STYLE),

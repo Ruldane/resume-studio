@@ -85,7 +85,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       saveError: null,
     });
     try {
-      localStorage.setItem(draftKey(get().documentId), JSON.stringify({ revision: get().revision, doc: next, at: now }));
+      localStorage.setItem(
+        draftKey(get().documentId),
+        JSON.stringify({ revision: get().revision, doc: next, at: now }),
+      );
     } catch {}
     schedule();
     return null;
@@ -127,10 +130,13 @@ export const useEditor = create<EditorState>((set, get) => ({
     const sentDoc = s.doc;
     inflight = (async () => {
       try {
-        const r = await api<{ draftRevision: number; status: EditorState['status'] }>(`/documents/${s.documentId}`, {
-          method: 'PATCH',
-          body: { content: sentDoc, revision: s.revision },
-        });
+        const r = await api<{ draftRevision: number; status: EditorState['status'] }>(
+          `/documents/${s.documentId}`,
+          {
+            method: 'PATCH',
+            body: { content: sentDoc, revision: s.revision },
+          },
+        );
         const stillSame = get().doc === sentDoc;
         set({
           revision: r.draftRevision,
@@ -147,7 +153,10 @@ export const useEditor = create<EditorState>((set, get) => ({
         } else schedule();
       } catch (e) {
         if (e instanceof ApiError && e.code === 'stale_revision') {
-          set({ save: 'conflict', saveError: 'This document was changed elsewhere. Your edits are kept locally.' });
+          set({
+            save: 'conflict',
+            saveError: 'This document was changed elsewhere. Your edits are kept locally.',
+          });
         } else if (e instanceof ApiError && e.code === 'offline') {
           set({ save: 'offline', saveError: e.message });
           timer = setTimeout(() => void get().flush(), 5000);
@@ -184,7 +193,9 @@ function schedule() {
   timer = setTimeout(() => void useEditor.getState().flush(), 900);
 }
 
-export function readLocalDraft(documentId: string): { revision: number; doc: AnyDocument; at: number } | null {
+export function readLocalDraft(
+  documentId: string,
+): { revision: number; doc: AnyDocument; at: number } | null {
   try {
     const raw = localStorage.getItem(draftKey(documentId));
     return raw ? JSON.parse(raw) : null;

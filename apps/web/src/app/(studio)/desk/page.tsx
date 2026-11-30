@@ -7,7 +7,12 @@ import { Crumbs } from '@/ui/shell/shell';
 
 export const metadata: Metadata = { title: 'Desk' };
 
-const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmt = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 export default async function DeskPage() {
   const { actor, services, current } = await getStudioContext();
@@ -39,16 +44,18 @@ export default async function DeskPage() {
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="rise">
           <p className="eyebrow">
-            {new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}
+            {new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(
+              new Date(),
+            )}
           </p>
           <h1 className="mt-3 text-[40px] sm:text-[52px] leading-[1.04] font-semibold max-w-[16ch]">
             Paste a job. <span className="text-accent italic font-normal">Build your case.</span>
           </h1>
           <p className="mt-4 text-muted max-w-[58ch]">
             Working as <strong className="text-ink">{current.displayName}</strong>
-            {current.headline ? ` — ${current.headline}` : ''}. Job analysis, evidence matching and the Copilot arrive in
-            the next milestone; today you can maintain {firstName}'s master resume, preview the real pages and export
-            verified files.
+            {current.headline ? ` — ${current.headline}` : ''}. Job analysis, evidence matching and the
+            Copilot arrive in the next milestone; today you can maintain {firstName}'s master resume, preview
+            the real pages and export verified files.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
@@ -80,12 +87,22 @@ export default async function DeskPage() {
                 {docs.slice(0, 6).map((d) => (
                   <li key={d.id}>
                     <Link href={`/documents/${d.id}`} className="group flex items-center gap-4 py-3.5">
-                      <span className="numeral text-xs text-muted w-14 shrink-0">{d.kind === 'resume' ? 'RESUME' : 'LETTER'}</span>
+                      <span className="numeral text-xs text-muted w-14 shrink-0">
+                        {d.kind === 'resume' ? 'RESUME' : 'LETTER'}
+                      </span>
                       <span className="font-semibold group-hover:text-accent truncate">{d.title}</span>
                       {d.isMaster && <span className="stamp stamp-accent">Master</span>}
-                      <span className={`stamp ${d.status === 'approved' ? 'stamp-success' : 'stamp-muted'}`}>{d.status}</span>
-                      <span className="ml-auto text-xs text-muted numeral shrink-0">{fmt.format(d.updatedAt)}</span>
-                      <ArrowUpRight size={15} className="text-muted group-hover:text-accent shrink-0" aria-hidden />
+                      <span className={`stamp ${d.status === 'approved' ? 'stamp-success' : 'stamp-muted'}`}>
+                        {d.status}
+                      </span>
+                      <span className="ml-auto text-xs text-muted numeral shrink-0">
+                        {fmt.format(d.updatedAt)}
+                      </span>
+                      <ArrowUpRight
+                        size={15}
+                        className="text-muted group-hover:text-accent shrink-0"
+                        aria-hidden
+                      />
                     </Link>
                   </li>
                 ))}
@@ -101,7 +118,10 @@ export default async function DeskPage() {
             <ul className="mt-4 space-y-3">
               {profiles.map((p) => (
                 <li key={p.id} className="flex items-start gap-3">
-                  <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${p.isDefault ? 'bg-accent' : 'border border-line-strong'}`} aria-hidden />
+                  <span
+                    className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${p.isDefault ? 'bg-accent' : 'border border-line-strong'}`}
+                    aria-hidden
+                  />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">
                       {p.title} {p.isDefault && <span className="sr-only">(default)</span>}
@@ -111,15 +131,18 @@ export default async function DeskPage() {
                 </li>
               ))}
             </ul>
-            <Link href={`/candidates/${current.id}#profiles`} className="mt-4 inline-block text-sm font-semibold text-accent">
+            <Link
+              href={`/candidates/${current.id}#profiles`}
+              className="mt-4 inline-block text-sm font-semibold text-accent"
+            >
               Manage profiles
             </Link>
           </div>
           <div className="border-l-2 border-copper pl-4">
             <p className="eyebrow text-copper">House rule</p>
             <p className="mt-1 text-sm">
-              Drafts are proposals. Nothing reaches a final export until you approve the exact version and its exported
-              text passes verification.
+              Drafts are proposals. Nothing reaches a final export until you approve the exact version and its
+              exported text passes verification.
             </p>
           </div>
         </aside>

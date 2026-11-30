@@ -28,7 +28,11 @@ export function CreateMasterButton({ candidateId }: { candidateId: string }) {
           }
         }}
       >
-        {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <FilePlus2 size={16} aria-hidden />}
+        {busy ? (
+          <LoaderCircle size={16} className="animate-spin" aria-hidden />
+        ) : (
+          <FilePlus2 size={16} aria-hidden />
+        )}
         Create master resume
       </button>
       {error && <InlineError>{error}</InlineError>}

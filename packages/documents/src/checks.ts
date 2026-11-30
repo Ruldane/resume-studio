@@ -55,13 +55,22 @@ export function checkDocument(doc: AnyDocument): DocumentFinding[] {
   };
   const header = doc.kind === 'resume' ? doc.header : doc.sender;
 
-  if (!header.fullName.trim()) add({ severity: 'blocker', code: 'missing_name', message: 'Add the candidate’s full name.' });
+  if (!header.fullName.trim())
+    add({ severity: 'blocker', code: 'missing_name', message: 'Add the candidate’s full name.' });
   if (!header.email && !header.phone) {
-    add({ severity: 'warning', code: 'missing_contact', message: 'Add an email address or phone number so recruiters can reply.' });
+    add({
+      severity: 'warning',
+      code: 'missing_contact',
+      message: 'Add an email address or phone number so recruiters can reply.',
+    });
   }
   for (const l of header.links) {
     if (/^http:\/\//i.test(l.url)) {
-      add({ severity: 'warning', code: 'insecure_link', message: `The link “${l.label}” uses http://; prefer https://.` });
+      add({
+        severity: 'warning',
+        code: 'insecure_link',
+        message: `The link “${l.label}” uses http://; prefer https://.`,
+      });
     }
   }
 
@@ -69,19 +78,44 @@ export function checkDocument(doc: AnyDocument): DocumentFinding[] {
   const checkBlock = (b: DocumentBlock, ctx: { entryId?: string; sectionId?: string }) => {
     const text = b.text.trim();
     if (isDraftPrompt(text)) {
-      add({ severity: 'blocker', code: 'draft_prompt_remaining', message: 'Replace this draft prompt with real content or delete it.', blockId: b.id, ...ctx });
+      add({
+        severity: 'blocker',
+        code: 'draft_prompt_remaining',
+        message: 'Replace this draft prompt with real content or delete it.',
+        blockId: b.id,
+        ...ctx,
+      });
       return;
     }
     if (!text) {
-      add({ severity: 'warning', code: 'empty_block', message: 'This block is empty; write it or delete it.', blockId: b.id, ...ctx });
+      add({
+        severity: 'warning',
+        code: 'empty_block',
+        message: 'This block is empty; write it or delete it.',
+        blockId: b.id,
+        ...ctx,
+      });
       return;
     }
     if (text.length > LONG_BLOCK_CHARS) {
-      add({ severity: 'info', code: 'long_block', message: 'This block is long; consider splitting it so each point carries one idea.', blockId: b.id, ...ctx });
+      add({
+        severity: 'info',
+        code: 'long_block',
+        message: 'This block is long; consider splitting it so each point carries one idea.',
+        blockId: b.id,
+        ...ctx,
+      });
     }
     const key = norm(text);
     const first = seen.get(key);
-    if (first) add({ severity: 'warning', code: 'duplicate_text', message: 'This text repeats another block word for word.', blockId: b.id, ...ctx });
+    if (first)
+      add({
+        severity: 'warning',
+        code: 'duplicate_text',
+        message: 'This text repeats another block word for word.',
+        blockId: b.id,
+        ...ctx,
+      });
     else seen.set(key, b.id);
   };
 
@@ -96,16 +130,32 @@ export function checkDocument(doc: AnyDocument): DocumentFinding[] {
   for (const s of resume.sections) {
     if (s.hidden) continue;
     if (s.entries.length === 0) {
-      add({ severity: 'info', code: 'empty_section', message: `The section “${s.label.trim() || 'Untitled'}” has no entries.`, sectionId: s.id });
+      add({
+        severity: 'info',
+        code: 'empty_section',
+        message: `The section “${s.label.trim() || 'Untitled'}” has no entries.`,
+        sectionId: s.id,
+      });
     }
     for (const e of s.entries) {
       const ctx = { entryId: e.id, sectionId: s.id };
-      if (!e.title.trim()) add({ severity: 'warning', code: 'missing_title', message: 'This entry has no title.', ...ctx });
+      if (!e.title.trim())
+        add({ severity: 'warning', code: 'missing_title', message: 'This entry has no title.', ...ctx });
       if ((e.kind === 'experience' || e.kind === 'education') && !e.start) {
-        add({ severity: 'warning', code: 'missing_start_date', message: `Add a start date for “${e.title || 'this entry'}” (year only is fine).`, ...ctx });
+        add({
+          severity: 'warning',
+          code: 'missing_start_date',
+          message: `Add a start date for “${e.title || 'this entry'}” (year only is fine).`,
+          ...ctx,
+        });
       }
       if (endsBeforeStart(e.start, e.end)) {
-        add({ severity: 'warning', code: 'date_order', message: `The end date of “${e.title || 'this entry'}” is before its start date.`, ...ctx });
+        add({
+          severity: 'warning',
+          code: 'date_order',
+          message: `The end date of “${e.title || 'this entry'}” is before its start date.`,
+          ...ctx,
+        });
       }
       for (const b of [...e.description, ...e.bullets]) checkBlock(b, ctx);
     }

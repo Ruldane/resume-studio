@@ -2,7 +2,7 @@
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/.next", "!**/dist", "!**/drizzle/meta", "!packages/test-fixtures/upstream", "!**/*.generated.*", "!docs/screenshots"]
+    "includes": ["**", "!**/node_modules", "!**/.next", "!**/dist", "!**/drizzle/meta", "!packages/test-fixtures/upstream", "!**/*.generated.*", "!docs/screenshots", "!**/*.md", "!packages/skills/builtin", "!.playwright-mcp"]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
   "linter": {

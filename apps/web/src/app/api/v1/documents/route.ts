@@ -9,4 +9,6 @@ export const GET = route(async ({ req, actor, services }) => {
     }),
   };
 });
-export const POST = route(async ({ req, actor, services }) => services.documents.create(actor, (await readJson(req)) as never));
+export const POST = route(async ({ req, actor, services }) =>
+  services.documents.create(actor, (await readJson(req)) as never),
+);

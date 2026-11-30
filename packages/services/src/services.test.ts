@@ -37,17 +37,33 @@ afterAll(async () => {
 describe('auth', () => {
   it('requires setup until a private owner exists, then refuses a second setup', async () => {
     expect(await svc.auth.needsSetup()).toBe(true);
-    await svc.auth.setupOwner({ email: 'owner@example.test', password: 'correct horse battery', displayName: 'Owner', workspaceName: 'Private' });
+    await svc.auth.setupOwner({
+      email: 'owner@example.test',
+      password: 'correct horse battery',
+      displayName: 'Owner',
+      workspaceName: 'Private',
+    });
     expect(await svc.auth.needsSetup()).toBe(false);
     await rejectsWith(
-      svc.auth.setupOwner({ email: 'x@example.test', password: 'another long password', displayName: 'X', workspaceName: 'X' }),
+      svc.auth.setupOwner({
+        email: 'x@example.test',
+        password: 'another long password',
+        displayName: 'X',
+        workspaceName: 'X',
+      }),
       'forbidden',
     );
   });
 
   it('logs in with the right password only and resolves/clears the session', async () => {
-    await rejectsWith(svc.auth.login({ email: 'owner@example.test', password: 'wrong password' }), 'unauthenticated');
-    await rejectsWith(svc.auth.login({ email: 'nobody@example.test', password: 'whatever' }), 'unauthenticated');
+    await rejectsWith(
+      svc.auth.login({ email: 'owner@example.test', password: 'wrong password' }),
+      'unauthenticated',
+    );
+    await rejectsWith(
+      svc.auth.login({ email: 'nobody@example.test', password: 'whatever' }),
+      'unauthenticated',
+    );
     const s = await svc.auth.login({ email: 'OWNER@example.test', password: 'correct horse battery' });
     const actor = await svc.auth.resolveSession(s.token);
     expect(actor).toMatchObject({ kind: 'user', role: 'owner', isDemo: false });
@@ -80,7 +96,10 @@ describe('candidate isolation (A03)', () => {
     const [docB] = await svc.documents.list(demo, { candidateId: DEMO_CANDIDATE_B_ID });
     const a = await svc.documents.get(demo, docA!.id);
     const b = await svc.documents.get(demo, docB!.id);
-    await rejectsWith(svc.documents.saveDraft(demo, b.id, { content: a.content, revision: b.draftRevision }), 'forbidden');
+    await rejectsWith(
+      svc.documents.saveDraft(demo, b.id, { content: a.content, revision: b.draftRevision }),
+      'forbidden',
+    );
   });
 });
 
@@ -102,7 +121,10 @@ describe('document drafts, versions and the approval gate', () => {
     next.summary[0]!.text = `${next.summary[0]!.text} (edited)`;
     const saved = await svc.documents.saveDraft(demo, docId, { content: next, revision: rev });
     expect(saved.draftRevision).toBe(rev + 1);
-    await rejectsWith(svc.documents.saveDraft(demo, docId, { content: base, revision: rev }), 'stale_revision');
+    await rejectsWith(
+      svc.documents.saveDraft(demo, docId, { content: base, revision: rev }),
+      'stale_revision',
+    );
     rev = saved.draftRevision;
   });
 
@@ -146,17 +168,41 @@ describe('document drafts, versions and the approval gate', () => {
       baseRevision: cur.draftRevision,
       origin: 'user',
       summary: 'Tighten first point',
-      operations: [{ op: 'replaceText', blockId: blk.id, oldHash: blockHash(blk), text: 'Designed a document question-answering service.', rationale: 'Shorter lead.' }],
+      operations: [
+        {
+          op: 'replaceText',
+          blockId: blk.id,
+          oldHash: blockHash(blk),
+          text: 'Designed a document question-answering service.',
+          rationale: 'Shorter lead.',
+        },
+      ],
     });
     const stale = await svc.documents.createProposal(demo, docId, {
       baseRevision: cur.draftRevision,
       origin: 'user',
       summary: 'Conflicting edit',
-      operations: [{ op: 'replaceText', blockId: blk.id, oldHash: blockHash(blk), text: 'Something else.', rationale: 'Conflicting.' }],
+      operations: [
+        {
+          op: 'replaceText',
+          blockId: blk.id,
+          oldHash: blockHash(blk),
+          text: 'Something else.',
+          rationale: 'Conflicting.',
+        },
+      ],
     });
-    const r = await svc.documents.resolveProposal(demo, p.id, { accept: [0], baseRevision: cur.draftRevision });
+    const r = await svc.documents.resolveProposal(demo, p.id, {
+      accept: [0],
+      baseRevision: cur.draftRevision,
+    });
     expect(r.status).toBe('applied');
-    expect((r.document.content as ResumeDocument).sections[0]!.entries[0]!.bullets[0]!.text).toBe('Designed a document question-answering service.');
-    await rejectsWith(svc.documents.resolveProposal(demo, stale.id, { accept: [0], baseRevision: cur.draftRevision }), 'stale_revision');
+    expect((r.document.content as ResumeDocument).sections[0]!.entries[0]!.bullets[0]!.text).toBe(
+      'Designed a document question-answering service.',
+    );
+    await rejectsWith(
+      svc.documents.resolveProposal(demo, stale.id, { accept: [0], baseRevision: cur.draftRevision }),
+      'stale_revision',
+    );
   });
 });

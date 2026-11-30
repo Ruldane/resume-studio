@@ -6,7 +6,12 @@ import { DocumentBlock, ResumeEntry, ResumeStyle } from './documents';
 export const BlockContainer = z.discriminatedUnion('area', [
   z.object({ area: z.literal('summary') }),
   z.object({ area: z.literal('letter_body') }),
-  z.object({ area: z.literal('entry'), sectionId: LocalId, entryId: LocalId, field: z.enum(['description', 'bullets']) }),
+  z.object({
+    area: z.literal('entry'),
+    sectionId: LocalId,
+    entryId: LocalId,
+    field: z.enum(['description', 'bullets']),
+  }),
 ]);
 export type BlockContainer = z.infer<typeof BlockContainer>;
 

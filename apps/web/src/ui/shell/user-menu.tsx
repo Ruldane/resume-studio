@@ -26,14 +26,23 @@ export function UserMenu({ name, isDemo }: { name: string; isDemo: boolean }) {
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content align="end" sideOffset={6} className="z-50 min-w-[220px] sheet p-1 shadow-[var(--shadow-lift)] rise">
+        <Dropdown.Content
+          align="end"
+          sideOffset={6}
+          className="z-50 min-w-[220px] sheet p-1 shadow-[var(--shadow-lift)] rise"
+        >
           <div className="px-2 py-2">
             <p className="text-sm font-semibold">{name}</p>
-            <p className="text-xs text-muted">{isDemo ? 'Demo workspace · synthetic data' : 'Private workspace'}</p>
+            <p className="text-xs text-muted">
+              {isDemo ? 'Demo workspace · synthetic data' : 'Private workspace'}
+            </p>
           </div>
           <Dropdown.Separator className="rule my-1" />
           <Dropdown.Item asChild>
-            <Link href="/settings" className="flex items-center gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[highlighted]:bg-accent-soft">
+            <Link
+              href="/settings"
+              className="flex items-center gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[highlighted]:bg-accent-soft"
+            >
               <Settings size={15} aria-hidden /> Settings
             </Link>
           </Dropdown.Item>

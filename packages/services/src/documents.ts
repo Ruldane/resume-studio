@@ -91,7 +91,8 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       .select()
       .from(documents)
       .where(and(eq(documents.id, id), eq(documents.workspaceId, actor.workspaceId)));
-    if (!row || !candidateInScope(actor, row.candidateId)) throw new DomainError('not_found', 'Document not found.');
+    if (!row || !candidateInScope(actor, row.candidateId))
+      throw new DomainError('not_found', 'Document not found.');
     return row;
   }
 
@@ -99,7 +100,13 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
     return AnyDocument.parse(row.draft);
   }
 
-  async function snapshot(tx: DbOrTx, actor: Actor, doc: DocRow, reason: string, extra: { label?: string; acceptedProposalIds?: string[] } = {}) {
+  async function snapshot(
+    tx: DbOrTx,
+    actor: Actor,
+    doc: DocRow,
+    reason: string,
+    extra: { label?: string; acceptedProposalIds?: string[] } = {},
+  ) {
     const [latest] = await tx
       .select()
       .from(documentVersions)
@@ -201,7 +208,8 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       const cur = await load(db, actor, id);
       assertSameCandidate(cur, data.content);
       const hash = documentHash(data.content);
-      if (hash === cur.draftHash && data.revision === cur.draftRevision) return { ...cur, content: data.content };
+      if (hash === cur.draftHash && data.revision === cur.draftRevision)
+        return { ...cur, content: data.content };
       const [row] = await db
         .update(documents)
         .set({
@@ -215,9 +223,13 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         .where(and(eq(documents.id, id), eq(documents.draftRevision, data.revision)))
         .returning();
       if (!row) {
-        throw new DomainError('stale_revision', 'This document changed in another tab or by an accepted proposal.', {
-          currentRevision: cur.draftRevision,
-        });
+        throw new DomainError(
+          'stale_revision',
+          'This document changed in another tab or by an accepted proposal.',
+          {
+            currentRevision: cur.draftRevision,
+          },
+        );
       }
       return { ...row, content: data.content };
     },
@@ -265,7 +277,9 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
 
     async compareVersions(actor: Actor, id: string, fromVersionId: string, toVersionId?: string) {
       const from = await this.getVersion(actor, id, fromVersionId);
-      const to = toVersionId ? (await this.getVersion(actor, id, toVersionId)).content : (await this.get(actor, id)).content;
+      const to = toVersionId
+        ? (await this.getVersion(actor, id, toVersionId)).content
+        : (await this.get(actor, id)).content;
       return diffDocuments(from.content, to);
     },
 
@@ -290,7 +304,9 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           })
           .where(eq(documents.id, id))
           .returning();
-        await snapshot(tx, actor, row!, `Restored from version ${v.versionNumber}`, { label: `Restored v${v.versionNumber}` });
+        await snapshot(tx, actor, row!, `Restored from version ${v.versionNumber}`, {
+          label: `Restored v${v.versionNumber}`,
+        });
         return { ...row!, content: AnyDocument.parse(row!.draft) };
       });
     },
@@ -313,13 +329,19 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           status: data.baseRevision === doc.draftRevision ? 'pending' : 'stale',
         })
         .returning();
-      await audit(db, actor, 'proposal.create', { type: 'proposal', id: row!.id }, 'ok', { ops: data.operations.length });
+      await audit(db, actor, 'proposal.create', { type: 'proposal', id: row!.id }, 'ok', {
+        ops: data.operations.length,
+      });
       return row!;
     },
 
     async listProposals(actor: Actor, id: string) {
       await load(db, actor, id);
-      return db.select().from(proposals).where(eq(proposals.documentId, id)).orderBy(desc(proposals.createdAt));
+      return db
+        .select()
+        .from(proposals)
+        .where(eq(proposals.documentId, id))
+        .orderBy(desc(proposals.createdAt));
     },
 
     /**
@@ -328,21 +350,28 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
      */
     async resolveProposal(actor: Actor, proposalId: string, input: z.input<typeof ResolveProposalInput>) {
       requireWrite(actor);
-      if (actor.kind !== 'user') throw new DomainError('forbidden', 'Only a signed-in user can accept or reject proposals.');
+      if (actor.kind !== 'user')
+        throw new DomainError('forbidden', 'Only a signed-in user can accept or reject proposals.');
       const data = ResolveProposalInput.parse(input);
       return db.transaction(async (tx) => {
         const [p] = await tx
           .select()
           .from(proposals)
           .where(and(eq(proposals.id, proposalId), eq(proposals.workspaceId, actor.workspaceId)));
-        if (!p || !candidateInScope(actor, p.candidateId)) throw new DomainError('not_found', 'Proposal not found.');
-        if (p.status !== 'pending') throw new DomainError('conflict', `This proposal is already ${p.status}.`);
+        if (!p || !candidateInScope(actor, p.candidateId))
+          throw new DomainError('not_found', 'Proposal not found.');
+        if (p.status !== 'pending')
+          throw new DomainError('conflict', `This proposal is already ${p.status}.`);
         const doc = await load(tx, actor, p.documentId);
         if (doc.draftRevision !== p.baseRevision || data.baseRevision !== doc.draftRevision) {
           await tx.update(proposals).set({ status: 'stale' }).where(eq(proposals.id, p.id));
-          throw new DomainError('stale_revision', 'The document changed after this proposal was made. Review a rebased proposal.', {
-            currentRevision: doc.draftRevision,
-          });
+          throw new DomainError(
+            'stale_revision',
+            'The document changed after this proposal was made. Review a rebased proposal.',
+            {
+              currentRevision: doc.draftRevision,
+            },
+          );
         }
         const ops = z.array(ProposalOperation).parse(p.operations);
         const accepted = [...new Set(data.accept)].filter((i) => i < ops.length).sort((a, b) => a - b);
@@ -355,7 +384,12 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           return { status: 'rejected' as const, document: { ...doc, content: parseContent(doc) } };
         }
         // Throws DomainError (stale_revision / policy_blocked / validation_failed) if ANY accepted op fails.
-        const result = { doc: applyAtomically(parseContent(doc), accepted.map((i) => ops[i]!)) };
+        const result = {
+          doc: applyAtomically(
+            parseContent(doc),
+            accepted.map((i) => ops[i]!),
+          ),
+        };
         const hash = documentHash(result.doc);
         const [row] = await tx
           .update(documents)
@@ -368,9 +402,13 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           })
           .where(and(eq(documents.id, doc.id), eq(documents.draftRevision, doc.draftRevision)))
           .returning();
-        if (!row) throw new DomainError('stale_revision', 'The document changed while applying the proposal.');
+        if (!row)
+          throw new DomainError('stale_revision', 'The document changed while applying the proposal.');
         const status = accepted.length === ops.length ? 'applied' : 'partially_applied';
-        await tx.update(proposals).set({ status, resolution, resolvedAt: new Date() }).where(eq(proposals.id, p.id));
+        await tx
+          .update(proposals)
+          .set({ status, resolution, resolvedAt: new Date() })
+          .where(eq(proposals.id, p.id));
         await snapshot(tx, actor, row, `Applied ${accepted.length} of ${ops.length} proposed changes`, {
           acceptedProposalIds: [p.id],
           label: p.summary.slice(0, 120),
@@ -395,7 +433,8 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       requireWrite(actor);
       if (actor.kind !== 'user') throw new DomainError('forbidden', 'Approval requires a signed-in user.');
       const doc = await this.get(actor, id);
-      if (doc.draftRevision !== revision) throw new DomainError('stale_revision', 'Approve the latest revision.');
+      if (doc.draftRevision !== revision)
+        throw new DomainError('stale_revision', 'Approve the latest revision.');
       assertNoBlockers(doc.content, 'approving');
       const pdf = await renderPdf(doc.content);
       const report = await verifyArtifact(doc.content, { kind: 'pdf', bytes: pdf.bytes, layout: pdf });
@@ -407,7 +446,11 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         metricVersion: RENDERER_VERSION,
         subjectHash: doc.draftHash,
         result: { ...report, extractedText: undefined },
-        findings: [...report.failures, ...report.warnings, ...report.criticalMissing.map((c) => `Missing: ${c.label}`)],
+        findings: [
+          ...report.failures,
+          ...report.warnings,
+          ...report.criticalMissing.map((c) => `Missing: ${c.label}`),
+        ],
         blocking: report.status === 'fail',
       });
       if (report.status === 'fail') {
@@ -417,10 +460,17 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       }
       return db.transaction(async (tx) => {
         const cur = await load(tx, actor, id);
-        if (cur.draftHash !== doc.draftHash) throw new DomainError('stale_revision', 'The document changed during approval.');
+        if (cur.draftHash !== doc.draftHash)
+          throw new DomainError('stale_revision', 'The document changed during approval.');
         const v = await snapshot(tx, actor, cur, 'Approved', { label: 'Approved' });
-        await tx.update(documents).set({ status: 'approved', approvedVersionId: v.id }).where(eq(documents.id, id));
-        await audit(tx, actor, 'document.approve', { type: 'document', id }, 'ok', { versionId: v.id, hash: v.contentHash });
+        await tx
+          .update(documents)
+          .set({ status: 'approved', approvedVersionId: v.id })
+          .where(eq(documents.id, id));
+        await audit(tx, actor, 'document.approve', { type: 'document', id }, 'ok', {
+          versionId: v.id,
+          hash: v.contentHash,
+        });
         return { versionId: v.id, report: { ...report, extractedText: undefined } };
       });
     },
@@ -429,7 +479,11 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
      * Export. `final` requires the draft to equal the approved version (exact hash) and a passing verification;
      * otherwise the artifact is explicitly a draft.
      */
-    async export(actor: Actor, id: string, opts: { format: ExportFormat; final: boolean; company?: string; role?: string }) {
+    async export(
+      actor: Actor,
+      id: string,
+      opts: { format: ExportFormat; final: boolean; company?: string; role?: string },
+    ) {
       const doc = await this.get(actor, id);
       const content = doc.content;
       let versionId: string | null = null;
@@ -438,9 +492,15 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         if (doc.status !== 'approved' || !doc.approvedVersionId) {
           throw new DomainError('policy_blocked', 'Approve this exact version before a final export.');
         }
-        const [v] = await db.select().from(documentVersions).where(eq(documentVersions.id, doc.approvedVersionId));
+        const [v] = await db
+          .select()
+          .from(documentVersions)
+          .where(eq(documentVersions.id, doc.approvedVersionId));
         if (!v || v.contentHash !== doc.draftHash) {
-          throw new DomainError('policy_blocked', 'The document changed after approval. Approve again before a final export.');
+          throw new DomainError(
+            'policy_blocked',
+            'The document changed after approval. Approve again before a final export.',
+          );
         }
         versionId = v.id;
       }
@@ -455,13 +515,22 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         bytes = (await renderDocx(content)).bytes;
         parserReport = await verifyArtifact(content, { kind: 'docx', bytes });
       } else {
-        const text = opts.format === 'md' ? renderMarkdown(content) : opts.format === 'txt' ? renderPlainText(content) : renderJson(content);
+        const text =
+          opts.format === 'md'
+            ? renderMarkdown(content)
+            : opts.format === 'txt'
+              ? renderPlainText(content)
+              : renderJson(content);
         bytes = new TextEncoder().encode(text);
       }
       if (opts.final && parserReport && parserReport.status === 'fail') {
-        throw new DomainError('policy_blocked', 'The exported file failed verification; choose another format or fix the layout.', {
-          report: { ...parserReport, extractedText: undefined },
-        });
+        throw new DomainError(
+          'policy_blocked',
+          'The exported file failed verification; choose another format or fix the layout.',
+          {
+            report: { ...parserReport, extractedText: undefined },
+          },
+        );
       }
       const [{ n } = { n: 0 }] = await db
         .select({ n: max(documentVersions.versionNumber) })
@@ -500,7 +569,10 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
           approval: opts.final ? 'final' : 'draft',
         })
         .returning();
-      await audit(db, actor, 'document.export', { type: 'artifact', id: artifactId }, 'ok', { format: ext, final: opts.final });
+      await audit(db, actor, 'document.export', { type: 'artifact', id: artifactId }, 'ok', {
+        format: ext,
+        final: opts.final,
+      });
       return { artifact: row!, report: parserReport ? { ...parserReport, extractedText: undefined } : null };
     },
 
@@ -520,7 +592,8 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
         .select()
         .from(artifacts)
         .where(and(eq(artifacts.id, artifactId), eq(artifacts.workspaceId, actor.workspaceId)));
-      if (!a || !candidateInScope(actor, a.candidateId)) throw new DomainError('not_found', 'File not found.');
+      if (!a || !candidateInScope(actor, a.candidateId))
+        throw new DomainError('not_found', 'File not found.');
       return { artifact: a, bytes: await storage.get(a.storageKey) };
     },
 
@@ -529,11 +602,25 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       const cand = await loadCandidate(db, actor, candidateId);
       const existing = await this.findMaster(actor, candidateId);
       if (existing) return existing;
-      const contact = ContactFields.safeParse({ links: [], ...(cand.contact as object), fullName: cand.displayName });
-      const content = createEmptyResume(candidateId, contact.success ? contact.data : { fullName: cand.displayName, links: [] }, {
-        locale: Locale.catch('en-GB').parse(cand.locale),
+      const contact = ContactFields.safeParse({
+        links: [],
+        ...(cand.contact as object),
+        fullName: cand.displayName,
       });
-      return this.create(actor, { candidateId, kind: 'resume', title: 'Master resume', isMaster: true, content });
+      const content = createEmptyResume(
+        candidateId,
+        contact.success ? contact.data : { fullName: cand.displayName, links: [] },
+        {
+          locale: Locale.catch('en-GB').parse(cand.locale),
+        },
+      );
+      return this.create(actor, {
+        candidateId,
+        kind: 'resume',
+        title: 'Master resume',
+        isMaster: true,
+        content,
+      });
     },
 
     /** Master resume of a candidate (first master, else most recent resume). */
@@ -542,7 +629,13 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       const [row] = await db
         .select()
         .from(documents)
-        .where(and(eq(documents.candidateId, candidateId), eq(documents.kind, 'resume'), isNull(documents.applicationId)))
+        .where(
+          and(
+            eq(documents.candidateId, candidateId),
+            eq(documents.kind, 'resume'),
+            isNull(documents.applicationId),
+          ),
+        )
         .orderBy(desc(documents.isMaster), desc(documents.updatedAt))
         .limit(1);
       return row ?? null;

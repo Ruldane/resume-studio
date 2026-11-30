@@ -28,17 +28,7 @@ import type {
   ResumeSection,
   SectionKind,
 } from '@resume-studio/domain';
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  Lock,
-  LockOpen,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Lock, LockOpen, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { InlineError } from '@/ui/feedback';
 import { DateField, GrowingText, TextField, useBufferedValue } from './fields';
@@ -55,9 +45,26 @@ const ENTRY_KIND_FOR: Record<SectionKind, ResumeEntry['kind']> = {
   custom: 'custom',
 };
 
-function IconBtn({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean }) {
+function IconBtn({
+  label,
+  onClick,
+  children,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
   return (
-    <button type="button" className="btn btn-ghost btn-icon btn-sm text-muted hover:text-ink" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+    <button
+      type="button"
+      className="btn btn-ghost btn-icon btn-sm text-muted hover:text-ink"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+    >
       {children}
     </button>
   );
@@ -91,7 +98,11 @@ function BlockEditor({
     if (selected) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [selected]);
   return (
-    <div ref={ref} data-block={block.id} className={`group relative rounded-sm ${selected ? 'ring-2 ring-accent/50 ring-offset-2 ring-offset-surface' : ''}`}>
+    <div
+      ref={ref}
+      data-block={block.id}
+      className={`group relative rounded-sm ${selected ? 'ring-2 ring-accent/50 ring-offset-2 ring-offset-surface' : ''}`}
+    >
       <div className="flex items-start gap-1">
         <div className="flex-1 min-w-0">
           <GrowingText
@@ -99,12 +110,25 @@ function BlockEditor({
             value={block.text}
             readOnly={block.locked}
             onFocus={() => select(block.id)}
-            onChange={(e) => run((d) => updateBlockText(d, block.id, multiline ? e.target.value : e.target.value.replace(/\n/g, ' ')), `t:${block.id}`)}
+            onChange={(e) =>
+              run(
+                (d) =>
+                  updateBlockText(
+                    d,
+                    block.id,
+                    multiline ? e.target.value : e.target.value.replace(/\n/g, ' '),
+                  ),
+                `t:${block.id}`,
+              )
+            }
             className={block.locked ? 'bg-canvas text-muted' : ''}
           />
         </div>
         <div className="flex flex-col opacity-60 group-hover:opacity-100 group-focus-within:opacity-100">
-          <IconBtn label={block.locked ? 'Unlock block' : 'Lock block'} onClick={() => run((d) => setLocked(d, { kind: 'block', id: block.id }, !block.locked))}>
+          <IconBtn
+            label={block.locked ? 'Unlock block' : 'Lock block'}
+            onClick={() => run((d) => setLocked(d, { kind: 'block', id: block.id }, !block.locked))}
+          >
             {block.locked ? <Lock size={14} aria-hidden /> : <LockOpen size={14} aria-hidden />}
           </IconBtn>
           {onMove && (
@@ -129,9 +153,24 @@ function BlockEditor({
   );
 }
 
-function EntryEditor({ section, entry, index, count }: { section: ResumeSection; entry: ResumeEntry; index: number; count: number }) {
+function EntryEditor({
+  section,
+  entry,
+  index,
+  count,
+}: {
+  section: ResumeSection;
+  entry: ResumeEntry;
+  index: number;
+  count: number;
+}) {
   const { run, error } = useEdit();
-  const selectedInside = useEditor((s) => s.selectedId === entry.id || entry.bullets.some((b) => b.id === s.selectedId) || entry.description.some((b) => b.id === s.selectedId));
+  const selectedInside = useEditor(
+    (s) =>
+      s.selectedId === entry.id ||
+      entry.bullets.some((b) => b.id === s.selectedId) ||
+      entry.description.some((b) => b.id === s.selectedId),
+  );
   const [open, setOpen] = useState(index === 0 && section.kind === 'experience');
   useEffect(() => {
     if (selectedInside) setOpen(true);
@@ -150,20 +189,39 @@ function EntryEditor({ section, entry, index, count }: { section: ResumeSection;
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
-          <ChevronRight size={15} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
+          <ChevronRight
+            size={15}
+            className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`}
+            aria-hidden
+          />
           <span className="min-w-0">
             <span className="block text-sm font-semibold truncate">{entry.title || 'Untitled entry'}</span>
-            {(entry.organization || entry.subtitle) && <span className="block text-xs text-muted truncate">{entry.organization ?? entry.subtitle}</span>}
+            {(entry.organization || entry.subtitle) && (
+              <span className="block text-xs text-muted truncate">
+                {entry.organization ?? entry.subtitle}
+              </span>
+            )}
           </span>
           {entry.locked && <Lock size={13} className="text-copper shrink-0" aria-label="Locked" />}
         </button>
-        <IconBtn label={entry.locked ? 'Unlock entry' : 'Lock entry'} onClick={() => run((d) => setLocked(d, { kind: 'entry', id: entry.id }, !entry.locked))}>
+        <IconBtn
+          label={entry.locked ? 'Unlock entry' : 'Lock entry'}
+          onClick={() => run((d) => setLocked(d, { kind: 'entry', id: entry.id }, !entry.locked))}
+        >
           {entry.locked ? <Lock size={14} aria-hidden /> : <LockOpen size={14} aria-hidden />}
         </IconBtn>
-        <IconBtn label="Move entry up" disabled={index === 0} onClick={() => run((d) => moveEntry(d as ResumeDocument, entry.id, 'up'))}>
+        <IconBtn
+          label="Move entry up"
+          disabled={index === 0}
+          onClick={() => run((d) => moveEntry(d as ResumeDocument, entry.id, 'up'))}
+        >
           <ArrowUp size={14} aria-hidden />
         </IconBtn>
-        <IconBtn label="Move entry down" disabled={index === count - 1} onClick={() => run((d) => moveEntry(d as ResumeDocument, entry.id, 'down'))}>
+        <IconBtn
+          label="Move entry down"
+          disabled={index === count - 1}
+          onClick={() => run((d) => moveEntry(d as ResumeDocument, entry.id, 'down'))}
+        >
           <ArrowDown size={14} aria-hidden />
         </IconBtn>
       </div>
@@ -172,27 +230,60 @@ function EntryEditor({ section, entry, index, count }: { section: ResumeSection;
           <fieldset disabled={entry.locked} className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <TextField
-                label={entry.kind === 'experience' ? 'Actual job title' : entry.kind === 'education' ? 'Degree / qualification' : 'Title'}
+                label={
+                  entry.kind === 'experience'
+                    ? 'Actual job title'
+                    : entry.kind === 'education'
+                      ? 'Degree / qualification'
+                      : 'Title'
+                }
                 value={entry.title}
                 onChange={(v) => f({ title: v }, 'title')}
               />
             </div>
             {entry.kind !== 'skill_group' && entry.kind !== 'language' && (
               <>
-                <TextField label={entry.kind === 'project' ? 'Context (optional)' : 'Organization'} value={entry.organization ?? ''} onChange={(v) => f({ organization: v || undefined }, 'org')} />
-                <TextField label="Location" value={entry.location ?? ''} onChange={(v) => f({ location: v || undefined }, 'loc')} />
+                <TextField
+                  label={entry.kind === 'project' ? 'Context (optional)' : 'Organization'}
+                  value={entry.organization ?? ''}
+                  onChange={(v) => f({ organization: v || undefined }, 'org')}
+                />
+                <TextField
+                  label="Location"
+                  value={entry.location ?? ''}
+                  onChange={(v) => f({ location: v || undefined }, 'loc')}
+                />
                 <div className="sm:col-span-2">
-                  <TextField label="Subtitle (e.g. project type, stack)" value={entry.subtitle ?? ''} onChange={(v) => f({ subtitle: v || undefined }, 'sub')} />
+                  <TextField
+                    label="Subtitle (e.g. project type, stack)"
+                    value={entry.subtitle ?? ''}
+                    onChange={(v) => f({ subtitle: v || undefined }, 'sub')}
+                  />
                 </div>
                 <div className="sm:col-span-2">
-                  <TextField label="Link" type="url" value={entry.url ?? ''} onChange={(v) => f({ url: v || undefined }, 'url')} placeholder="https://" />
+                  <TextField
+                    label="Link"
+                    type="url"
+                    value={entry.url ?? ''}
+                    onChange={(v) => f({ url: v || undefined }, 'url')}
+                    placeholder="https://"
+                  />
                 </div>
               </>
             )}
             {dated && (
               <>
-                <DateField label="Start" value={entry.start} onChange={(v) => f({ start: v ?? undefined }, 'start')} />
-                <DateField label="End" value={entry.end} allowPresent onChange={(v) => f({ end: v }, 'end')} />
+                <DateField
+                  label="Start"
+                  value={entry.start}
+                  onChange={(v) => f({ start: v ?? undefined }, 'start')}
+                />
+                <DateField
+                  label="End"
+                  value={entry.end}
+                  allowPresent
+                  onChange={(v) => f({ end: v }, 'end')}
+                />
               </>
             )}
             {isList && (
@@ -242,18 +333,34 @@ function EntryEditor({ section, entry, index, count }: { section: ResumeSection;
                   type="button"
                   className="btn btn-outline btn-sm"
                   disabled={entry.locked}
-                  onClick={() => run((d) => addBullet(d as ResumeDocument, section.id, entry.id, entry.bullets.at(-1)?.id ?? null).doc)}
+                  onClick={() =>
+                    run(
+                      (d) =>
+                        addBullet(d as ResumeDocument, section.id, entry.id, entry.bullets.at(-1)?.id ?? null)
+                          .doc,
+                    )
+                  }
                 >
                   <Plus size={14} aria-hidden /> Add point
                 </button>
-                <button type="button" className="btn btn-danger btn-sm" disabled={entry.locked} onClick={() => run((d) => removeEntry(d as ResumeDocument, entry.id))}>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={entry.locked}
+                  onClick={() => run((d) => removeEntry(d as ResumeDocument, entry.id))}
+                >
                   <Trash2 size={14} aria-hidden /> Remove entry
                 </button>
               </div>
             </div>
           )}
           {isList && (
-            <button type="button" className="btn btn-danger btn-sm" disabled={entry.locked} onClick={() => run((d) => removeEntry(d as ResumeDocument, entry.id))}>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={entry.locked}
+              onClick={() => run((d) => removeEntry(d as ResumeDocument, entry.id))}
+            >
               <Trash2 size={14} aria-hidden /> Remove group
             </button>
           )}
@@ -268,7 +375,10 @@ function SectionEditor({ section, index, count }: { section: ResumeSection; inde
   const { run, error } = useEdit();
   const [heading, setHeading] = useBufferedValue(section.label);
   return (
-    <section aria-label={`Section ${section.label}`} className={`border-t-2 ${section.hidden ? 'border-line' : 'border-ink'} pt-2`}>
+    <section
+      aria-label={`Section ${section.label}`}
+      className={`border-t-2 ${section.hidden ? 'border-line' : 'border-ink'} pt-2`}
+    >
       <div className="flex items-center gap-1">
         <input
           aria-label="Section heading"
@@ -277,19 +387,34 @@ function SectionEditor({ section, index, count }: { section: ResumeSection; inde
           readOnly={section.locked}
           onChange={(e) => {
             setHeading(e.target.value);
-            if (e.target.value.trim()) run((d) => renameSection(d as ResumeDocument, section.id, e.target.value), `s:${section.id}`);
+            if (e.target.value.trim())
+              run((d) => renameSection(d as ResumeDocument, section.id, e.target.value), `s:${section.id}`);
           }}
         />
-        <IconBtn label={section.hidden ? 'Show section' : 'Hide section'} onClick={() => run((d) => toggleSectionHidden(d as ResumeDocument, section.id))}>
+        <IconBtn
+          label={section.hidden ? 'Show section' : 'Hide section'}
+          onClick={() => run((d) => toggleSectionHidden(d as ResumeDocument, section.id))}
+        >
           {section.hidden ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
         </IconBtn>
-        <IconBtn label={section.locked ? 'Unlock section' : 'Lock section'} onClick={() => run((d) => setLocked(d, { kind: 'section', id: section.id }, !section.locked))}>
+        <IconBtn
+          label={section.locked ? 'Unlock section' : 'Lock section'}
+          onClick={() => run((d) => setLocked(d, { kind: 'section', id: section.id }, !section.locked))}
+        >
           {section.locked ? <Lock size={14} aria-hidden /> : <LockOpen size={14} aria-hidden />}
         </IconBtn>
-        <IconBtn label="Move section up" disabled={index === 0} onClick={() => run((d) => moveSection(d as ResumeDocument, section.id, 'up'))}>
+        <IconBtn
+          label="Move section up"
+          disabled={index === 0}
+          onClick={() => run((d) => moveSection(d as ResumeDocument, section.id, 'up'))}
+        >
           <ArrowUp size={14} aria-hidden />
         </IconBtn>
-        <IconBtn label="Move section down" disabled={index === count - 1} onClick={() => run((d) => moveSection(d as ResumeDocument, section.id, 'down'))}>
+        <IconBtn
+          label="Move section down"
+          disabled={index === count - 1}
+          onClick={() => run((d) => moveSection(d as ResumeDocument, section.id, 'down'))}
+        >
           <ArrowDown size={14} aria-hidden />
         </IconBtn>
       </div>
@@ -304,12 +429,27 @@ function SectionEditor({ section, index, count }: { section: ResumeSection; inde
           type="button"
           className="btn btn-ghost btn-sm text-accent"
           disabled={section.locked}
-          onClick={() => run((d) => addEntry(d as ResumeDocument, section.id, ENTRY_KIND_FOR[section.kind], section.entries.at(-1)?.id ?? null).doc)}
+          onClick={() =>
+            run(
+              (d) =>
+                addEntry(
+                  d as ResumeDocument,
+                  section.id,
+                  ENTRY_KIND_FOR[section.kind],
+                  section.entries.at(-1)?.id ?? null,
+                ).doc,
+            )
+          }
         >
           <Plus size={14} aria-hidden /> Add {section.kind === 'skills' ? 'skill group' : 'entry'}
         </button>
         {section.entries.length === 0 && (
-          <button type="button" className="btn btn-ghost btn-sm text-danger" disabled={section.locked} onClick={() => run((d) => removeSection(d as ResumeDocument, section.id))}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm text-danger"
+            disabled={section.locked}
+            onClick={() => run((d) => removeSection(d as ResumeDocument, section.id))}
+          >
             <Trash2 size={14} aria-hidden /> Remove section
           </button>
         )}
@@ -325,22 +465,50 @@ function HeaderEditor({ doc }: { doc: ResumeDocument | LetterDocument }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="border-b hairline pb-3">
-      <button type="button" className="flex w-full items-center gap-2 py-1 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <ChevronRight size={15} className={`text-muted transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 py-1 text-left"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <ChevronRight
+          size={15}
+          className={`text-muted transition-transform ${open ? 'rotate-90' : ''}`}
+          aria-hidden
+        />
         <span className="min-w-0">
           <span className="block font-display text-[20px] font-semibold truncate">{h.fullName}</span>
-          <span className="block text-xs text-muted truncate">{[h.email, h.phone, h.location].filter(Boolean).join(' · ') || 'Contact details'}</span>
+          <span className="block text-xs text-muted truncate">
+            {[h.email, h.phone, h.location].filter(Boolean).join(' · ') || 'Contact details'}
+          </span>
         </span>
       </button>
       {open && (
         <div className="grid gap-3 pt-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <TextField label="Full name" value={h.fullName} onChange={(v) => run((d) => updateHeader(d, { fullName: v || ' ' }), 'h:name')} />
+            <TextField
+              label="Full name"
+              value={h.fullName}
+              onChange={(v) => run((d) => updateHeader(d, { fullName: v || ' ' }), 'h:name')}
+            />
           </div>
-          <TextField label="Email" type="email" value={h.email ?? ''} onChange={(v) => run((d) => updateHeader(d, { email: v || undefined }), 'h:email')} />
-          <TextField label="Phone" value={h.phone ?? ''} onChange={(v) => run((d) => updateHeader(d, { phone: v || undefined }), 'h:phone')} />
+          <TextField
+            label="Email"
+            type="email"
+            value={h.email ?? ''}
+            onChange={(v) => run((d) => updateHeader(d, { email: v || undefined }), 'h:email')}
+          />
+          <TextField
+            label="Phone"
+            value={h.phone ?? ''}
+            onChange={(v) => run((d) => updateHeader(d, { phone: v || undefined }), 'h:phone')}
+          />
           <div className="sm:col-span-2">
-            <TextField label="Location" value={h.location ?? ''} onChange={(v) => run((d) => updateHeader(d, { location: v || undefined }), 'h:loc')} />
+            <TextField
+              label="Location"
+              value={h.location ?? ''}
+              onChange={(v) => run((d) => updateHeader(d, { location: v || undefined }), 'h:loc')}
+            />
           </div>
           <div className="sm:col-span-2 space-y-2">
             <p className="label">Links</p>
@@ -350,21 +518,46 @@ function HeaderEditor({ doc }: { doc: ResumeDocument | LetterDocument }) {
                   aria-label={`Link ${i + 1} label`}
                   className="field !w-[40%]"
                   value={l.label}
-                  onChange={(e) => run((d) => updateHeader(d, { links: h.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) }), `h:l${i}`)}
+                  onChange={(e) =>
+                    run(
+                      (d) =>
+                        updateHeader(d, {
+                          links: h.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)),
+                        }),
+                      `h:l${i}`,
+                    )
+                  }
                 />
                 <input
                   aria-label={`Link ${i + 1} URL`}
                   className="field"
                   value={l.url}
-                  onChange={(e) => run((d) => updateHeader(d, { links: h.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }), `h:u${i}`)}
+                  onChange={(e) =>
+                    run(
+                      (d) =>
+                        updateHeader(d, {
+                          links: h.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)),
+                        }),
+                      `h:u${i}`,
+                    )
+                  }
                 />
-                <IconBtn label="Remove link" onClick={() => run((d) => updateHeader(d, { links: h.links.filter((_, j) => j !== i) }))}>
+                <IconBtn
+                  label="Remove link"
+                  onClick={() => run((d) => updateHeader(d, { links: h.links.filter((_, j) => j !== i) }))}
+                >
                   <Trash2 size={14} aria-hidden />
                 </IconBtn>
               </div>
             ))}
             {h.links.length < 8 && (
-              <button type="button" className="btn btn-ghost btn-sm text-accent" onClick={() => run((d) => updateHeader(d, { links: [...h.links, { label: 'Website', url: 'https://' }] }))}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm text-accent"
+                onClick={() =>
+                  run((d) => updateHeader(d, { links: [...h.links, { label: 'Website', url: 'https://' }] }))
+                }
+              >
                 <Plus size={14} aria-hidden /> Add link
               </button>
             )}
@@ -396,12 +589,29 @@ function ResumeOutline({ doc }: { doc: ResumeDocument }) {
       <div>
         <p className="label">Headline (a target headline, not a job title)</p>
         {doc.headline ? (
-          <BlockEditor block={doc.headline} label="Headline" multiline={false} onRemove={() => run((d) => removeBlock(d, doc.headline!.id))} />
+          <BlockEditor
+            block={doc.headline}
+            label="Headline"
+            multiline={false}
+            onRemove={() => run((d) => removeBlock(d, doc.headline!.id))}
+          />
         ) : (
           <button
             type="button"
             className="btn btn-ghost btn-sm text-accent"
-            onClick={() => run((d) => ({ ...(d as ResumeDocument), headline: { id: `hl-${crypto.randomUUID().slice(0, 8)}`, kind: 'heading', text: '', claimIds: [], requirementIds: [], locked: false } }))}
+            onClick={() =>
+              run((d) => ({
+                ...(d as ResumeDocument),
+                headline: {
+                  id: `hl-${crypto.randomUUID().slice(0, 8)}`,
+                  kind: 'heading',
+                  text: '',
+                  claimIds: [],
+                  requirementIds: [],
+                  locked: false,
+                },
+              }))
+            }
           >
             <Plus size={14} aria-hidden /> Add headline
           </button>
@@ -411,13 +621,28 @@ function ResumeOutline({ doc }: { doc: ResumeDocument }) {
         <p className="label">Summary</p>
         <div className="space-y-2">
           {doc.summary.map((b, i) => (
-            <BlockEditor key={b.id} block={b} label={`Summary paragraph ${i + 1}`} onMove={(dir) => run((d) => moveBlock(d, b.id, dir))} onRemove={() => run((d) => removeBlock(d, b.id))} />
+            <BlockEditor
+              key={b.id}
+              block={b}
+              label={`Summary paragraph ${i + 1}`}
+              onMove={(dir) => run((d) => moveBlock(d, b.id, dir))}
+              onRemove={() => run((d) => removeBlock(d, b.id))}
+            />
           ))}
         </div>
         <button
           type="button"
           className="btn btn-ghost btn-sm text-accent mt-1"
-          onClick={() => run((d) => addBlock(d, { area: 'summary' }, { afterBlockId: doc.summary.at(-1)?.id ?? null, kind: 'paragraph' }).doc)}
+          onClick={() =>
+            run(
+              (d) =>
+                addBlock(
+                  d,
+                  { area: 'summary' },
+                  { afterBlockId: doc.summary.at(-1)?.id ?? null, kind: 'paragraph' },
+                ).doc,
+            )
+          }
         >
           <Plus size={14} aria-hidden /> Add summary paragraph
         </button>
@@ -453,27 +678,55 @@ function ResumeOutline({ doc }: { doc: ResumeDocument }) {
 
 function LetterOutline({ doc }: { doc: LetterDocument }) {
   const { run, error } = useEdit();
-  const lf = (patch: Parameters<typeof updateLetterFields>[1], key: string) => run((d) => updateLetterFields(d as LetterDocument, patch), key);
+  const lf = (patch: Parameters<typeof updateLetterFields>[1], key: string) =>
+    run((d) => updateLetterFields(d as LetterDocument, patch), key);
   return (
     <div className="space-y-4">
       <HeaderEditor doc={doc} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Recipient name (only if known)" value={doc.recipient.name ?? ''} onChange={(v) => lf({ recipient: { ...doc.recipient, name: v || undefined } }, 'r:n')} />
-        <TextField label="Company" value={doc.recipient.company ?? ''} onChange={(v) => lf({ recipient: { ...doc.recipient, company: v || undefined } }, 'r:c')} />
-        <TextField label="Date" value={doc.date ?? ''} onChange={(v) => lf({ date: v || undefined }, 'date')} />
+        <TextField
+          label="Recipient name (only if known)"
+          value={doc.recipient.name ?? ''}
+          onChange={(v) => lf({ recipient: { ...doc.recipient, name: v || undefined } }, 'r:n')}
+        />
+        <TextField
+          label="Company"
+          value={doc.recipient.company ?? ''}
+          onChange={(v) => lf({ recipient: { ...doc.recipient, company: v || undefined } }, 'r:c')}
+        />
+        <TextField
+          label="Date"
+          value={doc.date ?? ''}
+          onChange={(v) => lf({ date: v || undefined }, 'date')}
+        />
         <TextField label="Salutation" value={doc.salutation} onChange={(v) => lf({ salutation: v }, 'sal')} />
       </div>
       <div>
         <p className="label">Body</p>
         <div className="space-y-2">
           {doc.body.map((b, i) => (
-            <BlockEditor key={b.id} block={b} label={`Paragraph ${i + 1}`} onMove={(dir) => run((d) => moveBlock(d, b.id, dir))} onRemove={() => run((d) => removeBlock(d, b.id))} />
+            <BlockEditor
+              key={b.id}
+              block={b}
+              label={`Paragraph ${i + 1}`}
+              onMove={(dir) => run((d) => moveBlock(d, b.id, dir))}
+              onRemove={() => run((d) => removeBlock(d, b.id))}
+            />
           ))}
         </div>
         <button
           type="button"
           className="btn btn-ghost btn-sm text-accent mt-1"
-          onClick={() => run((d) => addBlock(d, { area: 'letter_body' }, { afterBlockId: doc.body.at(-1)?.id ?? null, kind: 'paragraph' }).doc)}
+          onClick={() =>
+            run(
+              (d) =>
+                addBlock(
+                  d,
+                  { area: 'letter_body' },
+                  { afterBlockId: doc.body.at(-1)?.id ?? null, kind: 'paragraph' },
+                ).doc,
+            )
+          }
         >
           <Plus size={14} aria-hidden /> Add paragraph
         </button>

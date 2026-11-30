@@ -12,7 +12,10 @@ export const PATCH = route(async ({ req, actor, services, params }) => {
   }
   const revision = body.revision ?? ifMatchRevision(req);
   if (!revision) throw new DomainError('bad_request', 'A base revision (If-Match) is required.');
-  const saved = await services.documents.saveDraft(actor, params.id!, { content: body.content as never, revision });
+  const saved = await services.documents.saveDraft(actor, params.id!, {
+    content: body.content as never,
+    revision,
+  });
   return {
     id: saved.id,
     draftRevision: saved.draftRevision,

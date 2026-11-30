@@ -12,6 +12,8 @@ import {
 import { POLICY_VERSION, type ResumeDocument } from '@resume-studio/domain';
 import { buildDemoResume, DEMO_CANDIDATE_B_ID, DEMO_CANDIDATE_ID } from '@resume-studio/test-fixtures';
 import { eq } from 'drizzle-orm';
+import { seedDemoEvidence } from './seed-evidence';
+import { seedDemoJobs } from './seed-jobs';
 
 export const DEMO_WORKSPACE_SLUG = 'demo';
 
@@ -19,12 +21,13 @@ export const DEMO_WORKSPACE_SLUG = 'demo';
  * Seeds the clearly labeled synthetic Demo workspace (§0). Idempotent: does nothing if it exists unless reset.
  * Contains two candidates with deliberately similar names to exercise isolation (A03).
  */
-export async function seedDemo(db: Db, opts: { reset?: boolean } = {}) {
+/** `extras: false` seeds only workspace, candidates, profiles and resumes (used by tests that import evidence themselves). */
+export async function seedDemo(db: Db, opts: { reset?: boolean; extras?: boolean } = {}) {
   const [existing] = await db.select().from(workspaces).where(eq(workspaces.slug, DEMO_WORKSPACE_SLUG));
   if (existing && !opts.reset) return { workspaceId: existing.id, created: false };
   if (existing) await db.delete(workspaces).where(eq(workspaces.id, existing.id));
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [ws] = await tx
       .insert(workspaces)
       .values({ slug: DEMO_WORKSPACE_SLUG, name: 'Demo workspace (synthetic data)', isDemo: true })
@@ -182,4 +185,10 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}) {
     }
     return { workspaceId: ws!.id, created: true };
   });
+  // Synthetic evidence (sources + claims), then a job posting + application. Evidence first so matching has claims.
+  if (opts.extras !== false) {
+    await seedDemoEvidence(db, result.workspaceId);
+    await seedDemoJobs(db, result.workspaceId);
+  }
+  return result;
 }

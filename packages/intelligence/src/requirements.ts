@@ -422,7 +422,7 @@ function extractSalary(text: string): FieldValue<SalaryValue> {
 const AUTH_RE =
   /\b(sponsor\w*|visas?|work authori[sz]ation|authori[sz]ed to work|right to work|work permit|eligible to work)\b/i;
 const SPONSOR_NO =
-  /\b((unable|not able|cannot|can't|can not|do not|don't|does not|doesn't|won't|will not|are not able)\s+(to\s+)?(sponsor|provide (visa )?sponsorship|offer (visa )?sponsorship)|no (visa )?sponsorship|without (visa )?sponsorship|not (offer|provide)( visa)? sponsorship)\b/i;
+  /\b((unable|not able|cannot|can't|can not|do not|don't|does not|doesn't|won't|will not|are not able)\s+(to\s+)?(sponsor|provide (visa )?sponsorship|offer (visa )?sponsorship)|no (visa )?sponsorship|without (visa )?sponsorship|not (offer|provide)( visa)? sponsorship|(visa )?sponsorship (is )?(not (available|offered|provided)|unavailable))\b/i;
 const SPONSOR_YES =
   /\b((will|can|able to|happy to)\s+sponsor|(visa )?sponsorship (is )?(available|provided|offered)|visa support (is )?(available|provided))\b/i;
 

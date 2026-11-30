@@ -99,7 +99,8 @@ export function createCandidateService(db: Db) {
         })
         .where(and(eq(candidates.id, id), eq(candidates.revision, data.revision)))
         .returning();
-      if (!row) throw new DomainError('stale_revision', 'This candidate was changed elsewhere. Reload and retry.');
+      if (!row)
+        throw new DomainError('stale_revision', 'This candidate was changed elsewhere. Reload and retry.');
       return row;
     },
 
@@ -119,7 +120,10 @@ export function createCandidateService(db: Db) {
       const data = ProfileInput.parse(input);
       return db.transaction(async (tx) => {
         if (data.isDefault) {
-          await tx.update(careerProfiles).set({ isDefault: false }).where(eq(careerProfiles.candidateId, candidateId));
+          await tx
+            .update(careerProfiles)
+            .set({ isDefault: false })
+            .where(eq(careerProfiles.candidateId, candidateId));
         }
         const [row] = await tx
           .insert(careerProfiles)
@@ -136,7 +140,10 @@ export function createCandidateService(db: Db) {
       const cur = await this.getProfile(actor, profileId);
       return db.transaction(async (tx) => {
         if (data.isDefault) {
-          await tx.update(careerProfiles).set({ isDefault: false }).where(eq(careerProfiles.candidateId, cur.candidateId));
+          await tx
+            .update(careerProfiles)
+            .set({ isDefault: false })
+            .where(eq(careerProfiles.candidateId, cur.candidateId));
         }
         const { revision, ...rest } = data;
         const [row] = await tx
@@ -144,7 +151,8 @@ export function createCandidateService(db: Db) {
           .set({ ...rest, revision: cur.revision + 1, updatedAt: new Date() })
           .where(and(eq(careerProfiles.id, profileId), eq(careerProfiles.revision, revision)))
           .returning();
-        if (!row) throw new DomainError('stale_revision', 'This profile was changed elsewhere. Reload and retry.');
+        if (!row)
+          throw new DomainError('stale_revision', 'This profile was changed elsewhere. Reload and retry.');
         return row;
       });
     },
@@ -152,7 +160,8 @@ export function createCandidateService(db: Db) {
     async archiveProfile(actor: Actor, profileId: string) {
       requireWrite(actor);
       const cur = await this.getProfile(actor, profileId);
-      if (cur.isDefault) throw new DomainError('conflict', 'Choose another default profile before archiving this one.');
+      if (cur.isDefault)
+        throw new DomainError('conflict', 'Choose another default profile before archiving this one.');
       await db.update(careerProfiles).set({ archived: true }).where(eq(careerProfiles.id, profileId));
     },
 
@@ -162,7 +171,8 @@ export function createCandidateService(db: Db) {
         .select()
         .from(careerProfiles)
         .where(and(eq(careerProfiles.id, profileId), eq(careerProfiles.workspaceId, actor.workspaceId)));
-      if (!row || !candidateInScope(actor, row.candidateId)) throw new DomainError('not_found', 'Profile not found.');
+      if (!row || !candidateInScope(actor, row.candidateId))
+        throw new DomainError('not_found', 'Profile not found.');
       return row;
     },
 
@@ -172,7 +182,9 @@ export function createCandidateService(db: Db) {
       const rows = await db
         .select()
         .from(careerProfiles)
-        .where(and(inArray(careerProfiles.id, profileIds), eq(careerProfiles.workspaceId, actor.workspaceId)));
+        .where(
+          and(inArray(careerProfiles.id, profileIds), eq(careerProfiles.workspaceId, actor.workspaceId)),
+        );
       if (rows.length !== new Set(profileIds).size || rows.some((r) => r.candidateId !== candidateId)) {
         throw new DomainError('bad_request', 'Selected profiles must all belong to the selected candidate.');
       }

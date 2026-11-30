@@ -30,7 +30,10 @@ export const HttpUrl = z
 export const LinkUrl = z
   .string()
   .max(2048)
-  .refine((v) => hasProtocol(v, ['https:', 'http:', 'mailto:', 'tel:']), 'Links must use https, http, mailto or tel');
+  .refine(
+    (v) => hasProtocol(v, ['https:', 'http:', 'mailto:', 'tel:']),
+    'Links must use https, http, mailto or tel',
+  );
 
 const PRECISION_FIELDS = {
   unknown: [] as const,

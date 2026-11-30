@@ -56,7 +56,9 @@ export function NewCandidate({ defaultOpen = false }: { defaultOpen?: boolean })
           <div className="flex items-start justify-between">
             <div>
               <p className="eyebrow">New identity</p>
-              <Dialog.Title className="font-display text-[26px] font-semibold mt-1">Create a candidate</Dialog.Title>
+              <Dialog.Title className="font-display text-[26px] font-semibold mt-1">
+                Create a candidate
+              </Dialog.Title>
             </div>
             <Dialog.Close className="btn btn-ghost btn-icon btn-sm" aria-label="Close">
               <X size={17} aria-hidden />
@@ -70,13 +72,26 @@ export function NewCandidate({ defaultOpen = false }: { defaultOpen?: boolean })
               <label className="label" htmlFor="nc-name">
                 Full name
               </label>
-              <input id="nc-name" name="displayName" required maxLength={160} className="field" autoComplete="off" />
+              <input
+                id="nc-name"
+                name="displayName"
+                required
+                maxLength={160}
+                className="field"
+                autoComplete="off"
+              />
             </div>
             <div className="sm:col-span-2">
               <label className="label" htmlFor="nc-headline">
                 Headline (optional)
               </label>
-              <input id="nc-headline" name="headline" maxLength={240} className="field" placeholder="e.g. Backend engineer moving into applied AI" />
+              <input
+                id="nc-headline"
+                name="headline"
+                maxLength={240}
+                className="field"
+                placeholder="e.g. Backend engineer moving into applied AI"
+              />
             </div>
             <div>
               <label className="label" htmlFor="nc-email">

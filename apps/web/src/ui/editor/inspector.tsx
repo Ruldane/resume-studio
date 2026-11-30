@@ -1,8 +1,24 @@
 'use client';
 
-import { checkDocument, type ContentChange, type DocumentDiff, type DocumentFinding } from '@resume-studio/documents';
+import {
+  checkDocument,
+  type ContentChange,
+  type DocumentDiff,
+  type DocumentFinding,
+} from '@resume-studio/documents';
 import { type AnyDocument, DocumentFont, ResumeStyle, TemplateId } from '@resume-studio/domain';
-import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, Download, FileCheck2, History, Info, RotateCcw, Stamp } from 'lucide-react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Download,
+  FileCheck2,
+  History,
+  Info,
+  RotateCcw,
+  Stamp,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
@@ -20,17 +36,23 @@ export function ChecksPanel({ preview }: { preview: PreviewData | null }) {
   const findings = useMemo(() => (doc ? checkDocument(doc) : []), [doc]);
   const counts = { blocker: 0, warning: 0, info: 0 };
   for (const f of findings) counts[f.severity]++;
-  const layout = [...(preview?.warnings ?? []), ...(preview?.overflow ?? []).map((o) => o.message ?? 'Some content does not fit on the page.')];
+  const layout = [
+    ...(preview?.warnings ?? []),
+    ...(preview?.overflow ?? []).map((o) => o.message ?? 'Some content does not fit on the page.'),
+  ];
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        Deterministic checks of structure and layout. They never score the candidate; each one says what to fix.
+        Deterministic checks of structure and layout. They never score the candidate; each one says what to
+        fix.
       </p>
       <dl className="grid grid-cols-3 gap-2 text-center">
         {(['blocker', 'warning', 'info'] as const).map((s) => (
           <div key={s} className="sheet py-2">
-            <dt className="eyebrow">{s === 'blocker' ? 'Blocking' : s === 'warning' ? 'Warnings' : 'Notes'}</dt>
+            <dt className="eyebrow">
+              {s === 'blocker' ? 'Blocking' : s === 'warning' ? 'Warnings' : 'Notes'}
+            </dt>
             <dd className={`numeral text-xl ${counts[s] ? SEV_CLASS[s] : 'text-muted'}`}>{counts[s]}</dd>
           </div>
         ))}
@@ -42,7 +64,11 @@ export function ChecksPanel({ preview }: { preview: PreviewData | null }) {
       ) : (
         <ul className="space-y-1.5" aria-label="Findings">
           {findings.map((f) => (
-            <FindingRow key={f.id} f={f} onLocate={() => select(f.blockId ?? f.entryId ?? f.sectionId ?? null)} />
+            <FindingRow
+              key={f.id}
+              f={f}
+              onLocate={() => select(f.blockId ?? f.entryId ?? f.sectionId ?? null)}
+            />
           ))}
           {layout.map((w) => (
             <li key={w} className="flex gap-2 rounded-sm border hairline p-2 text-sm">
@@ -99,14 +125,48 @@ function TemplateThumb({ id }: { id: TemplateId }) {
       <rect x={two ? 16 : 5} y="5" width="18" height="3" fill="currentColor" fillOpacity=".8" />
       {[14, 26, 38].map((y) => (
         <g key={y}>
-          <rect x={two ? 16 : id === 'index' ? 13 : 5} y={y} width="10" height="1.6" fill="var(--color-accent)" />
-          {id !== 'fieldnotes' && <rect x={two ? 16 : 5} y={y + 2.6} width={two ? 21 : 32} height=".5" fill="currentColor" fillOpacity=".3" />}
-          {id === 'index' && <rect x="5" y={y + 4} width="5" height="1" fill="currentColor" fillOpacity=".4" />}
-          <rect x={two ? 16 : id === 'index' ? 13 : 5} y={y + 4} width={two ? 20 : id === 'index' ? 24 : 32} height="1" fill="currentColor" fillOpacity=".35" />
-          <rect x={two ? 16 : id === 'index' ? 13 : 5} y={y + 6.5} width={two ? 17 : id === 'index' ? 20 : 28} height="1" fill="currentColor" fillOpacity=".35" />
+          <rect
+            x={two ? 16 : id === 'index' ? 13 : 5}
+            y={y}
+            width="10"
+            height="1.6"
+            fill="var(--color-accent)"
+          />
+          {id !== 'fieldnotes' && (
+            <rect
+              x={two ? 16 : 5}
+              y={y + 2.6}
+              width={two ? 21 : 32}
+              height=".5"
+              fill="currentColor"
+              fillOpacity=".3"
+            />
+          )}
+          {id === 'index' && (
+            <rect x="5" y={y + 4} width="5" height="1" fill="currentColor" fillOpacity=".4" />
+          )}
+          <rect
+            x={two ? 16 : id === 'index' ? 13 : 5}
+            y={y + 4}
+            width={two ? 20 : id === 'index' ? 24 : 32}
+            height="1"
+            fill="currentColor"
+            fillOpacity=".35"
+          />
+          <rect
+            x={two ? 16 : id === 'index' ? 13 : 5}
+            y={y + 6.5}
+            width={two ? 17 : id === 'index' ? 20 : 28}
+            height="1"
+            fill="currentColor"
+            fillOpacity=".35"
+          />
         </g>
       ))}
-      {two && [14, 20, 26].map((y) => <rect key={y} x="3" y={y} width="7" height="1" fill="currentColor" fillOpacity=".35" />)}
+      {two &&
+        [14, 20, 26].map((y) => (
+          <rect key={y} x="3" y={y} width="7" height="1" fill="currentColor" fillOpacity=".35" />
+        ))}
     </svg>
   );
 }
@@ -118,7 +178,12 @@ export function DesignPanel() {
   if (!doc) return null;
   const st = doc.style;
   const set = (patch: Partial<ResumeStyle>, key?: string) =>
-    setError(apply((d: AnyDocument) => ({ ...d, style: ResumeStyle.parse({ ...d.style, ...patch }) }), key && `style:${key}`));
+    setError(
+      apply(
+        (d: AnyDocument) => ({ ...d, style: ResumeStyle.parse({ ...d.style, ...patch }) }),
+        key && `style:${key}`,
+      ),
+    );
 
   return (
     <div className="space-y-5">
@@ -130,7 +195,13 @@ export function DesignPanel() {
               key={t.id}
               className={`flex cursor-pointer gap-2 rounded-sm border p-2 text-ink transition-colors ${st.templateId === t.id ? 'border-accent bg-accent/5' : 'hairline hover:bg-canvas'}`}
             >
-              <input type="radio" name="template" className="sr-only" checked={st.templateId === t.id} onChange={() => set({ templateId: t.id, columns: t.id === 'contour' ? 2 : 1 })} />
+              <input
+                type="radio"
+                name="template"
+                className="sr-only"
+                checked={st.templateId === t.id}
+                onChange={() => set({ templateId: t.id, columns: t.id === 'contour' ? 2 : 1 })}
+              />
               <TemplateThumb id={t.id} />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">{t.name}</span>
@@ -146,7 +217,12 @@ export function DesignPanel() {
           <label className="label" htmlFor="st-paper">
             Paper
           </label>
-          <select id="st-paper" className="field" value={st.paper} onChange={(e) => set({ paper: e.target.value as 'A4' | 'Letter' })}>
+          <select
+            id="st-paper"
+            className="field"
+            value={st.paper}
+            onChange={(e) => set({ paper: e.target.value as 'A4' | 'Letter' })}
+          >
             <option value="A4">A4</option>
             <option value="Letter">US Letter</option>
           </select>
@@ -156,8 +232,22 @@ export function DesignPanel() {
             Accent
           </label>
           <div className="flex gap-1.5">
-            <input id="st-accent" type="color" className="h-9 w-10 rounded-sm border hairline" value={st.accentColor} onChange={(e) => set({ accentColor: e.target.value.toUpperCase() }, 'accent')} />
-            <input aria-label="Accent hex" className="field numeral" value={st.accentColor} onChange={(e) => /^#[0-9A-Fa-f]{6}$/.test(e.target.value) && set({ accentColor: e.target.value.toUpperCase() }, 'accent')} />
+            <input
+              id="st-accent"
+              type="color"
+              className="h-9 w-10 rounded-sm border hairline"
+              value={st.accentColor}
+              onChange={(e) => set({ accentColor: e.target.value.toUpperCase() }, 'accent')}
+            />
+            <input
+              aria-label="Accent hex"
+              className="field numeral"
+              value={st.accentColor}
+              onChange={(e) =>
+                /^#[0-9A-Fa-f]{6}$/.test(e.target.value) &&
+                set({ accentColor: e.target.value.toUpperCase() }, 'accent')
+              }
+            />
           </div>
         </div>
         {(['headingFont', 'bodyFont'] as const).map((k) => (
@@ -165,7 +255,12 @@ export function DesignPanel() {
             <label className="label" htmlFor={`st-${k}`}>
               {k === 'headingFont' ? 'Heading font' : 'Body font'}
             </label>
-            <select id={`st-${k}`} className="field" value={st[k]} onChange={(e) => set({ [k]: e.target.value } as Partial<ResumeStyle>)}>
+            <select
+              id={`st-${k}`}
+              className="field"
+              value={st[k]}
+              onChange={(e) => set({ [k]: e.target.value } as Partial<ResumeStyle>)}
+            >
               {DocumentFont.options.map((f) => (
                 <option key={f} value={f}>
                   {FONT_LABEL[f]}
@@ -176,9 +271,32 @@ export function DesignPanel() {
         ))}
       </div>
 
-      <Slider label="Body size" unit="pt" min={8} max={14} step={0.5} value={st.fontSizePt} onChange={(v) => set({ fontSizePt: v }, 'size')} />
-      <Slider label="Line height" min={1} max={1.8} step={0.02} value={st.lineHeight} onChange={(v) => set({ lineHeight: v }, 'lh')} />
-      <Slider label="Section spacing" unit="mm" min={1} max={14} step={0.5} value={st.sectionSpacingMm} onChange={(v) => set({ sectionSpacingMm: v }, 'sp')} />
+      <Slider
+        label="Body size"
+        unit="pt"
+        min={8}
+        max={14}
+        step={0.5}
+        value={st.fontSizePt}
+        onChange={(v) => set({ fontSizePt: v }, 'size')}
+      />
+      <Slider
+        label="Line height"
+        min={1}
+        max={1.8}
+        step={0.02}
+        value={st.lineHeight}
+        onChange={(v) => set({ lineHeight: v }, 'lh')}
+      />
+      <Slider
+        label="Section spacing"
+        unit="mm"
+        min={1}
+        max={14}
+        step={0.5}
+        value={st.sectionSpacingMm}
+        onChange={(v) => set({ sectionSpacingMm: v }, 'sp')}
+      />
       <Slider
         label="Margins"
         unit="mm"
@@ -194,7 +312,12 @@ export function DesignPanel() {
           <label className="label" htmlFor="st-case">
             Heading case
           </label>
-          <select id="st-case" className="field" value={st.headingCase} onChange={(e) => set({ headingCase: e.target.value as ResumeStyle['headingCase'] })}>
+          <select
+            id="st-case"
+            className="field"
+            value={st.headingCase}
+            onChange={(e) => set({ headingCase: e.target.value as ResumeStyle['headingCase'] })}
+          >
             <option value="upper">UPPERCASE</option>
             <option value="title">Title Case</option>
             <option value="small-caps">Small caps</option>
@@ -204,7 +327,12 @@ export function DesignPanel() {
           <label className="label" htmlFor="st-align">
             Header
           </label>
-          <select id="st-align" className="field" value={st.headerAlign} onChange={(e) => set({ headerAlign: e.target.value as 'left' | 'center' })}>
+          <select
+            id="st-align"
+            className="field"
+            value={st.headerAlign}
+            onChange={(e) => set({ headerAlign: e.target.value as 'left' | 'center' })}
+          >
             <option value="left">Left aligned</option>
             <option value="center">Centred</option>
           </select>
@@ -212,19 +340,44 @@ export function DesignPanel() {
       </div>
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={st.rules} onChange={(e) => set({ rules: e.target.checked })} /> Section rules
+          <input type="checkbox" checked={st.rules} onChange={(e) => set({ rules: e.target.checked })} />{' '}
+          Section rules
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={st.pageNumbers} onChange={(e) => set({ pageNumbers: e.target.checked })} /> Page numbers
+          <input
+            type="checkbox"
+            checked={st.pageNumbers}
+            onChange={(e) => set({ pageNumbers: e.target.checked })}
+          />{' '}
+          Page numbers
         </label>
       </div>
-      <Note>Length follows content. Nothing is cut to force a single page; reduce content deliberately if you want fewer pages.</Note>
+      <Note>
+        Length follows content. Nothing is cut to force a single page; reduce content deliberately if you want
+        fewer pages.
+      </Note>
       {error && <InlineError>{error}</InlineError>}
     </div>
   );
 }
 
-function Slider({ label, unit, min, max, step, value, onChange }: { label: string; unit?: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void }) {
+function Slider({
+  label,
+  unit,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+}: {
+  label: string;
+  unit?: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (v: number) => void;
+}) {
   const id = `sl-${label.replace(/\s+/g, '-').toLowerCase()}`;
   return (
     <div>
@@ -237,7 +390,16 @@ function Slider({ label, unit, min, max, step, value, onChange }: { label: strin
           {unit}
         </span>
       </div>
-      <input id={id} type="range" className="w-full accent-[var(--color-accent)]" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input
+        id={id}
+        type="range"
+        className="w-full accent-[var(--color-accent)]"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
     </div>
   );
 }
@@ -327,7 +489,9 @@ export function HistoryPanel() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted">Every approval and saved version is immutable. Restoring creates a new revision.</p>
+        <p className="text-sm text-muted">
+          Every approval and saved version is immutable. Restoring creates a new revision.
+        </p>
         <button
           type="button"
           className="btn btn-outline btn-sm shrink-0"
@@ -352,7 +516,12 @@ export function HistoryPanel() {
                 <span className="numeral text-muted">v{v.versionNumber}</span> {v.label ?? v.reason}
               </span>
               <time className="numeral shrink-0 text-[11px] text-muted" dateTime={v.createdAt}>
-                {new Date(v.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                {new Date(v.createdAt).toLocaleString('en-GB', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
               </time>
             </div>
             <div className="mt-1 flex gap-1">
@@ -363,7 +532,10 @@ export function HistoryPanel() {
                 onClick={() =>
                   run(async () => {
                     await flush();
-                    setDiff({ v, d: await api<DocumentDiff>(`/documents/${documentId}/compare?from=${v.id}`) });
+                    setDiff({
+                      v,
+                      d: await api<DocumentDiff>(`/documents/${documentId}/compare?from=${v.id}`),
+                    });
                   })
                 }
               >
@@ -375,9 +547,13 @@ export function HistoryPanel() {
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
-                    if (!window.confirm(`Restore v${v.versionNumber}? Your current draft stays in history.`)) return;
+                    if (!window.confirm(`Restore v${v.versionNumber}? Your current draft stays in history.`))
+                      return;
                     await flush();
-                    const r = await api<{ draftRevision: number; content: AnyDocument }>(`/documents/${documentId}/restore`, { body: { versionId: v.id } });
+                    const r = await api<{ draftRevision: number; content: AnyDocument }>(
+                      `/documents/${documentId}/restore`,
+                      { body: { versionId: v.id } },
+                    );
                     replaceFromServer(r.content, r.draftRevision, 'draft');
                     setDiff(null);
                   })
@@ -391,9 +567,7 @@ export function HistoryPanel() {
       </ol>
       {diff && (
         <section aria-label="Comparison" className="sheet p-3">
-          <h3 className="eyebrow mb-2">
-            v{diff.v.versionNumber} → current draft
-          </h3>
+          <h3 className="eyebrow mb-2">v{diff.v.versionNumber} → current draft</h3>
           {!diff.d.hasChanges ? (
             <p className="text-sm text-muted">No differences.</p>
           ) : (
@@ -421,9 +595,7 @@ export function HistoryPanel() {
                 </li>
               ))}
               {diff.d.styleChanges.length > 0 && (
-                <li className="text-muted">
-                  Design: {diff.d.styleChanges.map((s) => s.token).join(', ')}
-                </li>
+                <li className="text-muted">Design: {diff.d.styleChanges.map((s) => s.token).join(', ')}</li>
               )}
             </ul>
           )}
@@ -460,20 +632,29 @@ function ReportView({ r }: { r: ParserReport }) {
   return (
     <div className="sheet space-y-1.5 p-3 text-sm">
       <p className={`flex items-center gap-2 font-semibold ${tone}`}>
-        <FileCheck2 size={15} aria-hidden /> Text verification: {r.status === 'pass' ? 'passed' : r.status === 'warn' ? 'passed with warnings' : 'failed'}
+        <FileCheck2 size={15} aria-hidden /> Text verification:{' '}
+        {r.status === 'pass' ? 'passed' : r.status === 'warn' ? 'passed with warnings' : 'failed'}
       </p>
       {typeof r.recall === 'number' && (
         <p className="text-muted">
-          Extracted text recovered <span className="numeral text-ink">{(r.recall * 100).toFixed(1)}%</span> of the document’s words (threshold 98%).
+          Extracted text recovered <span className="numeral text-ink">{(r.recall * 100).toFixed(1)}%</span> of
+          the document’s words (threshold 98%).
         </p>
       )}
-      {r.criticalMissing && r.criticalMissing.length > 0 && <p className="text-danger">Missing after extraction: {r.criticalMissing.map((c) => c.label).join(', ')}</p>}
+      {r.criticalMissing && r.criticalMissing.length > 0 && (
+        <p className="text-danger">
+          Missing after extraction: {r.criticalMissing.map((c) => c.label).join(', ')}
+        </p>
+      )}
       {[...(r.failures ?? []), ...(r.orderWarnings ?? []), ...(r.warnings ?? [])].map((w) => (
         <p key={w} className="text-muted">
           {w}
         </p>
       ))}
-      <p className="text-[11px] text-muted">This checks that text survives extraction. It is not a prediction of any applicant tracking system’s decision.</p>
+      <p className="text-[11px] text-muted">
+        This checks that text survives extraction. It is not a prediction of any applicant tracking system’s
+        decision.
+      </p>
     </div>
   );
 }
@@ -493,7 +674,10 @@ export function ExportPanel() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ParserReport | null>(null);
   const [artifacts, setArtifacts] = useState<ArtifactRow[]>([]);
-  const blockers = useMemo(() => (doc ? checkDocument(doc).filter((f) => f.severity === 'blocker').length : 0), [doc]);
+  const blockers = useMemo(
+    () => (doc ? checkDocument(doc).filter((f) => f.severity === 'blocker').length : 0),
+    [doc],
+  );
 
   const loadArtifacts = useCallback(async () => {
     try {
@@ -519,7 +703,9 @@ export function ExportPanel() {
     setReport(null);
     try {
       await flush();
-      const r = await api<{ versionId: string; report: ParserReport }>(`/documents/${documentId}/approve`, { body: { revision: useEditor.getState().revision } });
+      const r = await api<{ versionId: string; report: ParserReport }>(`/documents/${documentId}/approve`, {
+        body: { revision: useEditor.getState().revision },
+      });
       setReport(r.report);
       useEditor.setState((s) => ({ status: 'approved', savedTick: s.savedTick + 1 }));
     } catch (e) {
@@ -534,9 +720,12 @@ export function ExportPanel() {
     setError(null);
     try {
       await flush();
-      const r = await api<{ downloadUrl: string; report: ParserReport | null; filename: string }>(`/documents/${documentId}/export`, {
-        body: { format, final, company: company || undefined, role: role || undefined },
-      });
+      const r = await api<{ downloadUrl: string; report: ParserReport | null; filename: string }>(
+        `/documents/${documentId}/export`,
+        {
+          body: { format, final, company: company || undefined, role: role || undefined },
+        },
+      );
       if (r.report) setReport(r.report);
       await loadArtifacts();
       const a = document.createElement('a');
@@ -562,14 +751,22 @@ export function ExportPanel() {
             </span>
           ) : (
             <span className="text-muted">
-              Approval renders the real PDF, verifies its extracted text and freezes this exact revision. Any later edit returns the
-              document to draft.
+              Approval renders the real PDF, verifies its extracted text and freezes this exact revision. Any
+              later edit returns the document to draft.
             </span>
           )}
         </p>
-        {blockers > 0 && <InlineError>{`${blockers} blocking ${blockers === 1 ? 'check' : 'checks'} must be resolved first (see Checks).`}</InlineError>}
-        <button type="button" className="btn btn-primary" disabled={!!busy || blockers > 0 || approved} onClick={approve}>
-          <Stamp size={15} aria-hidden /> {busy === 'approve' ? 'Rendering and verifying…' : approved ? 'Approved' : 'Approve this revision'}
+        {blockers > 0 && (
+          <InlineError>{`${blockers} blocking ${blockers === 1 ? 'check' : 'checks'} must be resolved first (see Checks).`}</InlineError>
+        )}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!!busy || blockers > 0 || approved}
+          onClick={approve}
+        >
+          <Stamp size={15} aria-hidden />{' '}
+          {busy === 'approve' ? 'Rendering and verifying…' : approved ? 'Approved' : 'Approve this revision'}
         </button>
       </section>
 
@@ -580,7 +777,12 @@ export function ExportPanel() {
             <label className="label" htmlFor="ex-format">
               Format
             </label>
-            <select id="ex-format" className="field" value={format} onChange={(e) => setFormat(e.target.value as typeof format)}>
+            <select
+              id="ex-format"
+              className="field"
+              value={format}
+              onChange={(e) => setFormat(e.target.value as typeof format)}
+            >
               <option value="pdf">PDF (verified text layer)</option>
               <option value="docx">Word (.docx)</option>
               <option value="md">Markdown</option>
@@ -592,24 +794,50 @@ export function ExportPanel() {
             <label className="label" htmlFor="ex-company">
               Company (filename)
             </label>
-            <input id="ex-company" className="field" value={company} maxLength={80} onChange={(e) => setCompany(e.target.value)} />
+            <input
+              id="ex-company"
+              className="field"
+              value={company}
+              maxLength={80}
+              onChange={(e) => setCompany(e.target.value)}
+            />
           </div>
           <div>
             <label className="label" htmlFor="ex-role">
               Role (filename)
             </label>
-            <input id="ex-role" className="field" value={role} maxLength={80} onChange={(e) => setRole(e.target.value)} />
+            <input
+              id="ex-role"
+              className="field"
+              value={role}
+              maxLength={80}
+              onChange={(e) => setRole(e.target.value)}
+            />
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-accent" disabled={!!busy || !approved} onClick={() => exportFile(true)} title={approved ? '' : 'Approve this revision first'}>
+          <button
+            type="button"
+            className="btn btn-accent"
+            disabled={!!busy || !approved}
+            onClick={() => exportFile(true)}
+            title={approved ? '' : 'Approve this revision first'}
+          >
             <Download size={15} aria-hidden /> {busy === 'final' ? 'Exporting…' : 'Export final'}
           </button>
-          <button type="button" className="btn btn-outline" disabled={!!busy} onClick={() => exportFile(false)}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={!!busy}
+            onClick={() => exportFile(false)}
+          >
             {busy === 'draft' ? 'Exporting…' : 'Export draft copy'}
           </button>
         </div>
-        <p className="text-[12px] text-muted">Draft copies are labelled as drafts in their filename. Nothing is sent anywhere; files are only downloaded to this device.</p>
+        <p className="text-[12px] text-muted">
+          Draft copies are labelled as drafts in their filename. Nothing is sent anywhere; files are only
+          downloaded to this device.
+        </p>
       </section>
 
       {error && <InlineError>{error}</InlineError>}
@@ -621,11 +849,19 @@ export function ExportPanel() {
           <ul className="divide-y divide-line text-sm">
             {artifacts.map((a) => (
               <li key={a.id} className="flex items-center gap-2 py-1.5">
-                <span className={`stamp ${a.approval === 'final' ? 'stamp-success' : 'stamp-muted'}`}>{a.approval}</span>
-                <a className="min-w-0 flex-1 truncate underline-offset-2 hover:underline" href={`/api/v1/artifacts/${a.id}/download`} download={a.filename}>
+                <span className={`stamp ${a.approval === 'final' ? 'stamp-success' : 'stamp-muted'}`}>
+                  {a.approval}
+                </span>
+                <a
+                  className="min-w-0 flex-1 truncate underline-offset-2 hover:underline"
+                  href={`/api/v1/artifacts/${a.id}/download`}
+                  download={a.filename}
+                >
                   {a.filename}
                 </a>
-                <span className="numeral text-[11px] text-muted">{Math.max(1, Math.round(a.sizeBytes / 1024))} KB</span>
+                <span className="numeral text-[11px] text-muted">
+                  {Math.max(1, Math.round(a.sizeBytes / 1024))} KB
+                </span>
               </li>
             ))}
           </ul>

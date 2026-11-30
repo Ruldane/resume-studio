@@ -47,10 +47,14 @@ describe('claim usability policy', () => {
     expect(isClaimUsableAsAssertion({ assertionStatus: 'confirmed', verification: 'inferred' })).toBe(false);
   });
   it('allows confirmed candidate-attested claims', () => {
-    expect(isClaimUsableAsAssertion({ assertionStatus: 'confirmed', verification: 'candidate_attested' })).toBe(true);
+    expect(
+      isClaimUsableAsAssertion({ assertionStatus: 'confirmed', verification: 'candidate_attested' }),
+    ).toBe(true);
   });
   it('excludes proposed claims', () => {
-    expect(isClaimUsableAsAssertion({ assertionStatus: 'proposed', verification: 'document_supported' })).toBe(false);
+    expect(
+      isClaimUsableAsAssertion({ assertionStatus: 'proposed', verification: 'document_supported' }),
+    ).toBe(false);
   });
 });
 

@@ -72,7 +72,10 @@ export type SourceStatus = z.infer<typeof SourceStatus>;
  * Whether a claim may be used as a final resume assertion (§5.2).
  * Disputed, inferred and unknown claims cannot be final assertions.
  */
-export function isClaimUsableAsAssertion(claim: { assertionStatus: AssertionStatus; verification: Verification }) {
+export function isClaimUsableAsAssertion(claim: {
+  assertionStatus: AssertionStatus;
+  verification: Verification;
+}) {
   if (claim.assertionStatus !== 'confirmed') return false;
   return claim.verification !== 'inferred' && claim.verification !== 'unknown';
 }

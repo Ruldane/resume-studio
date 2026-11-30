@@ -17,9 +17,22 @@ const NOTE = {
   success: { Icon: CircleCheck, cls: 'border-success/50 text-ink', label: 'Done' },
 } as const;
 
-export function Note({ tone = 'info', title, children }: { tone?: keyof typeof NOTE; title?: string; children: ReactNode }) {
+export function Note({
+  tone = 'info',
+  title,
+  children,
+}: {
+  tone?: keyof typeof NOTE;
+  title?: string;
+  children: ReactNode;
+}) {
   const { Icon, cls, label } = NOTE[tone];
-  const iconColor = { info: 'text-muted', warning: 'text-warning', danger: 'text-danger', success: 'text-success' }[tone];
+  const iconColor = {
+    info: 'text-muted',
+    warning: 'text-warning',
+    danger: 'text-danger',
+    success: 'text-success',
+  }[tone];
   return (
     <div className={`flex gap-3 border-l-2 pl-3 py-1 ${cls}`} role={tone === 'danger' ? 'alert' : undefined}>
       <Icon size={17} className={`mt-0.5 shrink-0 ${iconColor}`} aria-label={label} />

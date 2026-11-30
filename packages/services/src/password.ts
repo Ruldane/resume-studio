@@ -8,9 +8,15 @@ import { argon2, randomBytes, timingSafeEqual } from 'node:crypto';
 const PARAMS = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 } as const;
 const MAX_MEMORY = 262144; // refuse hashes demanding more than 256 MiB (DoS guard)
 
-function derive(password: string, salt: Buffer, p: { memory: number; passes: number; parallelism: number; tagLength: number }) {
+function derive(
+  password: string,
+  salt: Buffer,
+  p: { memory: number; passes: number; parallelism: number; tagLength: number },
+) {
   return new Promise<Buffer>((resolve, reject) =>
-    argon2('argon2id', { message: password, nonce: salt, ...p }, (err, key) => (err ? reject(err) : resolve(key))),
+    argon2('argon2id', { message: password, nonce: salt, ...p }, (err, key) =>
+      err ? reject(err) : resolve(key),
+    ),
   );
 }
 
@@ -32,7 +38,15 @@ export async function verifyPassword(encoded: string, password: string): Promise
   const parallelism = Number(m[3]);
   const salt = Buffer.from(m[4]!, 'base64');
   const expected = Buffer.from(m[5]!, 'base64');
-  if (memory < 8 * parallelism || memory > MAX_MEMORY || passes < 1 || passes > 10 || parallelism < 1 || parallelism > 16) return false;
+  if (
+    memory < 8 * parallelism ||
+    memory > MAX_MEMORY ||
+    passes < 1 ||
+    passes > 10 ||
+    parallelism < 1 ||
+    parallelism > 16
+  )
+    return false;
   if (salt.length < 8 || expected.length < 16) return false;
   try {
     const key = await derive(password, salt, { memory, passes, parallelism, tagLength: expected.length });

@@ -28,8 +28,9 @@ export default async function LoginPage() {
             Every line on your resume, <em className="font-normal text-accent">accounted for.</em>
           </h1>
           <p className="mt-6 text-[17px] text-muted max-w-[52ch]">
-            Build a source-linked record of your career once. For each role, read the posting, find the evidence that
-            answers it, and write a resume, letter and answers you can stand behind — without inventing a single claim.
+            Build a source-linked record of your career once. For each role, read the posting, find the
+            evidence that answers it, and write a resume, letter and answers you can stand behind — without
+            inventing a single claim.
           </p>
 
           <ol className="thread mt-10 space-y-4 max-w-[520px]" aria-label="How a claim is traced">
@@ -49,8 +50,8 @@ export default async function LoginPage() {
         </div>
 
         <p className="text-xs text-muted max-w-[60ch]">
-          Drafts are proposals until you approve them. Resume Studio never submits applications and never guarantees
-          an ATS result or an interview.
+          Drafts are proposals until you approve them. Resume Studio never submits applications and never
+          guarantees an ATS result or an interview.
         </p>
       </section>
 

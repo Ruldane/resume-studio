@@ -3,8 +3,22 @@ export function BrandMark({ size = 24, className }: { size?: number; className?:
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
       <rect x="2.5" y="3.5" width="10" height="13" rx="1" stroke="currentColor" strokeWidth="1.4" />
-      <rect x="11.5" y="7.5" width="10" height="13" rx="1" fill="var(--surface)" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M7.5 9.5 C 10 9.5, 12 13, 16.5 13" stroke="var(--accent)" strokeWidth="1.2" strokeLinecap="round" />
+      <rect
+        x="11.5"
+        y="7.5"
+        width="10"
+        height="13"
+        rx="1"
+        fill="var(--surface)"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M7.5 9.5 C 10 9.5, 12 13, 16.5 13"
+        stroke="var(--accent)"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
       <circle cx="7.5" cy="9.5" r="1.2" fill="var(--accent)" />
       <circle cx="16.5" cy="13" r="1.2" fill="var(--accent)" />
     </svg>

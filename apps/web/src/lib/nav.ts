@@ -22,7 +22,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { href: '/desk', label: 'Desk', short: 'Desk', icon: PanelsTopLeft, enabled: true },
   { href: '/candidates', label: 'Candidates', short: 'Cand.', icon: UsersRound, enabled: true },
-  { href: '/applications', label: 'Applications', short: 'Jobs', icon: BriefcaseBusiness, enabled: false },
+  { href: '/applications', label: 'Applications', short: 'Jobs', icon: BriefcaseBusiness, enabled: true },
   { href: '/documents', label: 'Documents', short: 'Docs', icon: FileText, enabled: true },
   { href: '/skills', label: 'Skills', short: 'Skills', icon: BookOpenText, enabled: false },
   { href: '/workflows', label: 'Workflows', short: 'Flows', icon: Workflow, enabled: false },

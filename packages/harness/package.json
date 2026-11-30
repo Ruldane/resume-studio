@@ -3,7 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@resume-studio/domain": "workspace:*", "@resume-studio/ai": "workspace:*", "@resume-studio/skills": "workspace:*", "zod": "4.6.7" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@resume-studio/domain": "workspace:*",
+    "@resume-studio/ai": "workspace:*",
+    "@resume-studio/skills": "workspace:*",
+    "zod": "4.6.7"
+  }
 }

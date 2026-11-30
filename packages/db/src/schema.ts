@@ -101,7 +101,10 @@ export const candidates = pgTable(
     createdAt: created(),
     updatedAt: updated(),
   },
-  (t) => [unique('candidates_id_ws_uq').on(t.id, t.workspaceId), index('candidates_ws_idx').on(t.workspaceId, t.status)],
+  (t) => [
+    unique('candidates_id_ws_uq').on(t.id, t.workspaceId),
+    index('candidates_ws_idx').on(t.workspaceId, t.status),
+  ],
 );
 
 export const careerProfiles = pgTable(
@@ -125,9 +128,10 @@ export const careerProfiles = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     unique('career_profiles_id_cand_uq').on(t.id, t.candidateId),
     index('career_profiles_cand_idx').on(t.candidateId),
   ],
@@ -158,9 +162,10 @@ export const sources = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     unique('sources_id_cand_uq').on(t.id, t.candidateId),
     uniqueIndex('sources_dedupe_uq').on(t.candidateId, t.sha256, t.parserVersion),
     index('sources_cand_idx').on(t.candidateId, t.status),
@@ -180,7 +185,10 @@ export const sourceSnapshots = pgTable(
     createdAt: created(),
   },
   (t) => [
-    foreignKey({ columns: [t.sourceId, t.candidateId], foreignColumns: [sources.id, sources.candidateId] }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.sourceId, t.candidateId],
+      foreignColumns: [sources.id, sources.candidateId],
+    }).onDelete('cascade'),
     unique('source_snapshots_id_cand_uq').on(t.id, t.candidateId),
   ],
 );
@@ -238,9 +246,10 @@ export const evidenceClaims = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     unique('evidence_claims_id_cand_uq').on(t.id, t.candidateId),
     index('evidence_claims_cand_idx').on(t.candidateId, t.assertionStatus),
     index('evidence_claims_entity_idx').on(t.candidateId, t.entityKey),
@@ -263,12 +272,14 @@ export const claimSupports = pgTable(
     createdAt: created(),
   },
   (t) => [
-    foreignKey({ columns: [t.claimId, t.candidateId], foreignColumns: [evidenceClaims.id, evidenceClaims.candidateId] }).onDelete(
-      'cascade',
-    ),
-    foreignKey({ columns: [t.spanId, t.candidateId], foreignColumns: [sourceSpans.id, sourceSpans.candidateId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.claimId, t.candidateId],
+      foreignColumns: [evidenceClaims.id, evidenceClaims.candidateId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.spanId, t.candidateId],
+      foreignColumns: [sourceSpans.id, sourceSpans.candidateId],
+    }).onDelete('cascade'),
     index('claim_supports_claim_idx').on(t.claimId),
   ],
 );
@@ -295,9 +306,10 @@ export const candidateAnswers = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     index('candidate_answers_cand_idx').on(t.candidateId),
   ],
 );
@@ -401,9 +413,10 @@ export const applications = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     foreignKey({
       columns: [t.primaryProfileId, t.candidateId],
       foreignColumns: [careerProfiles.id, careerProfiles.candidateId],
@@ -458,9 +471,10 @@ export const conversations = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     foreignKey({
       columns: [t.applicationId, t.candidateId],
       foreignColumns: [applications.id, applications.candidateId],
@@ -518,9 +532,10 @@ export const documents = pgTable(
     updatedAt: updated(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     foreignKey({
       columns: [t.applicationId, t.candidateId],
       foreignColumns: [applications.id, applications.candidateId],
@@ -549,9 +564,10 @@ export const documentVersions = pgTable(
     createdAt: created(),
   },
   (t) => [
-    foreignKey({ columns: [t.documentId, t.candidateId], foreignColumns: [documents.id, documents.candidateId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.documentId, t.candidateId],
+      foreignColumns: [documents.id, documents.candidateId],
+    }).onDelete('cascade'),
     unique('document_versions_id_cand_uq').on(t.id, t.candidateId),
     uniqueIndex('document_versions_num_uq').on(t.documentId, t.versionNumber),
   ],
@@ -575,9 +591,10 @@ export const proposals = pgTable(
     resolvedAt: ts('resolved_at'),
   },
   (t) => [
-    foreignKey({ columns: [t.documentId, t.candidateId], foreignColumns: [documents.id, documents.candidateId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.documentId, t.candidateId],
+      foreignColumns: [documents.id, documents.candidateId],
+    }).onDelete('cascade'),
     index('proposals_doc_idx').on(t.documentId, t.status),
   ],
 );
@@ -605,9 +622,10 @@ export const artifacts = pgTable(
     createdAt: created(),
   },
   (t) => [
-    foreignKey({ columns: [t.documentId, t.candidateId], foreignColumns: [documents.id, documents.candidateId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.documentId, t.candidateId],
+      foreignColumns: [documents.id, documents.candidateId],
+    }).onDelete('cascade'),
     index('artifacts_doc_idx').on(t.documentId),
   ],
 );
@@ -659,9 +677,10 @@ export const answerVersions = pgTable(
     createdAt: created(),
   },
   (t) => [
-    foreignKey({ columns: [t.questionId, t.candidateId], foreignColumns: [questions.id, questions.candidateId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.questionId, t.candidateId],
+      foreignColumns: [questions.id, questions.candidateId],
+    }).onDelete('cascade'),
     uniqueIndex('answer_versions_rev_uq').on(t.questionId, t.revision),
   ],
 );
@@ -741,7 +760,9 @@ export const skillBindings = pgTable(
     skillId: uuid('skill_id')
       .notNull()
       .references(() => skills.id, { onDelete: 'cascade' }),
-    scopeType: text('scope_type', { enum: ['workspace', 'candidate', 'profile', 'application', 'workflow'] }).notNull(),
+    scopeType: text('scope_type', {
+      enum: ['workspace', 'candidate', 'profile', 'application', 'workflow'],
+    }).notNull(),
     scopeId: uuid('scope_id'),
     mode: text('mode', { enum: ['include', 'exclude'] })
       .notNull()
@@ -808,9 +829,10 @@ export const runs = pgTable(
     finishedAt: ts('finished_at'),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     unique('runs_id_cand_uq').on(t.id, t.candidateId),
     index('runs_state_idx').on(t.workspaceId, t.state),
   ],
@@ -835,7 +857,9 @@ export const runSteps = pgTable(
     finishedAt: ts('finished_at'),
   },
   (t) => [
-    foreignKey({ columns: [t.runId, t.candidateId], foreignColumns: [runs.id, runs.candidateId] }).onDelete('cascade'),
+    foreignKey({ columns: [t.runId, t.candidateId], foreignColumns: [runs.id, runs.candidateId] }).onDelete(
+      'cascade',
+    ),
     uniqueIndex('run_steps_attempt_uq').on(t.runId, t.nodeId, t.attempt),
   ],
 );
@@ -854,7 +878,9 @@ export const runEvents = pgTable(
     at: ts('at').defaultNow().notNull(),
   },
   (t) => [
-    foreignKey({ columns: [t.runId, t.candidateId], foreignColumns: [runs.id, runs.candidateId] }).onDelete('cascade'),
+    foreignKey({ columns: [t.runId, t.candidateId], foreignColumns: [runs.id, runs.candidateId] }).onDelete(
+      'cascade',
+    ),
     uniqueIndex('run_events_seq_uq').on(t.runId, t.seq),
   ],
 );
@@ -878,9 +904,10 @@ export const evaluations = pgTable(
     createdAt: created(),
   },
   (t) => [
-    foreignKey({ columns: [t.candidateId, t.workspaceId], foreignColumns: [candidates.id, candidates.workspaceId] }).onDelete(
-      'cascade',
-    ),
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
     index('evaluations_doc_idx').on(t.documentId, t.metric),
   ],
 );

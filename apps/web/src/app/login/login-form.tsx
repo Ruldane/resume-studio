@@ -47,7 +47,15 @@ export function LoginForm({ needsSetup, demoEnabled }: { needsSetup: boolean; de
           <label htmlFor="email" className="label">
             Email
           </label>
-          <input id="email" name="email" type="email" autoComplete="email" required className="field" disabled={needsSetup} />
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            className="field"
+            disabled={needsSetup}
+          />
         </div>
         <div>
           <label htmlFor="password" className="label">
@@ -65,7 +73,11 @@ export function LoginForm({ needsSetup, demoEnabled }: { needsSetup: boolean; de
         </div>
         {error && <InlineError id="login-error">{error}</InlineError>}
         <button type="submit" className="btn btn-primary w-full" disabled={busy !== null || needsSetup}>
-          {busy === 'login' ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <ArrowRight size={16} aria-hidden />}
+          {busy === 'login' ? (
+            <LoaderCircle size={16} className="animate-spin" aria-hidden />
+          ) : (
+            <ArrowRight size={16} aria-hidden />
+          )}
           Sign in
         </button>
       </form>
@@ -78,7 +90,11 @@ export function LoginForm({ needsSetup, demoEnabled }: { needsSetup: boolean; de
             <div className="rule flex-1" />
           </div>
           <button type="button" onClick={demo} className="btn btn-outline w-full" disabled={busy !== null}>
-            {busy === 'demo' ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <FlaskConical size={16} aria-hidden />}
+            {busy === 'demo' ? (
+              <LoaderCircle size={16} className="animate-spin" aria-hidden />
+            ) : (
+              <FlaskConical size={16} aria-hidden />
+            )}
             Enter the demo desk
           </button>
           <p className="mt-2 text-xs text-muted">

@@ -12,7 +12,9 @@ export function MobileNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const nav = enabledNav();
-  const primary = nav.filter((n) => ['/desk', '/applications', '/candidates', '/documents'].includes(n.href)).slice(0, 3);
+  const primary = nav
+    .filter((n) => ['/desk', '/applications', '/candidates', '/documents'].includes(n.href))
+    .slice(0, 3);
   const rest = nav.filter((n) => !primary.includes(n));
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -57,7 +59,11 @@ export function MobileNav() {
                 const Icon = item.icon;
                 return (
                   <li key={item.href}>
-                    <Link href={item.href} onClick={() => setOpen(false)} className="flex items-center gap-3 py-3.5 text-base">
+                    <Link
+                      href={item.href}
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 py-3.5 text-base"
+                    >
                       <Icon size={19} className="text-muted" aria-hidden /> {item.label}
                     </Link>
                   </li>

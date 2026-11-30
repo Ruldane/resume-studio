@@ -30,7 +30,11 @@ export function SetupForm({ requireToken }: { requireToken: boolean }) {
       router.refresh();
     } catch (e) {
       if (e instanceof ApiError && Array.isArray(e.details)) {
-        setFieldErrors(Object.fromEntries((e.details as { path: string; message: string }[]).map((d) => [d.path, d.message])));
+        setFieldErrors(
+          Object.fromEntries(
+            (e.details as { path: string; message: string }[]).map((d) => [d.path, d.message]),
+          ),
+        );
       }
       setError(e instanceof ApiError ? e.message : 'Setup failed.');
       setBusy(false);

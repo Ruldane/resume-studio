@@ -2,6 +2,8 @@ import type { Db } from '@resume-studio/db';
 import { createAuthService } from './auth';
 import { createCandidateService } from './candidates';
 import { createDocumentService } from './documents';
+import { createEvidenceService } from './evidence';
+import { createJobService } from './jobs';
 import { createLocalStorage, type ObjectStorage } from './storage';
 
 export * from './actor';
@@ -9,6 +11,8 @@ export * from './audit';
 export * from './auth';
 export * from './candidates';
 export * from './documents';
+export * from './evidence';
+export * from './jobs';
 export * from './storage';
 
 export interface ServiceEnv {
@@ -25,7 +29,11 @@ export function envFromProcess(): ServiceEnv {
   };
 }
 
-export function createServices(db: Db, env: ServiceEnv, storage: ObjectStorage = createLocalStorage(env.storagePath)) {
+export function createServices(
+  db: Db,
+  env: ServiceEnv,
+  storage: ObjectStorage = createLocalStorage(env.storagePath),
+) {
   return {
     db,
     storage,
@@ -33,6 +41,8 @@ export function createServices(db: Db, env: ServiceEnv, storage: ObjectStorage =
     auth: createAuthService(db, env),
     candidates: createCandidateService(db),
     documents: createDocumentService(db, storage),
+    evidence: createEvidenceService(db, storage),
+    jobs: createJobService(db),
   };
 }
 

@@ -16,7 +16,13 @@ describe('password hashing (Argon2id via node:crypto)', () => {
   });
 
   it('returns false (never throws) for malformed or unsupported hashes', async () => {
-    for (const bad of ['', 'plain', '$argon2i$v=19$m=19456,t=2,p=1$AAAA$AAAA', '$argon2id$v=19$m=1,t=1,p=1$AAAA$AAAA', '$argon2id$v=19$m=99999999,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAA']) {
+    for (const bad of [
+      '',
+      'plain',
+      '$argon2i$v=19$m=19456,t=2,p=1$AAAA$AAAA',
+      '$argon2id$v=19$m=1,t=1,p=1$AAAA$AAAA',
+      '$argon2id$v=19$m=99999999,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAA',
+    ]) {
       expect(await verifyPassword(bad, 'x')).toBe(false);
     }
   });

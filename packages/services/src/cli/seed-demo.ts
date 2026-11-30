@@ -18,7 +18,11 @@ const handle = await createDb(url, { max: 2 });
 try {
   await migrateDb(handle);
   const r = await seedDemo(handle.db, { reset: process.argv.includes('--reset') });
-  console.log(r.created ? `Demo workspace seeded (${r.workspaceId}).` : 'Demo workspace already exists (use --reset to recreate).');
+  console.log(
+    r.created
+      ? `Demo workspace seeded (${r.workspaceId}).`
+      : 'Demo workspace already exists (use --reset to recreate).',
+  );
 } finally {
   await handle.close();
 }

@@ -2,7 +2,15 @@
 
 import type { AnyDocument } from '@resume-studio/domain';
 import { checkDocument } from '@resume-studio/documents';
-import { CloudOff, Loader2, PanelRightClose, PanelRightOpen, Redo2, TriangleAlert, Undo2 } from 'lucide-react';
+import {
+  CloudOff,
+  Loader2,
+  PanelRightClose,
+  PanelRightOpen,
+  Redo2,
+  TriangleAlert,
+  Undo2,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { ChecksPanel, DesignPanel, ExportPanel, HistoryPanel } from './inspector';
@@ -44,16 +52,31 @@ function SaveRibbon() {
               : lastSavedAt
                 ? `Saved ${new Date(lastSavedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
                 : 'All changes saved';
-  const Icon = save === 'saving' ? Loader2 : save === 'offline' ? CloudOff : save === 'conflict' || save === 'error' ? TriangleAlert : null;
+  const Icon =
+    save === 'saving'
+      ? Loader2
+      : save === 'offline'
+        ? CloudOff
+        : save === 'conflict' || save === 'error'
+          ? TriangleAlert
+          : null;
   return (
-    <div className="flex items-center gap-3 border-t hairline bg-canvas px-3 py-1.5 font-mono text-[11px] text-muted" role="status" aria-live="polite">
-      <span className={`flex items-center gap-1.5 ${save === 'conflict' || save === 'error' ? 'text-danger' : ''}`}>
+    <div
+      className="flex items-center gap-3 border-t hairline bg-canvas px-3 py-1.5 font-mono text-[11px] text-muted"
+      role="status"
+      aria-live="polite"
+    >
+      <span
+        className={`flex items-center gap-1.5 ${save === 'conflict' || save === 'error' ? 'text-danger' : ''}`}
+      >
         {Icon && <Icon size={12} className={save === 'saving' ? 'animate-spin' : ''} aria-hidden />}
         {label}
       </span>
       {saveError && save !== 'saved' && <span className="hidden truncate md:inline">· {saveError}</span>}
       <span className="ml-auto">rev {revision}</span>
-      <span className={status === 'approved' ? 'text-success' : ''}>{status === 'approved' ? 'approved' : 'draft'}</span>
+      <span className={status === 'approved' ? 'text-success' : ''}>
+        {status === 'approved' ? 'approved' : 'draft'}
+      </span>
     </div>
   );
 }
@@ -138,7 +161,10 @@ export function Workbench(p: WorkbenchProps) {
     };
   }, [flush, undo, redo]);
 
-  const blockers = useMemo(() => (doc ? checkDocument(doc).filter((f) => f.severity === 'blocker').length : 0), [doc]);
+  const blockers = useMemo(
+    () => (doc ? checkDocument(doc).filter((f) => f.severity === 'blocker').length : 0),
+    [doc],
+  );
 
   if (!ready) return <div className="m-8 h-40 skeleton" />;
 
@@ -150,7 +176,11 @@ export function Workbench(p: WorkbenchProps) {
   ];
   const inspector = (
     <div className="flex h-full min-h-0 flex-col">
-      <div role="tablist" aria-label="Inspector" className="flex gap-0.5 overflow-x-auto border-b hairline px-2 pt-2">
+      <div
+        role="tablist"
+        aria-label="Inspector"
+        className="flex gap-0.5 overflow-x-auto border-b hairline px-2 pt-2"
+      >
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -163,11 +193,20 @@ export function Workbench(p: WorkbenchProps) {
             onClick={() => setTab(t.id)}
           >
             {t.label}
-            {t.badge ? <span className="ml-1 numeral rounded-full bg-danger px-1.5 text-[10px] text-white">{t.badge}</span> : null}
+            {t.badge ? (
+              <span className="ml-1 numeral rounded-full bg-danger px-1.5 text-[10px] text-white">
+                {t.badge}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-4">
+      <div
+        role="tabpanel"
+        id={`panel-${tab}`}
+        aria-labelledby={`tab-${tab}`}
+        className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-4"
+      >
         {tab === 'checks' && <ChecksPanel preview={preview} />}
         {tab === 'design' && <DesignPanel />}
         {tab === 'history' && <HistoryPanel />}
@@ -182,14 +221,29 @@ export function Workbench(p: WorkbenchProps) {
       <div className="flex items-center gap-2 border-b hairline px-3 py-2">
         <div className="hidden min-w-0 flex-col sm:flex">
           <span className="eyebrow truncate">
-            {p.kind === 'resume' ? (p.isMaster ? 'Master resume' : 'Resume') : 'Cover letter'} · {p.candidateName}
+            {p.kind === 'resume' ? (p.isMaster ? 'Master resume' : 'Resume') : 'Cover letter'} ·{' '}
+            {p.candidateName}
           </span>
         </div>
         <TitleField documentId={p.documentId} initial={p.title} />
-        <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo} onClick={undo}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon btn-sm"
+          aria-label="Undo"
+          title="Undo (Ctrl Z)"
+          disabled={!canUndo}
+          onClick={undo}
+        >
           <Undo2 size={16} aria-hidden />
         </button>
-        <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!canRedo} onClick={redo}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon btn-sm"
+          aria-label="Redo"
+          title="Redo (Ctrl Shift Z)"
+          disabled={!canRedo}
+          onClick={redo}
+        >
           <Redo2 size={16} aria-hidden />
         </button>
         <button
@@ -199,21 +253,32 @@ export function Workbench(p: WorkbenchProps) {
           aria-controls="inspector-drawer"
           onClick={() => setDrawer((d) => !d)}
         >
-          {drawer ? <PanelRightClose size={15} aria-hidden /> : <PanelRightOpen size={15} aria-hidden />} Inspector
+          {drawer ? <PanelRightClose size={15} aria-hidden /> : <PanelRightOpen size={15} aria-hidden />}{' '}
+          Inspector
         </button>
       </div>
 
       {save === 'conflict' && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-danger/30 bg-danger/5 px-4 py-2 text-sm" role="alert">
+        <div
+          className="flex flex-wrap items-center gap-2 border-b border-danger/30 bg-danger/5 px-4 py-2 text-sm"
+          role="alert"
+        >
           <TriangleAlert size={15} className="text-danger" aria-hidden />
           This document was changed in another tab or by another process. Your edits are kept on this device.
-          <button type="button" className="btn btn-outline btn-sm ml-auto" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm ml-auto"
+            onClick={() => window.location.reload()}
+          >
             Load the latest version
           </button>
         </div>
       )}
       {recovery && (
-        <div className="flex flex-wrap items-center gap-2 border-b hairline bg-copper/10 px-4 py-2 text-sm" role="alert">
+        <div
+          className="flex flex-wrap items-center gap-2 border-b hairline bg-copper/10 px-4 py-2 text-sm"
+          role="alert"
+        >
           Unsaved edits from {new Date(recovery.at).toLocaleString('en-GB')} were found on this device.
           <div className="ml-auto flex gap-2">
             <button
@@ -257,17 +322,25 @@ export function Workbench(p: WorkbenchProps) {
       </div>
 
       <div className="relative grid min-h-0 flex-1 lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] xl:grid-cols-[minmax(360px,420px)_minmax(0,1fr)_360px]">
-        <section aria-label="Outline editor" className={`scroll-quiet min-h-0 overflow-y-auto border-r hairline bg-surface p-4 ${pane === 'edit' ? '' : 'hidden'} lg:block`}>
+        <section
+          aria-label="Outline editor"
+          className={`scroll-quiet min-h-0 overflow-y-auto border-r hairline bg-surface p-4 ${pane === 'edit' ? '' : 'hidden'} lg:block`}
+        >
           <Outline />
         </section>
-        <section aria-label="Paper preview" className={`min-h-0 ${pane === 'paper' ? '' : 'hidden'} lg:block`}>
+        <section
+          aria-label="Paper preview"
+          className={`min-h-0 ${pane === 'paper' ? '' : 'hidden'} lg:block`}
+        >
           <Preview onData={onData} />
         </section>
         <aside
           id="inspector-drawer"
           aria-label="Inspector"
           className={`min-h-0 border-l hairline bg-surface ${pane === 'review' ? '' : 'hidden'} ${
-            drawer ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:block lg:w-[380px] lg:shadow-xl' : 'lg:hidden'
+            drawer
+              ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:block lg:w-[380px] lg:shadow-xl'
+              : 'lg:hidden'
           } xl:static xl:block xl:w-auto xl:shadow-none`}
         >
           {inspector}

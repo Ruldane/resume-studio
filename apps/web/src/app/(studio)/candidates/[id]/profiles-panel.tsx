@@ -55,25 +55,50 @@ function ProfileForm({
         <label className="label" htmlFor={`pt-${uid}`}>
           Lens title
         </label>
-        <input id={`pt-${uid}`} name="title" required maxLength={120} defaultValue={initial?.title} className="field" placeholder="e.g. AI Engineer" />
+        <input
+          id={`pt-${uid}`}
+          name="title"
+          required
+          maxLength={120}
+          defaultValue={initial?.title}
+          className="field"
+          placeholder="e.g. AI Engineer"
+        />
       </div>
       <div>
         <label className="label" htmlFor={`pp-${uid}`}>
           Positioning
         </label>
-        <textarea id={`pp-${uid}`} name="positioning" rows={3} maxLength={2000} defaultValue={initial?.positioning} className="field resize-y" />
+        <textarea
+          id={`pp-${uid}`}
+          name="positioning"
+          rows={3}
+          maxLength={2000}
+          defaultValue={initial?.positioning}
+          className="field resize-y"
+        />
       </div>
       <div>
         <label className="label" htmlFor={`pr-${uid}`}>
           Target roles (comma-separated)
         </label>
-        <input id={`pr-${uid}`} name="targetRoles" defaultValue={initial?.targetRoles?.join(', ')} className="field" />
+        <input
+          id={`pr-${uid}`}
+          name="targetRoles"
+          defaultValue={initial?.targetRoles?.join(', ')}
+          className="field"
+        />
       </div>
       <div>
         <label className="label" htmlFor={`ps-${uid}`}>
           Emphasized skills (comma-separated)
         </label>
-        <input id={`ps-${uid}`} name="emphasizedSkills" defaultValue={initial?.emphasizedSkills?.join(', ')} className="field" />
+        <input
+          id={`ps-${uid}`}
+          name="emphasizedSkills"
+          defaultValue={initial?.emphasizedSkills?.join(', ')}
+          className="field"
+        />
       </div>
       {error && <InlineError>{error}</InlineError>}
       <div className="flex gap-2">
@@ -148,7 +173,10 @@ export function ProfilesPanel({ candidateId, initial }: { candidateId: string; i
                       title="Make default"
                       onClick={async () => {
                         try {
-                          await api(`/profiles/${p.id}`, { method: 'PATCH', body: { revision: p.revision, isDefault: true } });
+                          await api(`/profiles/${p.id}`, {
+                            method: 'PATCH',
+                            body: { revision: p.revision, isDefault: true },
+                          });
                           router.refresh();
                         } catch (e) {
                           setError(e instanceof ApiError ? e.message : 'Could not update.');

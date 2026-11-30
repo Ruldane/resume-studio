@@ -154,6 +154,15 @@ describe('extractRequirementsHeuristic with sparse input', () => {
     expect(r.fields.workAuthorization?.value.sponsorship).toBe(false);
   });
 
+  it.each([
+    'Visa sponsorship is not available for this role.',
+    'Sponsorship is unavailable.',
+    'Visa sponsorship is not offered.',
+  ])('detects passive sponsorship refusal: %s', (line) => {
+    const r = extractRequirementsHeuristic(`Engineer\n${line}`);
+    expect(r.fields.workAuthorization?.value.sponsorship).toBe(false);
+  });
+
   it('handles an empty posting', () => {
     const r = extractRequirementsHeuristic('');
     expect(r.requirements).toEqual([]);

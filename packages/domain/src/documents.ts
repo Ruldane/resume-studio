@@ -182,7 +182,8 @@ export function styleWarnings(style: ResumeStyle): string[] {
   if (style.fontSizePt < 10) w.push('Body text below 10pt may be hard to read and to parse.');
   if (style.fontSizePt > 12) w.push('Body text above 12pt uses space without improving readability.');
   const m = style.marginsMm;
-  if (Math.min(m.top, m.right, m.bottom, m.left) < 12) w.push('Margins below 12mm risk clipping when printed.');
+  if (Math.min(m.top, m.right, m.bottom, m.left) < 12)
+    w.push('Margins below 12mm risk clipping when printed.');
   if (Math.max(m.top, m.right, m.bottom, m.left) > 25) w.push('Margins above 25mm reduce usable space.');
   if (style.lineHeight < 1.1) w.push('Line height below 1.1 makes text dense.');
   if (style.lineHeight > 1.45) w.push('Line height above 1.45 spreads content thinly.');

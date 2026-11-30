@@ -27,13 +27,27 @@ export async function api<T = unknown>(
     });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
-    throw new ApiError(0, 'offline', 'You appear to be offline. Changes are kept locally until the connection returns.', undefined, undefined, true);
+    throw new ApiError(
+      0,
+      'offline',
+      'You appear to be offline. Changes are kept locally until the connection returns.',
+      undefined,
+      undefined,
+      true,
+    );
   }
   const text = await res.text();
   const json = text ? JSON.parse(text) : {};
   if (!res.ok) {
     const e = json.error ?? {};
-    throw new ApiError(res.status, e.code ?? 'error', e.message ?? `Request failed (${res.status}).`, e.requestId, e.details, e.retryable);
+    throw new ApiError(
+      res.status,
+      e.code ?? 'error',
+      e.message ?? `Request failed (${res.status}).`,
+      e.requestId,
+      e.details,
+      e.retryable,
+    );
   }
   return json as T;
 }

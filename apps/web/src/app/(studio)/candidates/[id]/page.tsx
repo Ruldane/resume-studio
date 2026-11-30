@@ -40,8 +40,12 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
       <header className="grid gap-6 border-b hairline pb-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
         <div>
           <p className="eyebrow">Candidate atlas {candidate.isDemo && '· synthetic'}</p>
-          <h1 className="mt-2 text-[40px] sm:text-[52px] leading-[1.02] font-semibold">{candidate.displayName}</h1>
-          {candidate.headline && <p className="mt-2 text-lg text-muted font-display italic">{candidate.headline}</p>}
+          <h1 className="mt-2 text-[40px] sm:text-[52px] leading-[1.02] font-semibold">
+            {candidate.displayName}
+          </h1>
+          {candidate.headline && (
+            <p className="mt-2 text-lg text-muted font-display italic">{candidate.headline}</p>
+          )}
           <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
             {contact.email && (
               <li className="flex items-center gap-1.5">
@@ -68,6 +72,9 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
           ) : (
             <CreateMasterButton candidateId={id} />
           )}
+          <Link href={`/candidates/${id}/evidence`} className="btn btn-outline">
+            Evidence vault
+          </Link>
         </div>
       </header>
 
@@ -81,8 +88,8 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
           </div>
           {!spine || spine.length === 0 ? (
             <p className="mt-6 text-sm text-muted">
-              No entries yet. Create or open the master resume to add roles, projects and education. Source imports and
-              evidence review arrive with the evidence vault.
+              No entries yet. Create or open the master resume to add roles, projects and education. Source
+              imports and evidence review arrive with the evidence vault.
             </p>
           ) : (
             <ol className="relative mt-6 ml-2 border-l hairline">
@@ -100,10 +107,13 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
                     <span className="ml-2 uppercase tracking-[0.06em]">{e.sectionLabel}</span>
                   </p>
                   <h3 className="mt-1 text-[19px] font-semibold">{e.title}</h3>
-                  {(e.organization || e.subtitle) && <p className="text-sm text-muted">{e.organization ?? e.subtitle}</p>}
+                  {(e.organization || e.subtitle) && (
+                    <p className="text-sm text-muted">{e.organization ?? e.subtitle}</p>
+                  )}
                   {e.bullets.length > 0 && (
                     <p className="mt-2 text-sm text-muted">
-                      <span className="numeral">{e.bullets.length}</span> documented point{e.bullets.length === 1 ? '' : 's'}
+                      <span className="numeral">{e.bullets.length}</span> documented point
+                      {e.bullets.length === 1 ? '' : 's'}
                     </p>
                   )}
                 </li>
@@ -116,7 +126,8 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
             Career lenses
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Lenses change emphasis and positioning. They reuse the same factual history and never hold separate facts.
+            Lenses change emphasis and positioning. They reuse the same factual history and never hold
+            separate facts.
           </p>
           <ProfilesPanel
             candidateId={id}

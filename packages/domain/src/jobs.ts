@@ -26,7 +26,11 @@ export type MatchGrade = z.infer<typeof MatchGrade>;
 export const KeywordState = z.enum(['exact', 'alias', 'semantic', 'absent']);
 export type KeywordState = z.infer<typeof KeywordState>;
 
-export const DEFAULT_PRIORITY_WEIGHT: Record<RequirementPriority, 1 | 2 | 3> = { must: 3, preferred: 2, other: 1 };
+export const DEFAULT_PRIORITY_WEIGHT: Record<RequirementPriority, 1 | 2 | 3> = {
+  must: 3,
+  preferred: 2,
+  other: 1,
+};
 
 export const ApplicationStatus = z.enum([
   'saved',

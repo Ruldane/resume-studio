@@ -17,8 +17,8 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           <p className="eyebrow">Identities</p>
           <h1 className="mt-2 text-[40px] font-semibold">Candidates</h1>
           <p className="mt-2 text-sm text-muted max-w-[60ch]">
-            Each candidate is a separate career record. Search, drafting and exports only ever use the selected
-            candidate.
+            Each candidate is a separate career record. Search, drafting and exports only ever use the
+            selected candidate.
           </p>
         </div>
         <NewCandidate defaultOpen={sp.new === '1'} />
@@ -45,10 +45,15 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           {candidates.map((c) => (
             <tr key={c.id} className="group">
               <td className="py-4 pr-4">
-                <Link href={`/candidates/${c.id}`} className="font-display text-[18px] font-semibold group-hover:text-accent">
+                <Link
+                  href={`/candidates/${c.id}`}
+                  className="font-display text-[18px] font-semibold group-hover:text-accent"
+                >
                   {c.displayName}
                 </Link>
-                {c.id === current?.id && <span className="stamp stamp-accent ml-2 align-middle">Selected</span>}
+                {c.id === current?.id && (
+                  <span className="stamp stamp-accent ml-2 align-middle">Selected</span>
+                )}
                 {c.isDemo && <span className="stamp stamp-copper ml-2 align-middle">Synthetic</span>}
               </td>
               <td className="py-4 pr-4 text-muted hidden md:table-cell">{c.headline ?? '—'}</td>
@@ -58,7 +63,9 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           ))}
         </tbody>
       </table>
-      {candidates.length === 0 && <p className="py-10 text-center text-muted">No candidates yet. Create the first one.</p>}
+      {candidates.length === 0 && (
+        <p className="py-10 text-center text-muted">No candidates yet. Create the first one.</p>
+      )}
     </div>
   );
 }

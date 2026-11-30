@@ -50,7 +50,11 @@ export function CommandPalette({ candidates }: { candidates: CandidateOption[] }
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button type="button" className="btn btn-outline btn-sm gap-2 hidden md:inline-flex" aria-label="Open command palette">
+        <button
+          type="button"
+          className="btn btn-outline btn-sm gap-2 hidden md:inline-flex"
+          aria-label="Open command palette"
+        >
           <Search size={15} aria-hidden />
           <span className="text-muted font-normal">Search or jump</span>
           <span className="kbd">Ctrl K</span>
@@ -60,7 +64,9 @@ export function CommandPalette({ candidates }: { candidates: CandidateOption[] }
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/25" />
         <Dialog.Content className="fixed left-1/2 top-[12vh] z-50 w-[min(640px,calc(100vw-32px))] -translate-x-1/2 sheet shadow-[var(--shadow-paper)] rise">
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-          <Dialog.Description className="sr-only">Navigate, switch candidate or open a document.</Dialog.Description>
+          <Dialog.Description className="sr-only">
+            Navigate, switch candidate or open a document.
+          </Dialog.Description>
           <Command label="Command palette" loop>
             <div className="flex items-center gap-2 border-b hairline px-3">
               <Search size={16} className="text-muted" aria-hidden />
@@ -71,17 +77,28 @@ export function CommandPalette({ candidates }: { candidates: CandidateOption[] }
             </div>
             <Command.List className="max-h-[50vh] overflow-auto p-1.5 scroll-quiet">
               <Command.Empty className="px-3 py-6 text-sm text-muted">Nothing matches.</Command.Empty>
-              <Command.Group heading="Go to" className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5">
+              <Command.Group
+                heading="Go to"
+                className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5"
+              >
                 {enabledNav().map((n) => {
                   const Icon = n.icon;
                   return (
-                    <Command.Item key={n.href} value={`go ${n.label}`} onSelect={() => go(n.href)} className={itemCls}>
+                    <Command.Item
+                      key={n.href}
+                      value={`go ${n.label}`}
+                      onSelect={() => go(n.href)}
+                      className={itemCls}
+                    >
                       <Icon size={16} className="text-muted" aria-hidden /> {n.label}
                     </Command.Item>
                   );
                 })}
               </Command.Group>
-              <Command.Group heading="Switch candidate" className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5">
+              <Command.Group
+                heading="Switch candidate"
+                className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5"
+              >
                 {candidates.map((c) => (
                   <Command.Item
                     key={c.id}
@@ -98,7 +115,10 @@ export function CommandPalette({ candidates }: { candidates: CandidateOption[] }
                 ))}
               </Command.Group>
               {docs.length > 0 && (
-                <Command.Group heading="Documents" className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5">
+                <Command.Group
+                  heading="Documents"
+                  className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5"
+                >
                   {docs.map((d) => (
                     <Command.Item
                       key={d.id}

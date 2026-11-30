@@ -38,7 +38,15 @@ const config: NextConfig = {
     '@resume-studio/ingestion',
     '@resume-studio/test-fixtures',
   ],
-  serverExternalPackages: ['@electric-sql/pglite', 'playwright-core', 'pg', 'unpdf', 'mammoth', 'docx', 'jszip'],
+  serverExternalPackages: [
+    '@electric-sql/pglite',
+    'playwright-core',
+    'pg',
+    'unpdf',
+    'mammoth',
+    'docx',
+    'jszip',
+  ],
   async headers() {
     return [
       {

@@ -19,6 +19,8 @@
     "@resume-studio/renderer": "workspace:*",
     "@resume-studio/skills": "workspace:*",
     "drizzle-orm": "0.45.4",
+    "mammoth": "1.13.0",
+    "unpdf": "2.2.3",
     "zod": "4.6.7",
     "@resume-studio/test-fixtures": "workspace:*"
   },

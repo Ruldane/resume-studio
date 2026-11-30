@@ -13,7 +13,14 @@ export function GrowingText(props: TextareaHTMLAttributes<HTMLTextAreaElement> &
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight + 2}px`;
   }, [props.value]);
-  return <textarea ref={ref} rows={1} {...props} className={`field resize-none leading-[1.45] ${props.className ?? ''}`} />;
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      {...props}
+      className={`field resize-none leading-[1.45] ${props.className ?? ''}`}
+    />
+  );
 }
 
 export function TextField({
@@ -84,7 +91,16 @@ export function DateField({
   allowPresent?: boolean;
 }) {
   const id = useId();
-  const mode = value === null ? 'present' : !value ? 'none' : value.precision === 'unknown' ? 'unknown' : value.precision === 'year' ? 'year' : 'month';
+  const mode =
+    value === null
+      ? 'present'
+      : !value
+        ? 'none'
+        : value.precision === 'unknown'
+          ? 'unknown'
+          : value.precision === 'year'
+            ? 'year'
+            : 'month';
   const year = value && 'year' in value ? value.year : undefined;
   const month = value && 'month' in value ? value.month : undefined;
   const thisYear = new Date().getFullYear();
@@ -101,7 +117,12 @@ export function DateField({
     <fieldset>
       <legend className="label">{label}</legend>
       <div className="flex gap-1.5">
-        <select aria-label={`${label} precision`} className="field !w-auto" value={mode} onChange={(e) => set(e.target.value)}>
+        <select
+          aria-label={`${label} precision`}
+          className="field !w-auto"
+          value={mode}
+          onChange={(e) => set(e.target.value)}
+        >
           <option value="none">Not set</option>
           <option value="month">Month + year</option>
           <option value="year">Year only</option>
@@ -109,7 +130,13 @@ export function DateField({
           {allowPresent && <option value="present">Present</option>}
         </select>
         {mode === 'month' && (
-          <select id={`${id}-m`} aria-label={`${label} month`} className="field !w-auto" value={month} onChange={(e) => set('month', year, Number(e.target.value))}>
+          <select
+            id={`${id}-m`}
+            aria-label={`${label} month`}
+            className="field !w-auto"
+            value={month}
+            onChange={(e) => set('month', year, Number(e.target.value))}
+          >
             {MONTHS.map((m, i) => (
               <option key={m} value={i + 1}>
                 {m}

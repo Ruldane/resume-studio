@@ -14,7 +14,8 @@ const KEY_RE = /^[A-Za-z0-9/_.-]{1,512}$/;
 export function createLocalStorage(root: string): ObjectStorage {
   const base = resolve(root);
   const pathFor = (key: string) => {
-    if (!KEY_RE.test(key) || key.includes('..') || key.startsWith('/')) throw new Error('Invalid storage key');
+    if (!KEY_RE.test(key) || key.includes('..') || key.startsWith('/'))
+      throw new Error('Invalid storage key');
     const p = resolve(base, key);
     if (!p.startsWith(base + sep)) throw new Error('Storage key escapes root');
     return p;
@@ -60,6 +61,7 @@ export function createMemoryStorage(): ObjectStorage & { keys(): string[] } {
 
 export const storageKeys = {
   candidatePrefix: (ws: string, cand: string) => `ws/${ws}/cand/${cand}/`,
-  artifact: (ws: string, cand: string, artifactId: string, ext: string) => `ws/${ws}/cand/${cand}/artifacts/${artifactId}.${ext}`,
+  artifact: (ws: string, cand: string, artifactId: string, ext: string) =>
+    `ws/${ws}/cand/${cand}/artifacts/${artifactId}.${ext}`,
   source: (ws: string, cand: string, sourceId: string) => `ws/${ws}/cand/${cand}/sources/${sourceId}`,
 };
