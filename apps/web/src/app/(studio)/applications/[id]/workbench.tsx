@@ -204,9 +204,7 @@ export function Workbench(p: WorkbenchProps) {
         </p>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-[34px] font-semibold leading-[1.05] sm:text-[44px]">
-              {p.job.title || 'Untitled role'}
-            </h1>
+            <h1 className="page-title">{p.job.title || 'Untitled role'}</h1>
             <p className="mt-2 text-lg text-muted font-display italic">
               {p.job.company ? (
                 <Link
@@ -287,7 +285,7 @@ export function Workbench(p: WorkbenchProps) {
               {/* Requirements */}
               <section aria-labelledby="req-h" className="min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="req-h" className="text-[24px] font-semibold">
+                  <h2 id="req-h" className="text-[22px] font-semibold">
                     Requirements
                   </h2>
                   {p.canWrite && (
@@ -421,7 +419,7 @@ export function Workbench(p: WorkbenchProps) {
               {/* Job snapshot */}
               <section aria-labelledby="snap-h" className="min-w-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 id="snap-h" className="text-[24px] font-semibold">
+                  <h2 id="snap-h" className="text-[22px] font-semibold">
                     Posting snapshot
                   </h2>
                   <span className="eyebrow">Read-only text · untrusted</span>
@@ -901,7 +899,7 @@ function ResearchPanel({
   const [note, setNote] = useState('');
   return (
     <div className="mt-10">
-      <h2 className="text-[24px] font-semibold">Company notes</h2>
+      <h2 className="text-[22px] font-semibold">Company notes</h2>
       <p className="mt-1 text-sm text-muted">
         Taken from this posting only, plus any note you add. Nothing else is crawled or looked up.
       </p>

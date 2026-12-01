@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import {
   type Capabilities,
@@ -37,7 +38,7 @@ export default async function SpokenInterviewPage({
   const selected = chosen ? await services.voice.get(actor, chosen.id).catch(() => null) : null;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs
         items={[
           { label: 'Candidates', href: '/candidates' },
@@ -45,22 +46,16 @@ export default async function SpokenInterviewPage({
           { label: 'Spoken interview' },
         ]}
       />
-      <header className="border-b hairline pb-6">
-        <p className="eyebrow">Spoken interview {candidate.isDemo && '· synthetic'}</p>
-        <h1 className="mt-2 text-[36px] font-semibold leading-[1.05] sm:text-[48px]">
-          Tell {candidate.displayName.split(' ')[0]}&apos;s story out loud
-        </h1>
-        <p className="mt-3 max-w-[66ch] text-muted">
-          Talk about the career, or type it. The transcript becomes source evidence with a line for every
-          segment, and facts are proposed from it for you to confirm one by one. Nothing is added to a resume
-          until you confirm it.
-        </p>
-        <p className="mt-3 text-sm text-muted">
-          <Link href={`/candidates/${id}`} className="underline underline-offset-2">
+      <PageHeader
+        eyebrow={<>Spoken interview {candidate.isDemo && '· synthetic'}</>}
+        title={<>Tell {candidate.displayName.split(' ')[0]}&apos;s story out loud</>}
+        lede="Talk about the career, or type it. The transcript becomes source evidence with a line for every segment, and facts are proposed from it for you to confirm one by one. Nothing is added to a resume until you confirm it."
+        actions={
+          <Link href={`/candidates/${id}`} className="btn btn-outline">
             Back to the candidate atlas
           </Link>
-        </p>
-      </header>
+        }
+      />
       <SpokenInterviewWorkbench
         candidateId={id}
         candidateName={candidate.displayName}

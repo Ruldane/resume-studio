@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { WorkflowEditor } from '@/ui/skills/workflow-editor';
 
@@ -22,13 +23,13 @@ export default async function WorkflowPage({ params }: { params: Promise<{ id: s
   };
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Workflows', href: '/workflows' }, { label: wf.name }]} />
-      <header className="border-b hairline pb-5">
-        <p className="eyebrow">{wf.builtin ? 'Built-in workflow' : 'Custom workflow'}</p>
-        <h1 className="mt-2 text-[34px] font-semibold leading-[1.1]">{wf.name}</h1>
-        <p className="mt-2 max-w-[70ch] text-muted">{wf.description}</p>
-      </header>
+      <PageHeader
+        eyebrow={<>{wf.builtin ? 'Built-in workflow' : 'Custom workflow'}</>}
+        title={<>{wf.name}</>}
+        lede={<>{wf.description}</>}
+      />
       <div className="mt-6">
         <WorkflowEditor
           workflowId={wf.id}

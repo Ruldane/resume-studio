@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStudioContext } from '@/server/context';
 import { EmptyState } from '@/ui/feedback';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { MandatoryStamp, StatusStamp } from '@/ui/skills/common';
 import { shortHash } from '@/ui/skills/format';
@@ -39,27 +40,26 @@ export default async function SkillsPage({
   const local = items.filter((s) => !s.pack);
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Skills' }]} />
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b hairline pb-6">
-        <div>
-          <p className="eyebrow">Skill library</p>
-          <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Skills</h1>
-          <p className="mt-2 max-w-[62ch] text-muted">
-            Portable SKILL.md packages that guide runs. Imports are never enabled automatically: each skill is
-            audited, risky ones are quarantined, and every run records the exact version it used.
-          </p>
-        </div>
-        {canWrite && (
-          <div className="flex flex-wrap items-start gap-2">
-            <NewSkillButton />
-            <SkillBuilderButton />
-            <Link href="/skills/import" className="btn btn-primary">
-              <Download size={16} aria-hidden /> Import skills
-            </Link>
-          </div>
-        )}
-      </header>
+      <PageHeader
+        eyebrow="Skill library"
+        title="Skills"
+        lede="Portable SKILL.md packages that guide runs. Imports are never enabled automatically: each skill is audited, risky ones are quarantined, and every run records the exact version it used."
+        actions={
+          <>
+            {canWrite && (
+              <div className="flex flex-wrap items-start gap-2">
+                <NewSkillButton />
+                <SkillBuilderButton />
+                <Link href="/skills/import" className="btn btn-primary">
+                  <Download size={16} aria-hidden /> Import skills
+                </Link>
+              </div>
+            )}
+          </>
+        }
+      />
 
       <p className="mt-4 max-w-[80ch] text-sm text-muted" id="script-limit">
         Limitation: script execution is disabled. Skill scripts are stored and shown for review but never run,
@@ -135,7 +135,7 @@ export default async function SkillsPage({
                     {pack.counts.total === 1 ? '' : 's'}
                     {pack.counts.quarantined > 0 && ` · ${pack.counts.quarantined} quarantined`}
                   </p>
-                  <h2 id={`pack-${pack.id}`} className="font-display text-[24px] font-semibold leading-snug">
+                  <h2 id={`pack-${pack.id}`} className="font-display text-[22px] font-semibold leading-snug">
                     {pack.name}
                   </h2>
                   <p className="mt-1 break-words text-sm text-muted">
@@ -180,7 +180,7 @@ export default async function SkillsPage({
             <section aria-labelledby="pack-local">
               <div className="border-b hairline pb-3">
                 <p className="eyebrow">Local skills · {local.length}</p>
-                <h2 id="pack-local" className="font-display text-[24px] font-semibold leading-snug">
+                <h2 id="pack-local" className="font-display text-[22px] font-semibold leading-snug">
                   Written by you
                 </h2>
               </div>

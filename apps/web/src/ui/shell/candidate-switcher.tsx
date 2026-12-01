@@ -49,7 +49,7 @@ export function CandidateSwitcher({
         <Dropdown.Content
           align="start"
           sideOffset={6}
-          className="z-50 min-w-[280px] sheet p-1 shadow-[var(--shadow-lift)] rise"
+          className="z-50 min-w-[280px] sheet p-1 shadow-[var(--shadow-pop)] rise"
         >
           <Dropdown.Label className="eyebrow px-2 pt-2 pb-1.5">Candidate identity</Dropdown.Label>
           {candidates.map((c) => (

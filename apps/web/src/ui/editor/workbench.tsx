@@ -103,7 +103,7 @@ function TitleField({ documentId, initial }: { documentId: string; initial: stri
   return (
     <input
       aria-label="Document title"
-      className="min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 font-display text-[19px] font-semibold hover:bg-canvas focus:bg-surface focus:outline-2 focus:outline-accent"
+      className="min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 font-display text-[18px] font-semibold hover:bg-canvas focus:bg-surface focus:outline-2 focus:outline-accent"
       value={title}
       maxLength={160}
       onChange={(e) => setTitle(e.target.value)}

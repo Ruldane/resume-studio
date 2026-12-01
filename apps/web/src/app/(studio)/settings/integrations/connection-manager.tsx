@@ -63,11 +63,11 @@ function AddConnectionDialog() {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
-        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-24px)] w-[min(560px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-5 shadow-[var(--shadow-paper)] rise sm:p-6">
+        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-24px)] w-[min(560px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-5 shadow-[var(--shadow-pop)] rise sm:p-6">
           <div className="flex items-start justify-between">
             <div>
               <p className="eyebrow">New connection</p>
-              <Dialog.Title className="mt-1 font-display text-[26px] font-semibold">
+              <Dialog.Title className="mt-1 font-display text-[22px] font-semibold">
                 Add an MCP server
               </Dialog.Title>
             </div>

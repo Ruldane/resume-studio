@@ -188,7 +188,7 @@ export function WorkflowGraph({
     <section aria-labelledby="graph-h" className="sheet p-3 sm:p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="graph-h" className="font-display text-[20px] font-semibold">
+          <h2 id="graph-h" className="font-display text-[18px] font-semibold">
             Workflow graph
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted">

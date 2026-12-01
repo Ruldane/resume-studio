@@ -63,7 +63,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const a = matchesView.alignment;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page page-wide">
       <ViewedCandidate candidateId={application.candidateId} />
       <Crumbs
         items={[{ label: 'Applications', href: '/applications' }, { label: job.job.title || 'Application' }]}

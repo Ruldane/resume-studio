@@ -95,7 +95,7 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
     >
       <div className="min-w-0">
         <p className="eyebrow">Application packet</p>
-        <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
+        <h2 id={`${uid}-h`} className="text-[22px] font-semibold">
           Exactly what you approved, nothing else
         </h2>
         <p className="mt-1 max-w-[70ch] text-sm text-muted">

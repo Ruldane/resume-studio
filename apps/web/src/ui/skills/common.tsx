@@ -73,7 +73,7 @@ export function Section({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h2 className="font-display text-[20px] font-semibold leading-snug">{title}</h2>
+          <h2 className="font-display text-[18px] font-semibold leading-snug">{title}</h2>
         </div>
         {aside}
       </div>

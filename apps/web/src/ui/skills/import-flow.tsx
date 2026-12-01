@@ -315,7 +315,7 @@ export function ImportFlow({ curated }: { curated: Curated[] }) {
         <section aria-labelledby="preview-title" className="space-y-4">
           <div className="border-b hairline pb-3">
             <p className="eyebrow">Import preview</p>
-            <h2 id="preview-title" className="font-display text-[26px] font-semibold leading-snug">
+            <h2 id="preview-title" className="font-display text-[22px] font-semibold leading-snug">
               {preview.packName}
             </h2>
             <p className="mt-1 break-words text-sm text-muted">

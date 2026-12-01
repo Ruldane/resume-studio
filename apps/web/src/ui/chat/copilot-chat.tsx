@@ -205,9 +205,7 @@ export function CopilotChat({ data }: { data: ChatData }) {
       <header className="grid gap-4 border-b hairline pb-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
         <div>
           <p className="eyebrow">Career Copilot · persistent thread</p>
-          <h1 className="mt-2 text-[34px] font-semibold leading-[1.05] sm:text-[44px]">
-            {active ? active.title : 'Conversations'}
-          </h1>
+          <h1 className="page-title">{active ? active.title : 'Conversations'}</h1>
           <ul className="mt-3 flex flex-wrap gap-2" aria-label="Conversation context">
             <li className="stamp stamp-accent">Candidate · {candidate.name}</li>
             <li className="stamp stamp-muted">{appLabel ? `Application · ${appLabel}` : 'No application'}</li>

@@ -133,7 +133,7 @@ export function JuryPanel({ applicationId, canWrite }: { applicationId: string; 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="eyebrow">Simulated hiring committee</p>
-          <h2 id="jury-h" className="mt-1 text-[24px] font-semibold">
+          <h2 id="jury-h" className="mt-1 text-[22px] font-semibold">
             Jury
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted">

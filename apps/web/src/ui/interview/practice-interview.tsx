@@ -446,7 +446,7 @@ export function PracticeInterview({ applicationId, canWrite }: { applicationId: 
     <section aria-labelledby={`${uid}-h`} className="space-y-5">
       <div>
         <p className="eyebrow">Practice interview</p>
-        <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
+        <h2 id={`${uid}-h`} className="text-[22px] font-semibold">
           Rehearse the questions this offer will raise
         </h2>
         <p className="mt-1 max-w-[70ch] text-sm text-muted">

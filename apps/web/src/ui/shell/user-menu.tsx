@@ -29,7 +29,7 @@ export function UserMenu({ name, isDemo }: { name: string; isDemo: boolean }) {
         <Dropdown.Content
           align="end"
           sideOffset={6}
-          className="z-50 min-w-[220px] sheet p-1 shadow-[var(--shadow-lift)] rise"
+          className="z-50 min-w-[220px] sheet p-1 shadow-[var(--shadow-pop)] rise"
         >
           <div className="px-2 py-2">
             <p className="text-sm font-semibold">{name}</p>

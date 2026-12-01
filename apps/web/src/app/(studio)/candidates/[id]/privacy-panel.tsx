@@ -111,7 +111,7 @@ export function PrivacyPanel({
   return (
     <section id="privacy" aria-labelledby="privacy-h" className="mt-14 border-t hairline pt-8">
       <p className="eyebrow">Your data</p>
-      <h2 id="privacy-h" className="mt-1 text-[24px] font-semibold">
+      <h2 id="privacy-h" className="mt-1 text-[22px] font-semibold">
         Data and privacy
       </h2>
       <p className="mt-1 max-w-[66ch] text-sm text-muted">

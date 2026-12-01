@@ -477,7 +477,7 @@ function HeaderEditor({ doc }: { doc: ResumeDocument | LetterDocument }) {
           aria-hidden
         />
         <span className="min-w-0">
-          <span className="block font-display text-[20px] font-semibold truncate">{h.fullName}</span>
+          <span className="block font-display text-[18px] font-semibold truncate">{h.fullName}</span>
           <span className="block text-xs text-muted truncate">
             {[h.email, h.phone, h.location].filter(Boolean).join(' · ') || 'Contact details'}
           </span>

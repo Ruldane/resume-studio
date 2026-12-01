@@ -130,7 +130,7 @@ export function RoutingManager({
         }}
       >
         <fieldset className="m-0 border-0 p-0">
-          <legend className="text-[22px] font-semibold">Mode</legend>
+          <legend className="section-title">Mode</legend>
           <div className="mt-3 grid gap-3 md:grid-cols-3">
             {MODES.map((m) => (
               <label
@@ -159,7 +159,7 @@ export function RoutingManager({
         </fieldset>
 
         <fieldset className="m-0 border-0 p-0">
-          <legend className="text-[22px] font-semibold">Task classes</legend>
+          <legend className="section-title">Task classes</legend>
           <p className="mt-1 text-sm text-muted">
             {draft.mode === 'external_agent'
               ? 'External agent only: every class goes to your external agent.'

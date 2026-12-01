@@ -14,7 +14,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const candidate = await services.candidates.get(actor, data.run.candidateId).catch(() => null);
   const initial = JSON.parse(JSON.stringify(data)) as RunData;
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs
         items={[
           ...(candidate ? [{ label: candidate.displayName, href: `/candidates/${candidate.id}` }] : []),

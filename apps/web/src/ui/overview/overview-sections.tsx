@@ -46,9 +46,9 @@ export function ProfileCard({
     <section aria-labelledby="ov-profile" className="sheet p-5 sm:p-6">
       <div className="flex flex-wrap items-start gap-4">
         <Avatar name={profile.displayName} size={60} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[200px]">
           <p className="eyebrow">Candidate profile</p>
-          <h2 id="ov-profile" className="font-display text-[26px] font-semibold leading-tight">
+          <h2 id="ov-profile" className="font-display text-[22px] font-semibold leading-tight">
             {profile.displayName}
           </h2>
           {profile.headline && <p className="mt-0.5">{profile.headline}</p>}

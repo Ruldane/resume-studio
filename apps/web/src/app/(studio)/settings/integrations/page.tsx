@@ -8,6 +8,7 @@ import {
 import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { SettingsNav } from '../settings-nav';
 import { ConnectionManager, type ConnectionRow } from './connection-manager';
@@ -46,19 +47,15 @@ export default async function IntegrationsPage() {
   const hasProvider = providers.some((p) => p.enabled);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Settings' }, { label: 'Integrations' }]} />
+      <PageHeader
+        rule={false}
+        eyebrow="Connections"
+        title="Integrations"
+        lede="Two independent directions, both separate from AI providers. External agents can read what you authorize, submit proposals and, with the write permissions, create candidates and fill in their profile; this app can read from external MCP servers you approve. Neither direction can approve a document, export a final file or contact an employer."
+      />
       <SettingsNav />
-      <header className="border-b hairline pb-6 pt-6">
-        <p className="eyebrow">Connections</p>
-        <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Integrations</h1>
-        <p className="mt-2 max-w-[66ch] text-muted">
-          Two independent directions, both separate from AI providers. External agents can read what you
-          authorize, submit proposals and, with the write permissions, create candidates and fill in their
-          profile; this app can read from external MCP servers you approve. Neither direction can approve a
-          document, export a final file or contact an employer.
-        </p>
-      </header>
       <div className="mt-5 grid gap-3">
         {actor.isDemo && (
           <Note tone="info" title="Demo workspace">

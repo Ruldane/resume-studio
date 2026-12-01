@@ -280,7 +280,7 @@ export function EvidenceWorkbench({
                         className="shrink-0 self-center transition-transform group-open:rotate-0 -rotate-90"
                         aria-hidden
                       />
-                      <h2 className="shrink-0 whitespace-nowrap text-[19px] font-semibold">{g.title}</h2>
+                      <h2 className="shrink-0 whitespace-nowrap text-[18px] font-semibold">{g.title}</h2>
                       <span className="numeral text-sm text-muted">{g.items.length}</span>
                       <span className="hidden text-sm text-muted sm:inline">{g.hint}</span>
                     </summary>
@@ -408,7 +408,7 @@ function SourceList({ sources }: { sources: SourceItem[] }) {
   if (sources.length === 0) return null;
   return (
     <section aria-labelledby="sources-h" className="mt-14">
-      <h2 id="sources-h" className="text-[19px] font-semibold border-b hairline pb-2">
+      <h2 id="sources-h" className="text-[18px] font-semibold border-b hairline pb-2">
         Sources
       </h2>
       <ul className="divide-y divide-line">
@@ -512,7 +512,7 @@ function Inspector({
     <div className="sheet">
       <div className="border-b hairline px-5 py-4">
         <p className="eyebrow">{PREDICATE_LABEL[claim.predicate] ?? claim.predicate}</p>
-        <h2 className="mt-1 text-[20px] font-semibold leading-snug">{claim.valueText}</h2>
+        <h2 className="mt-1 text-[18px] font-semibold leading-snug">{claim.valueText}</h2>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
           <span className={`stamp ${stamp.cls}`}>{stamp.label}</span>
           <span>{VERIFICATION_LABEL[claim.verification] ?? claim.verification}</span>

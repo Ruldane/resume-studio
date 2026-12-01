@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import type { ClaimItem, SourceItem } from './types';
 import { EvidenceWorkbench } from './workbench';
@@ -54,7 +55,7 @@ export default async function EvidencePage({
   const conflictCount = new Set(claims.filter((c) => c.conflictWith.length > 0).map((c) => c.entityKey)).size;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 sm:px-8 py-8 sm:py-12">
+    <div className="page">
       <Crumbs
         items={[
           { label: 'Candidates', href: '/candidates' },
@@ -62,32 +63,28 @@ export default async function EvidencePage({
           { label: 'Evidence' },
         ]}
       />
-      <header className="grid gap-4 border-b hairline pb-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-        <div>
-          <p className="eyebrow">Evidence vault {candidate.isDemo && '· synthetic'}</p>
-          <h1 className="mt-2 text-[36px] sm:text-[48px] leading-[1.04] font-semibold">
-            What can be said about {candidate.displayName.split(' ')[0]}
-          </h1>
-          <p className="mt-3 max-w-[62ch] text-muted">
-            Sources go in, facts come out as proposals linked to the exact lines they were read from. Only
-            facts you confirm can support a document. Extraction here is rule-based and can miss or misread
-            things, so review before relying on it.
-          </p>
-        </div>
-        <dl className="grid grid-cols-4 gap-x-6 text-sm">
-          {[
-            ['To review', counts.proposed ?? 0],
-            ['Confirmed', counts.confirmed ?? 0],
-            ['Disputed', counts.disputed ?? 0],
-            ['Conflicts', conflictCount],
-          ].map(([label, n]) => (
-            <div key={label as string}>
-              <dt className="eyebrow">{label}</dt>
-              <dd className="numeral mt-1 text-[28px] leading-none font-semibold">{n}</dd>
-            </div>
-          ))}
-        </dl>
-      </header>
+      <PageHeader
+        eyebrow={<>Evidence vault {candidate.isDemo && '· synthetic'}</>}
+        title={<>What can be said about {candidate.displayName.split(' ')[0]}</>}
+        lede="Sources go in, facts come out as proposals linked to the exact lines they were read from. Only facts you confirm can support a document. Extraction here is rule-based and can miss or misread things, so review before relying on it."
+        actions={
+          <>
+            <dl className="grid grid-cols-4 gap-x-6 text-sm">
+              {[
+                ['To review', counts.proposed ?? 0],
+                ['Confirmed', counts.confirmed ?? 0],
+                ['Disputed', counts.disputed ?? 0],
+                ['Conflicts', conflictCount],
+              ].map(([label, n]) => (
+                <div key={label as string}>
+                  <dt className="eyebrow">{label}</dt>
+                  <dd className="numeral mt-1 text-[28px] leading-none font-semibold">{n}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        }
+      />
       <p className="mt-3 text-sm text-muted">
         <Link href={`/candidates/${id}`} className="underline underline-offset-2">
           Back to the candidate atlas

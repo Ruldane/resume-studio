@@ -92,12 +92,8 @@ export function ModelTaskNotice({
   }
 
   return (
-    <div
-      className={`flex gap-3 border-l-2 border-accent pl-3 py-1 ${compact ? '' : 'my-2'}`}
-      role="status"
-      aria-live="polite"
-    >
-      <Bot size={17} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+    <div className={`notice notice-wait ${compact ? '' : 'my-2'}`} role="status" aria-live="polite">
+      <Bot size={18} className="mt-0.5 shrink-0 text-copper" aria-hidden />
       <div className="text-sm">
         <p className="font-semibold">Waiting for your external agent</p>
         <p className="text-muted">
@@ -106,7 +102,12 @@ export function ModelTaskNotice({
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <LoaderCircle size={14} className="animate-spin text-muted" aria-hidden />
-          <button type="button" className="text-sm underline" onClick={() => void cancel()} disabled={busy}>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => void cancel()}
+            disabled={busy}
+          >
             Cancel
           </button>
           {error && <span className="text-sm text-danger">{error}</span>}

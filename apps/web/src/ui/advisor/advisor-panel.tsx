@@ -211,7 +211,7 @@ export function AdvisorPanel({
     <section aria-label="Offer advisor" className="grid gap-4">
       <header>
         <p className="eyebrow">Offer advisor · persistent thread</p>
-        <h2 className="mt-1 text-[26px] font-semibold leading-tight">Ask about this offer</h2>
+        <h2 className="mt-1 text-[22px] font-semibold leading-tight">Ask about this offer</h2>
         <p className="mt-1 max-w-[68ch] text-sm text-muted">
           Advice and answers from {candidateName}'s confirmed evidence (CV, LinkedIn, GitHub and other
           sources), this job posting, your questions, resume and letter. Nothing from other candidates or

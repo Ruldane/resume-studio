@@ -97,7 +97,7 @@ export function OfferCard({
   return (
     <section aria-labelledby="offer-h" className="sheet mt-6 p-5 sm:p-6">
       <p className="eyebrow">Offer overview</p>
-      <h2 id="offer-h" className="mt-1 text-[24px] font-semibold leading-tight">
+      <h2 id="offer-h" className="mt-1 text-[22px] font-semibold leading-tight">
         {card.company || 'Employer not stated'}
         <span className="font-normal text-muted"> · {card.title || 'Untitled role'}</span>
       </h2>
@@ -152,7 +152,7 @@ export function OfferCard({
 
       <div className="mt-6 border-t hairline pt-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h3 className="text-[19px] font-semibold">Skills matrix</h3>
+          <h3 className="text-[18px] font-semibold">Skills matrix</h3>
           {canWrite && !matrix.ran && matrix.rows.length > 0 && (
             <button type="button" className="btn btn-accent btn-sm" disabled={busy} onClick={runMatching}>
               {busy ? (

@@ -263,7 +263,7 @@ export function RunTimeline({
       <header className="border-b hairline pb-6">
         <p className="eyebrow">Run {candidateName ? `· ${candidateName}` : ''}</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-[36px] font-semibold leading-[1.05]">{run.nodes[0]?.label ?? run.kind}</h1>
+          <h1 className="page-title">{run.nodes[0]?.label ?? run.kind}</h1>
           <span className={`stamp ${st.cls}`} role="status" aria-live="polite">
             {ACTIVE.has(run.state) && <LoaderCircle size={12} className="animate-spin" aria-hidden />}{' '}
             {st.label}
@@ -355,7 +355,7 @@ export function RunTimeline({
       {run.state === 'awaiting_approval' && (
         <section className="sheet mt-5 p-4 sm:p-5" aria-labelledby="approval-h">
           <p className="eyebrow">Needs your review</p>
-          <h2 id="approval-h" className="mt-1 font-display text-[20px] font-semibold">
+          <h2 id="approval-h" className="mt-1 font-display text-[18px] font-semibold">
             The run paused before continuing
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted">
@@ -416,7 +416,7 @@ export function RunTimeline({
           }}
         >
           <p className="eyebrow">Waiting for you</p>
-          <label htmlFor="run-answer" className="mt-1 block font-display text-[20px] font-semibold">
+          <label htmlFor="run-answer" className="mt-1 block font-display text-[18px] font-semibold">
             {waiting.question}
           </label>
           <p className="mt-1 text-sm text-muted">

@@ -92,9 +92,7 @@ export function ProfileReadView({
           <Avatar name={displayName} size={72} />
           <div className="min-w-0 flex-1">
             <p className="eyebrow">Profile {isDemo && '· synthetic'}</p>
-            <h1 className="mt-1 break-words font-display text-[30px] font-semibold leading-tight sm:text-[36px]">
-              {displayName}
-            </h1>
+            <h1 className="page-title break-words">{displayName}</h1>
             {headline && <p className="mt-1 text-[17px]">{headline}</p>}
             {location && (
               <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">

@@ -1,5 +1,5 @@
 import '@fontsource-variable/manrope';
-import '@fontsource-variable/source-serif-4';
+import '@fontsource-variable/source-serif-4/opsz.css';
 import '@fontsource-variable/source-serif-4/wght-italic.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
@@ -18,8 +18,8 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F4F1E9' },
-    { media: '(prefers-color-scheme: dark)', color: '#131D1D' },
+    { media: '(prefers-color-scheme: light)', color: '#F6F2E9' },
+    { media: '(prefers-color-scheme: dark)', color: '#101A19' },
   ],
 };
 

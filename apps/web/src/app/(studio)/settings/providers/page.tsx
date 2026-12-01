@@ -2,6 +2,7 @@ import { PROVIDER_LABELS, PROVIDER_TYPES } from '@resume-studio/services';
 import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { SettingsNav } from '../settings-nav';
 import { ProviderManager, type ProviderRow } from './provider-manager';
@@ -18,18 +19,15 @@ export default async function ProvidersPage() {
   }));
   const canManage = actor.kind === 'user' && actor.role === 'owner';
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Settings' }, { label: 'AI providers' }]} />
+      <PageHeader
+        rule={false}
+        eyebrow="Connections"
+        title="AI providers"
+        lede="Bring your own API key. Keys are encrypted on the server and never stored in your browser. Model IDs are yours to configure; nothing is chosen or switched for you, and a run never falls back to another provider."
+      />
       <SettingsNav />
-      <header className="border-b hairline pb-6 pt-6">
-        <p className="eyebrow">Connections</p>
-        <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">AI providers</h1>
-        <p className="mt-2 max-w-[62ch] text-muted">
-          Bring your own API key. Keys are encrypted on the server and never stored in your browser. Model IDs
-          are yours to configure; nothing is chosen or switched for you, and a run never falls back to another
-          provider.
-        </p>
-      </header>
       <div className="mt-5 grid gap-3">
         {actor.isDemo && (
           <Note tone="info" title="Demo workspace">

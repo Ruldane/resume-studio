@@ -52,11 +52,11 @@ export function NewCandidate({ defaultOpen = false }: { defaultOpen?: boolean })
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 sheet p-6 shadow-[var(--shadow-paper)] rise">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 sheet p-6 shadow-[var(--shadow-pop)] rise">
           <div className="flex items-start justify-between">
             <div>
               <p className="eyebrow">New identity</p>
-              <Dialog.Title className="font-display text-[26px] font-semibold mt-1">
+              <Dialog.Title className="font-display text-[22px] font-semibold mt-1">
                 Create a candidate
               </Dialog.Title>
             </div>

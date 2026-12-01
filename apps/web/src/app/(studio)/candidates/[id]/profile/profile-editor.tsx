@@ -925,7 +925,7 @@ export function ProfileEditor({
         ) : (
           <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="text-[36px] sm:text-[48px] leading-[1.04] font-semibold">{view.displayName}</h1>
+              <h1 className="page-title">{view.displayName}</h1>
               {view.headline && (
                 <p className="mt-2 text-lg text-muted font-display italic">{view.headline}</p>
               )}
@@ -1033,7 +1033,7 @@ export function ProfileEditor({
             className="mt-10 scroll-mt-20"
           >
             <div className="flex flex-wrap items-end justify-between gap-3 border-b hairline pb-2">
-              <h2 id={`h-${section}`} className="text-[24px] font-semibold">
+              <h2 id={`h-${section}`} className="text-[22px] font-semibold">
                 {PROFILE_SECTION_LABELS[section]}
               </h2>
               {canWrite && !adding && (

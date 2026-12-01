@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
 import { EmptyState } from '@/ui/feedback';
 import { PrintButton } from '@/ui/ledger/print-button';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { ViewedCandidate } from '@/ui/shell/viewed-candidate';
 
@@ -45,7 +46,7 @@ export default async function CompanyLedgerPage({
   ];
   if (ledger.applications.length === 0) {
     return (
-      <div className="mx-auto max-w-[900px] px-4 py-8 sm:px-8 sm:py-12">
+      <div className="page page-narrow">
         <ViewedCandidate candidateId={id} />
         <Crumbs items={crumbs} />
         <EmptyState
@@ -65,29 +66,28 @@ export default async function CompanyLedgerPage({
   }
 
   return (
-    <div className="ledger-page mx-auto max-w-[900px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="ledger-page page page-narrow">
       <ViewedCandidate candidateId={id} />
       <Crumbs items={crumbs} />
-      <header className="border-b hairline pb-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="eyebrow">
+      <PageHeader
+        eyebrow={
+          <>
             Employer story ledger · {candidate.displayName}
             {candidate.isDemo && ' · synthetic'}
-          </p>
-          <PrintButton />
-        </div>
-        <h1 className="mt-2 break-words text-[34px] font-semibold leading-[1.05] sm:text-[44px]">
-          {ledger.company}
-        </h1>
-        <p className="mt-3 max-w-[66ch] text-muted">{ledger.basis}</p>
-        <p className="mt-1 text-xs text-muted">
+          </>
+        }
+        title={ledger.company}
+        lede={ledger.basis}
+        actions={<PrintButton />}
+      >
+        <p className="mt-2 text-xs text-muted">
           Read on <time dateTime={ledger.generatedAt.toISOString()}>{when(ledger.generatedAt)}</time>.
         </p>
-      </header>
+      </PageHeader>
 
       {/* ── contradictions ── */}
       <section aria-labelledby="alerts-h" className="mt-8">
-        <h2 id="alerts-h" className="text-[24px] font-semibold">
+        <h2 id="alerts-h" className="text-[22px] font-semibold">
           Things to check <span className="numeral text-muted">({ledger.alerts.length})</span>
         </h2>
         {ledger.alerts.length === 0 ? (
@@ -129,7 +129,7 @@ export default async function CompanyLedgerPage({
 
       {/* ── applications ── */}
       <section aria-labelledby="apps-h" className="mt-10">
-        <h2 id="apps-h" className="text-[24px] font-semibold">
+        <h2 id="apps-h" className="text-[22px] font-semibold">
           Applications
         </h2>
         <ul className="mt-2 divide-y divide-line border-y hairline">
@@ -150,7 +150,7 @@ export default async function CompanyLedgerPage({
 
       {/* ── documents ── */}
       <section aria-labelledby="docs-h" className="mt-10">
-        <h2 id="docs-h" className="text-[24px] font-semibold">
+        <h2 id="docs-h" className="text-[22px] font-semibold">
           Resume and letter versions
         </h2>
         {ledger.documents.length === 0 ? (
@@ -204,7 +204,7 @@ export default async function CompanyLedgerPage({
 
       {/* ── answers ── */}
       <section aria-labelledby="answers-h" className="mt-10">
-        <h2 id="answers-h" className="text-[24px] font-semibold">
+        <h2 id="answers-h" className="text-[22px] font-semibold">
           Approved answers
         </h2>
         {ledger.answers.length === 0 ? (
@@ -229,7 +229,7 @@ export default async function CompanyLedgerPage({
 
       {/* ── packets ── */}
       <section aria-labelledby="packets-h" className="mt-10">
-        <h2 id="packets-h" className="text-[24px] font-semibold">
+        <h2 id="packets-h" className="text-[22px] font-semibold">
           Packets built
         </h2>
         {ledger.packets.length === 0 ? (

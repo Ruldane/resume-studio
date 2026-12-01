@@ -67,7 +67,7 @@ export function QuestionsPanel({ applicationId, canWrite }: { applicationId: str
   return (
     <section aria-labelledby={`${uid}-h`}>
       <p className="eyebrow">Employer questions</p>
-      <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
+      <h2 id={`${uid}-h`} className="text-[22px] font-semibold">
         Answers within the limits, from your own facts
       </h2>
       <p className="mt-1 max-w-[70ch] text-sm text-muted">

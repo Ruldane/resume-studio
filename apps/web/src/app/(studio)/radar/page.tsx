@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStudioContext } from '@/server/context';
 import { EmptyState, Note } from '@/ui/feedback';
+import { PageHeader } from '@/ui/page-header';
 import { DeleteSetButton, ImportPanel, NewSetForm } from '@/ui/radar/radar-actions';
 import {
   CoverageList,
@@ -45,18 +46,21 @@ export default async function RadarPage({ searchParams }: { searchParams: Search
   const lens = selected?.profileId ? profiles.find((p) => p.id === selected.profileId) : null;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Market radar' }]} />
-      <header className="border-b hairline pb-6">
-        <p className="eyebrow">Market survey {current ? `· ${current.displayName}` : ''}</p>
-        <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Market radar</h1>
-        <p className="mt-2 max-w-[66ch] text-muted">
-          Collect 20 to 60 postings and see which skills the market asks for next to{' '}
-          {current ? current.displayName : 'the candidate'}
-          &apos;s confirmed evidence: offers worth a second look, the skill that would open the most of them,
-          and keywords on the rise. Everything here is counted by rules, with no model calls and no scores.
-        </p>
-      </header>
+      <PageHeader
+        eyebrow={<>Market survey {current ? `· ${current.displayName}` : ''}</>}
+        title="Market radar"
+        lede={
+          <>
+            Collect 20 to 60 postings and see which skills the market asks for next to{' '}
+            {current ? current.displayName : 'the candidate'}
+            &apos;s confirmed evidence: offers worth a second look, the skill that would open the most of
+            them, and keywords on the rise. Everything here is counted by rules, with no model calls and no
+            scores.
+          </>
+        }
+      />
 
       {!current ? (
         <EmptyState eyebrow="No candidate" title="Create a candidate first">
@@ -100,7 +104,7 @@ export default async function RadarPage({ searchParams }: { searchParams: Search
             <div className="mt-6 grid gap-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-[26px] font-semibold">{selected.name}</h2>
+                  <h2 className="font-display text-[22px] font-semibold">{selected.name}</h2>
                   <p className="text-sm text-muted">
                     {lens ? `Lens: ${lens.title}` : 'Whole candidate'} ·{' '}
                     <span className="numeral">{analysis.confirmedClaims}</span> confirmed claims counted

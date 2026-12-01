@@ -15,11 +15,11 @@ export default async function PackAuditPage({ params }: { params: Promise<{ id: 
   const { pack } = audit;
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Skills', href: '/skills' }, { label: pack.name }]} />
       <header className="border-b hairline pb-5">
         <p className="eyebrow">Pack audit</p>
-        <h1 className="mt-2 text-[34px] font-semibold leading-[1.1]">{pack.name}</h1>
+        <h1 className="page-title">{pack.name}</h1>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-4">
           <div>
             <dt className="eyebrow">Origin</dt>

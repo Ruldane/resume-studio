@@ -15,7 +15,7 @@ export function ResumePanel({ applicationId }: { applicationId: string }) {
   return (
     <section aria-labelledby={`${uid}-h`} className="max-w-[70ch]">
       <p className="eyebrow">Resume</p>
-      <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
+      <h2 id={`${uid}-h`} className="text-[22px] font-semibold">
         The resume this application sends
       </h2>
       {error && <InlineError>{error}</InlineError>}

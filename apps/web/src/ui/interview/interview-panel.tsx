@@ -304,7 +304,7 @@ export function InterviewPanel({ applicationId, canWrite }: { applicationId: str
         <div className="min-w-0 space-y-8">
           <div>
             <p className="eyebrow">Interview</p>
-            <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
+            <h2 id={`${uid}-h`} className="text-[22px] font-semibold">
               Prepare with what you can truthfully say
             </h2>
             <p className="mt-1 max-w-[70ch] text-sm text-muted">

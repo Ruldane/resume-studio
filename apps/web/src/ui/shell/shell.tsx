@@ -72,9 +72,9 @@ export function Shell({
         >
           Skip to content
         </a>
-        <div className="grid min-h-dvh grid-rows-[56px_1fr] sm:grid-cols-[72px_minmax(0,1fr)] print:block">
+        <div className="grid min-h-dvh grid-rows-[var(--topbar-h)_1fr] sm:grid-cols-[var(--rail-w)_minmax(0,1fr)] print:block">
           {/* ── top bar ── */}
-          <header className="print:hidden! sm:col-span-2 flex items-center gap-3 border-b hairline bg-surface/80 backdrop-blur-[2px] px-3 sm:px-4 sticky top-0 z-30">
+          <header className="topbar print:hidden! sm:col-span-2">
             <Link
               href="/desk"
               className="flex items-center gap-2 text-ink shrink-0"
@@ -128,10 +128,7 @@ export function Shell({
           </header>
 
           {/* ── app rail ── */}
-          <nav
-            aria-label="Primary"
-            className="hidden sm:flex print:hidden! sticky top-14 z-20 h-[calc(100dvh-56px)] min-h-0 flex-col items-center gap-1 self-start overflow-y-auto overflow-x-hidden overscroll-contain border-r hairline bg-canvas py-3 [scrollbar-width:thin]"
-          >
+          <nav aria-label="Primary" className="rail print:hidden!">
             {nav.map((item) => {
               const active = navActive(item.href, pathname);
               const Icon = item.icon;
@@ -140,16 +137,10 @@ export function Shell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`group relative flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-sm py-2 transition-colors ${
-                    active ? 'text-ink' : 'text-muted hover:text-ink'
-                  } ${item.href === '/settings' ? 'mt-auto' : ''}`}
+                  className={`rail-link ${item.href === '/settings' ? 'mt-auto' : ''}`}
                 >
-                  {active && (
-                    <span className="absolute left-[-6px] top-2 bottom-2 w-[2px] bg-accent" aria-hidden />
-                  )}
-                  <Icon size={19} strokeWidth={active ? 2 : 1.6} aria-hidden />
-                  <span className="font-mono text-[10px] uppercase tracking-[0.06em]">{item.short}</span>
-                  <span className="sr-only">{item.label}</span>
+                  <Icon size={20} strokeWidth={active ? 2 : 1.6} aria-hidden />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}

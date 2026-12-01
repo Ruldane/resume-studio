@@ -200,3 +200,17 @@ Design: `docs/adr/0014-profile-documents-proof-projects-committee.md`. Migration
 | Routes: `/api/v1/candidates/{id}/context-documents` (+ `/{docId}`, `/{docId}/extract`, `/review`), `/candidates/{id}/proof-projects`, `/proof-projects/{id}` (+ `/repository`, `/confirm`), `/applications/{id}/committee`; rate-limit policies added to `PATH_LIMITS` | Done (typecheck; not exercised in a browser) | `apps/web/src/app/api/v1/*` |
 | UI: Profile "Documents & context" and "Proof projects", workbench Jury tab and "Plan a proof project" | Done (typecheck; no E2E, no screenshots, 390 px and 150 % zoom not verified in a browser) | `ui/profile/context-documents.tsx`, `ui/proof/proof-projects.tsx`, `ui/jury/jury-panel.tsx` |
 | A real Claude Code or Codex session, a live provider, a real course page, a real GitHub repository | Not tested | |
+
+## Post-M7 addition: design overhaul (NEXT_STEPS item 30, 2026-12-01)
+
+Same Editorial Intelligence Desk identity (source-thread inspector, review tray, document workbench, paper tabs, stamps), refined:
+
+| Area | Change |
+|---|---|
+| Tokens (`apps/web/src/app/globals.css`) | One radius (6 px) for controls and sheets; hairline borders plus a whisper of elevation (`--shadow-card/lift/pop`); warmer paper canvas without the old grain; teal accent is the primary action colour, copper only for synthetic marks and attention; refined dark palette; type scale 11/12/14/15/18/22/36 (H1 36 px desktop, 28 px mobile; was 40-52 px). Source Serif 4 now loads its optical-size axis (`opsz.css`) so titles get a display cut. Fonts stay self-hosted through Fontsource (no CDN), as in SPEC §3.2. |
+| Primitives | Buttons (primary, outline, ghost, danger; sm/default/lg), inputs/selects/textarea with accent ring and custom chevron, paper tabs with an accent top rule, stamps at one fixed height, notices (info, warning, danger, success, model-task waiting), empty states, tables, chips, popovers (`.pop`), one staggered page-load reveal (`.page > *`), reduced-motion respected, print CSS for the ledger kept. |
+| Shell | Rail is 88 px with full legible labels, accent active pill, scrolls at short heights and always sits below the 56 px top bar; mobile bottom navigation with active indicator; solid top bar. |
+| Page header | Shared `PageHeader` (`apps/web/src/ui/page-header.tsx`: eyebrow, serif title, lede, actions) on Applications, Candidates, Documents, Radar, Skills, Workflows, import, evidence, spoken interview, ledger and all four Settings pages; `.page` wrapper replaces the per-page max-widths. |
+| Evidence | Screenshots before/after in `docs/screenshots/design-before-*` and `design-after-*` (1366x850 and 390x844; 1270x510 for the shell; dark for Desk/workbench/Settings). |
+
+Verified in a browser (Playwright, PGlite demo workspace on a scratch port): no horizontal overflow on 20 pages at 390x844, 1280x720, 1920x1080, 1270x510 and 960x540 in light, and at 390x844 and 960x540 in dark; the rail never starts above the top bar. Not done: a full visual pass of every secondary dialog and the skill/workflow editors, 125 % zoom on every page, before-screenshots at 1270x510.

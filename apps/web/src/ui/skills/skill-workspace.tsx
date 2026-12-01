@@ -126,7 +126,7 @@ export function SkillWorkspace({
           {skill.origin === 'builtin' ? 'Built-in' : skill.origin === 'imported' ? 'Imported' : 'Local'}
           {skill.pack && ` · ${skill.pack.name}`}
         </p>
-        <h1 className="mt-2 flex flex-wrap items-center gap-3 text-[34px] font-semibold leading-[1.1]">
+        <h1 className="page-title flex flex-wrap items-center gap-3">
           {name} <StatusStamp status={skill.status} />
           {skill.mandatory && <MandatoryStamp />}
         </h1>
@@ -701,7 +701,7 @@ function TestPanel({ skill, canWrite }: { skill: SkillDetail; canWrite: boolean 
       <ProblemView problem={problem} />
       {result && (
         <div className="space-y-4" aria-live="polite">
-          <p className="font-display text-[20px] font-semibold">
+          <p className="font-display text-[18px] font-semibold">
             {result.passed ? 'All deterministic checks passed' : 'Some checks failed'}{' '}
             <span className="font-mono text-xs text-muted">v{result.version}</span>
           </p>

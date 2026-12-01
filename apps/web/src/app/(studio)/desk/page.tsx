@@ -52,7 +52,7 @@ export default async function DeskPage() {
   const firstName = current.displayName.split(' ')[0];
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 sm:px-8 py-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Desk' }]} />
       <div className="mb-10 rise">
         <ProfileCard candidateId={current.id} profile={overview.profile} />
@@ -64,7 +64,7 @@ export default async function DeskPage() {
               new Date(),
             )}
           </p>
-          <h1 className="mt-3 text-[40px] sm:text-[52px] leading-[1.04] font-semibold max-w-[16ch]">
+          <h1 className="page-title max-w-[16ch]">
             Paste a job. <span className="text-accent italic font-normal">Build your case.</span>
           </h1>
           <p className="mt-4 text-muted max-w-[58ch]">

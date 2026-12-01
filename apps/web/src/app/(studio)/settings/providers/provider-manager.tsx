@@ -220,11 +220,11 @@ function ProviderDialog({
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
-        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-24px)] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-5 shadow-[var(--shadow-paper)] rise sm:p-6">
+        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-24px)] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-5 shadow-[var(--shadow-pop)] rise sm:p-6">
           <div className="flex items-start justify-between">
             <div>
               <p className="eyebrow">{mode === 'create' ? 'New connection' : 'Edit connection'}</p>
-              <Dialog.Title className="mt-1 font-display text-[26px] font-semibold">
+              <Dialog.Title className="mt-1 font-display text-[22px] font-semibold">
                 {mode === 'create' ? 'Add an AI provider' : provider?.label}
               </Dialog.Title>
             </div>
@@ -542,7 +542,7 @@ export function ProviderManager({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-[20px] font-semibold">{p.label}</h3>
+                      <h3 className="font-display text-[18px] font-semibold">{p.label}</h3>
                       <span className="stamp stamp-muted">{typeLabels[p.providerType]}</span>
                       {p.isDefault && <span className="stamp stamp-accent">Default</span>}
                       {!p.enabled && <span className="stamp stamp-warning">Disabled</span>}

@@ -253,7 +253,7 @@ function ConsentForm({
     <form action={submit} className="sheet grid gap-5 p-4 sm:p-6" aria-labelledby={`${uid}-h`}>
       <div>
         <p className="eyebrow">Step 1 · Consent</p>
-        <h2 id={`${uid}-h`} className="font-display text-[26px] font-semibold">
+        <h2 id={`${uid}-h`} className="font-display text-[22px] font-semibold">
           Before you speak
         </h2>
       </div>
@@ -552,7 +552,7 @@ function CollectingView({
         <div className="grid gap-4 md:grid-cols-2">
           {/* Record */}
           <div className="sheet p-4">
-            <h3 className="flex items-center gap-2 font-display text-[19px] font-semibold">
+            <h3 className="flex items-center gap-2 font-display text-[18px] font-semibold">
               <Mic size={17} aria-hidden /> Record
             </h3>
             {!hasTranscriber ? (
@@ -611,7 +611,7 @@ function CollectingView({
 
           {/* Upload */}
           <div className="sheet p-4">
-            <h3 className="flex items-center gap-2 font-display text-[19px] font-semibold">
+            <h3 className="flex items-center gap-2 font-display text-[18px] font-semibold">
               <Upload size={17} aria-hidden /> Upload audio
             </h3>
             {!hasTranscriber ? (
@@ -648,7 +648,7 @@ function CollectingView({
 
       {canWrite && (
         <div className="sheet p-4">
-          <h3 className="flex items-center gap-2 font-display text-[19px] font-semibold">
+          <h3 className="flex items-center gap-2 font-display text-[18px] font-semibold">
             <FileText size={17} aria-hidden /> Type or paste a transcript
           </h3>
           <p className="mt-1 text-sm text-muted">
@@ -691,7 +691,7 @@ function CollectingView({
 
       {canWrite && (
         <div className="sheet p-4">
-          <h3 className="font-display text-[19px] font-semibold">Step 3 · Save as evidence</h3>
+          <h3 className="font-display text-[18px] font-semibold">Step 3 · Save as evidence</h3>
           <p className="mt-1 max-w-[70ch] text-sm text-muted">
             Saving makes this transcript one source in the evidence vault, with a line for every segment.
             After that it cannot be edited.{' '}
@@ -1178,7 +1178,7 @@ function SavedView({
 
       {canWrite && (
         <section aria-labelledby="audio-keep-h" className="sheet p-4">
-          <h3 id="audio-keep-h" className="font-display text-[19px] font-semibold">
+          <h3 id="audio-keep-h" className="font-display text-[18px] font-semibold">
             Audio
           </h3>
           {view.audio.length === 0 ? (

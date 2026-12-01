@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStudioContext } from '@/server/context';
 import { EmptyState } from '@/ui/feedback';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { CreateMasterButton } from '../candidates/[id]/create-master';
 
@@ -110,18 +111,13 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   const filtered = Object.keys(sel).length > 0;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Documents' }]} />
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b hairline pb-6">
-        <div className="min-w-0">
-          <p className="eyebrow">Document drawer {current ? `· ${current.displayName}` : ''}</p>
-          <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Documents</h1>
-          <p className="mt-2 max-w-[60ch] text-muted">
-            Resumes and letters for the selected candidate. Each one keeps its own history; approvals freeze
-            an exact revision.
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow={<>Document drawer {current ? `· ${current.displayName}` : ''}</>}
+        title="Documents"
+        lede="Resumes and letters for the selected candidate. Each one keeps its own history; approvals freeze an exact revision."
+      />
 
       {!current || !result || !facets ? (
         <EmptyState eyebrow="No candidate" title="Create a candidate first">
@@ -245,7 +241,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                       </div>
                       <div className="min-w-0">
                         <p className="eyebrow">{type?.label}</p>
-                        <h2 className="mt-1 break-words font-display text-[19px] font-semibold leading-snug group-hover:underline">
+                        <h2 className="mt-1 break-words font-display text-[18px] font-semibold leading-snug group-hover:underline">
                           <Link
                             href={`/documents/${d.id}`}
                             className="after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-accent"

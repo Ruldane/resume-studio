@@ -67,7 +67,7 @@ function SectionHead({
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <p className="eyebrow">{eyebrow}</p>
-        <h2 id={id} className="font-display text-[24px] font-semibold leading-tight">
+        <h2 id={id} className="font-display text-[22px] font-semibold leading-tight">
           {title}
         </h2>
       </div>

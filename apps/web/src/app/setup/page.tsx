@@ -18,7 +18,7 @@ export default async function SetupPage() {
           <Wordmark />
         </div>
         <p className="eyebrow mb-3">First run</p>
-        <h1 className="text-[34px] font-semibold">Create your private workspace</h1>
+        <h1 className="page-title">Create your private workspace</h1>
         <p className="mt-3 text-sm text-muted">
           This creates the single owner account for this installation. There is no public sign-up. Your data
           stays in this deployment's database and storage volume.

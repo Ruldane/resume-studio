@@ -36,16 +36,14 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
     .flatMap((s) => s.entries.map((e) => ({ ...e, sectionLabel: s.label, sectionKind: s.kind })));
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 sm:px-8 py-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Candidates', href: '/candidates' }, { label: candidate.displayName }]} />
-      <header className="grid gap-6 border-b hairline pb-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-        <div>
+      <header className="page-header">
+        <div className="page-header-main">
           <p className="eyebrow">Candidate atlas {candidate.isDemo && '· synthetic'}</p>
-          <h1 className="mt-2 text-[40px] sm:text-[52px] leading-[1.02] font-semibold">
-            {candidate.displayName}
-          </h1>
+          <h1 className="page-title">{candidate.displayName}</h1>
           {candidate.headline && (
-            <p className="mt-2 text-lg text-muted font-display italic">{candidate.headline}</p>
+            <p className="mt-2 font-display text-lg italic text-muted">{candidate.headline}</p>
           )}
           <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
             {contact.email && (
@@ -65,7 +63,7 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
             )}
           </ul>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="page-actions">
           <Link href={`/candidates/${id}/profile`} className="btn btn-primary">
             <UserRound size={16} aria-hidden /> Profile
           </Link>
@@ -88,7 +86,7 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
       <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section aria-labelledby="spine-h">
           <div className="flex items-baseline justify-between">
-            <h2 id="spine-h" className="text-[24px] font-semibold">
+            <h2 id="spine-h" className="text-[22px] font-semibold">
               Career spine
             </h2>
             <span className="eyebrow">From master resume</span>
@@ -113,7 +111,7 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
                     {e.end !== undefined && ` — ${fmtDate(e.end, true)}`}
                     <span className="ml-2 uppercase tracking-[0.06em]">{e.sectionLabel}</span>
                   </p>
-                  <h3 className="mt-1 text-[19px] font-semibold">{e.title}</h3>
+                  <h3 className="mt-1 text-[18px] font-semibold">{e.title}</h3>
                   {(e.organization || e.subtitle) && (
                     <p className="text-sm text-muted">{e.organization ?? e.subtitle}</p>
                   )}
@@ -129,7 +127,7 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
           )}
         </section>
         <section id="profiles" aria-labelledby="profiles-h">
-          <h2 id="profiles-h" className="text-[24px] font-semibold">
+          <h2 id="profiles-h" className="text-[22px] font-semibold">
             Career lenses
           </h2>
           <p className="mt-1 text-sm text-muted">

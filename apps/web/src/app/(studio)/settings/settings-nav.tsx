@@ -14,7 +14,7 @@ const ITEMS = [
 export function SettingsNav() {
   const path = usePathname();
   return (
-    <nav aria-label="Settings sections" className="mt-4">
+    <nav aria-label="Settings sections" className="mt-6">
       <ul className="flex flex-wrap gap-x-1 gap-y-1 border-b hairline">
         {ITEMS.map((i) => {
           const current = path === i.href;
@@ -23,8 +23,8 @@ export function SettingsNav() {
               <Link
                 href={i.href}
                 aria-current={current ? 'page' : undefined}
-                className={`block px-3 py-2 text-sm hover:bg-surface ${
-                  current ? 'border-b-2 border-accent font-semibold' : 'text-muted'
+                className={`-mb-px block border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
+                  current ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'
                 }`}
               >
                 {i.label}

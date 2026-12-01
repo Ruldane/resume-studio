@@ -45,7 +45,7 @@ export default async function CandidateProfilePage({
     claimCounts: view.claimCounts,
   };
   return (
-    <div className="mx-auto max-w-[980px] px-4 sm:px-8 py-8 sm:py-12">
+    <div className="page page-narrow">
       <Crumbs
         items={[
           { label: 'Candidates', href: '/candidates' },

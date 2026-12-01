@@ -171,7 +171,7 @@ export function Atelier(p: AtelierProps) {
       <header className="flex flex-wrap items-end justify-between gap-3 border-b hairline pb-3">
         <div className="min-w-0">
           <p className="eyebrow">Design atelier</p>
-          <h1 className="font-display text-[28px] leading-[1.15]">{p.title}</h1>
+          <h1 className="page-title">{p.title}</h1>
           <p className="text-sm text-muted">
             Real content, real renderer. Changing the design never changes what the document says.
           </p>

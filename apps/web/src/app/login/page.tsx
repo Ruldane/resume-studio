@@ -24,7 +24,7 @@ export default async function LoginPage() {
 
         <div className="my-14 lg:my-0 max-w-[640px] rise">
           <p className="eyebrow mb-5">The evidence-led application workbench</p>
-          <h1 className="text-[40px] leading-[1.05] sm:text-[52px] font-semibold">
+          <h1 className="page-title">
             Every line on your resume, <em className="font-normal text-accent">accounted for.</em>
           </h1>
           <p className="mt-6 text-[17px] text-muted max-w-[52ch]">

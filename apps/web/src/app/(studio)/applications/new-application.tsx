@@ -57,11 +57,11 @@ export function NewApplication({
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-24px)] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto sheet p-6 shadow-[var(--shadow-paper)] rise">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-24px)] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto sheet p-6 shadow-[var(--shadow-pop)] rise">
           <div className="flex items-start justify-between">
             <div>
               <p className="eyebrow">For {candidateName}</p>
-              <Dialog.Title className="font-display text-[26px] font-semibold mt-1">
+              <Dialog.Title className="font-display text-[22px] font-semibold mt-1">
                 New application
               </Dialog.Title>
             </div>

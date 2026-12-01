@@ -159,3 +159,4 @@ interview simulator (English/French), spoken career interview (local transcripti
     "new evidence available — propose an update" action, never auto-edited). List of context documents with status
     (extracting / N facts to review / done), remove a document (retires its unconfirmed facts; confirmed facts stay
     unless the user retires them). Same over MCP (add_profile_document, list_profile_documents).
+    **Done 2026-12-01:** design overhaul shipped (tokens, shell, PageHeader, 20 pages; before/after screenshots in docs/screenshots/design-*.png; e2e 35/35 incl. axe light/dark).

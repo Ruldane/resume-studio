@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { ImportFlow } from '@/ui/skills/import-flow';
 
@@ -11,16 +12,13 @@ export default async function ImportSkillsPage() {
   const curated = await services.skills.curatedCatalog();
   const canWrite = actor.role !== 'viewer';
   return (
-    <div className="mx-auto max-w-[920px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page page-narrow">
       <Crumbs items={[{ label: 'Skills', href: '/skills' }, { label: 'Import' }]} />
-      <header className="border-b hairline pb-6">
-        <p className="eyebrow">Skill library</p>
-        <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Import skills</h1>
-        <p className="mt-2 max-w-[62ch] text-muted">
-          Preview first: see every skill, its license, scripts, requested permissions and audit findings, then
-          choose what to import. Scripts are never run and nothing is enabled automatically.
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="Skill library"
+        title="Import skills"
+        lede="Preview first: see every skill, its license, scripts, requested permissions and audit findings, then choose what to import. Scripts are never run and nothing is enabled automatically."
+      />
       {canWrite ? (
         <ImportFlow curated={curated} />
       ) : (

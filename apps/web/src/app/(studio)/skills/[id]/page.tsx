@@ -35,7 +35,7 @@ export default async function SkillPage({ params }: { params: Promise<{ id: stri
   const data = JSON.parse(JSON.stringify(skill)) as typeof skill;
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Skills', href: '/skills' }, { label: name }]} />
       <SkillWorkspace skill={data} scopes={scopes} canWrite={actor.role !== 'viewer'} />
     </div>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStudioContext } from '@/server/context';
+import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
 import { NewCandidate } from './new-candidate';
 
@@ -10,19 +11,14 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
   const { candidates, current } = await getStudioContext();
   const sp = await searchParams;
   return (
-    <div className="mx-auto max-w-[1100px] px-4 sm:px-8 py-8 sm:py-12">
+    <div className="page">
       <Crumbs items={[{ label: 'Candidates' }]} />
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b hairline pb-5">
-        <div>
-          <p className="eyebrow">Identities</p>
-          <h1 className="mt-2 text-[40px] font-semibold">Candidates</h1>
-          <p className="mt-2 text-sm text-muted max-w-[60ch]">
-            Each candidate is a separate career record. Search, drafting and exports only ever use the
-            selected candidate.
-          </p>
-        </div>
-        <NewCandidate defaultOpen={sp.new === '1'} />
-      </div>
+      <PageHeader
+        eyebrow="Identities"
+        title="Candidates"
+        lede="Each candidate is a separate career record. Search, drafting and exports only ever use the selected candidate."
+        actions={<NewCandidate defaultOpen={sp.new === '1'} />}
+      />
       <table className="w-full mt-2 text-sm">
         <caption className="sr-only">Candidates in this workspace</caption>
         <thead>
