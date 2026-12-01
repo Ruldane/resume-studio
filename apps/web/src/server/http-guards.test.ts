@@ -63,6 +63,8 @@ describe('rate-limit policy table', () => {
   it.each([
     ['POST', '/api/v1/auth/login', 'auth'],
     ['POST', '/api/v1/auth/demo', 'auth'],
+    ['POST', '/api/v1/auth/register', 'auth'],
+    ['POST', '/api/v1/auth/password', 'auth'],
     ['POST', '/api/v1/candidates/abc/sources', 'upload'],
     ['POST', '/api/v1/design/reconstruct', 'upload'],
     ['POST', '/api/v1/jobs', 'outbound_fetch'],

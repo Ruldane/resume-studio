@@ -1,3 +1,4 @@
+import { UserPlus } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -58,7 +59,7 @@ export default async function LoginPage() {
       <section className="flex items-center justify-center px-6 py-10 sm:px-12">
         <div className="w-full max-w-[380px]">
           <LoginForm needsSetup={needsSetup} demoEnabled={s.env.demoMode} />
-          {needsSetup && (
+          {needsSetup ? (
             <p className="mt-6 text-sm text-muted">
               First time here?{' '}
               <Link href="/setup" className="text-accent font-semibold underline underline-offset-4">
@@ -66,6 +67,29 @@ export default async function LoginPage() {
               </Link>
               .
             </p>
+          ) : (
+            <>
+              {s.auth.signupOpen() && (
+                <Link href="/register" className="btn btn-outline w-full mt-4">
+                  <UserPlus size={16} aria-hidden />
+                  Create an account
+                </Link>
+              )}
+              <details className="mt-6 text-sm text-muted">
+                <summary className="cursor-pointer font-semibold text-ink">Forgot your password?</summary>
+                <p className="mt-2">
+                  Passwords are reset on the machine that runs Resume Studio — no e-mail is sent. In the
+                  project folder, run:
+                </p>
+                <pre className="mt-2 overflow-x-auto rounded-md border hairline bg-surface-2 p-3 text-xs text-ink">
+                  docker compose exec web pnpm --filter @resume-studio/services reset-password -- --email
+                  you@example.com
+                </pre>
+                <p className="mt-2">
+                  It prints a temporary password once. Sign in with it, then change it in Settings → Account.
+                </p>
+              </details>
+            </>
           )}
         </div>
       </section>

@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "seed:demo": "tsx src/cli/seed-demo.ts"
+    "seed:demo": "tsx src/cli/seed-demo.ts",
+    "reset-password": "tsx src/cli/reset-password.ts"
   },
   "dependencies": {
     "@resume-studio/ai": "workspace:*",

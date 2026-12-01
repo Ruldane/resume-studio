@@ -23,7 +23,9 @@ export function clientKey(req: Request): string {
  * reviewed here. Policies are defined in @resume-studio/security.
  */
 export const PATH_LIMITS: ReadonlyArray<{ method: string; pattern: RegExp; policy: RoutePolicyName }> = [
-  { method: 'POST', pattern: /^\/api\/v1\/auth\/(login|setup|demo)$/, policy: 'auth' },
+  { method: 'POST', pattern: /^\/api\/v1\/auth\/(login|setup|demo|register)$/, policy: 'auth' },
+  // Password change verifies the current password: throttle guessing with a stolen session.
+  { method: 'POST', pattern: /^\/api\/v1\/auth\/password$/, policy: 'auth' },
   { method: 'POST', pattern: /^\/api\/v1\/candidates\/[^/]+\/sources$/, policy: 'upload' },
   { method: 'POST', pattern: /^\/api\/v1\/questions\/import-image$/, policy: 'upload' },
   // Profile documents: uploads, and a URL that is fetched on this explicit action.

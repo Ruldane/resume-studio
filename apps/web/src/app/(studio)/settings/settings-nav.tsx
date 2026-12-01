@@ -8,6 +8,7 @@ const ITEMS = [
   { href: '/settings/ai-routing', label: 'AI routing' },
   { href: '/settings/integrations', label: 'Integrations' },
   { href: '/settings/budget', label: 'Budget' },
+  { href: '/settings/account', label: 'Account' },
 ] as const;
 
 /** Section switcher shared by the settings pages. */

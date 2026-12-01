@@ -93,6 +93,8 @@ export * from './zip';
 export interface ServiceEnv {
   demoMode: boolean;
   bootstrapToken?: string;
+  /** "Create an account" on the sign-in page. Default on (local installs); set ALLOW_SIGNUP=false to close it. */
+  allowSignup?: boolean;
   storagePath: string;
 }
 
@@ -100,6 +102,7 @@ export function envFromProcess(): ServiceEnv {
   return {
     demoMode: (process.env.DEMO_MODE ?? 'true') === 'true',
     bootstrapToken: process.env.BOOTSTRAP_TOKEN || undefined,
+    allowSignup: (process.env.ALLOW_SIGNUP ?? 'true') !== 'false',
     storagePath: process.env.STORAGE_PATH || './.data/objects',
   };
 }

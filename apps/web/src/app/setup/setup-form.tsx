@@ -1,12 +1,21 @@
 'use client';
 
 import { LoaderCircle } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError } from '@/ui/feedback';
 
-export function SetupForm({ requireToken }: { requireToken: boolean }) {
+export function SetupForm({
+  requireToken,
+  endpoint = '/auth/setup',
+  submitLabel = 'Create workspace',
+}: {
+  requireToken: boolean;
+  endpoint?: '/auth/setup' | '/auth/register';
+  submitLabel?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +26,7 @@ export function SetupForm({ requireToken }: { requireToken: boolean }) {
     setError(null);
     setFieldErrors({});
     try {
-      await api('/auth/setup', {
+      await api(endpoint, {
         body: {
           displayName: form.get('displayName'),
           email: form.get('email'),
@@ -74,8 +83,14 @@ export function SetupForm({ requireToken }: { requireToken: boolean }) {
       {error && <InlineError>{error}</InlineError>}
       <button type="submit" className="btn btn-primary w-full" disabled={busy}>
         {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}
-        Create workspace
+        {submitLabel}
       </button>
+      <p className="pt-2 text-sm text-muted">
+        Already have an account?{' '}
+        <Link href="/login" className="text-accent font-semibold underline underline-offset-4">
+          Sign in
+        </Link>
+      </p>
     </form>
   );
 }
