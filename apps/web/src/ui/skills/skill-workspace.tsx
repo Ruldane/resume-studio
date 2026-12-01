@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice } from '@/ui/model-task-notice';
 import {
   type Finding,
   FindingList,
@@ -622,7 +623,7 @@ interface TestResult {
   };
   relevance: { selected: boolean; reason: string };
   contextPreview: { text: string; approxTokens: number; truncated: boolean };
-  ai: { status: string; summary: string };
+  ai: { status: string; summary: string; details?: { pendingModelTaskIds?: string[] } | null };
 }
 
 function Check({ ok, label, detail }: { ok: boolean; label: string; detail?: string }) {
@@ -745,6 +746,29 @@ function TestPanel({ skill, canWrite }: { skill: SkillDetail; canWrite: boolean 
           >
             {result.ai.summary}
           </Note>
+          {result.ai.details?.pendingModelTaskIds?.length ? (
+            <ModelTaskNotice
+              taskIds={result.ai.details.pendingModelTaskIds}
+              onDone={(o) => {
+                const ai = o?.ok ? (o.result as TestResult['ai'] | undefined) : undefined;
+                setResult((r) =>
+                  r
+                    ? {
+                        ...r,
+                        ai:
+                          ai && typeof ai.status === 'string'
+                            ? ai
+                            : {
+                                status: 'unavailable',
+                                summary:
+                                  o?.message ?? 'The AI evaluation did not complete. Run the checks again.',
+                              },
+                      }
+                    : r,
+                );
+              }}
+            />
+          ) : null}
           {result.audit.findings.length > 0 && (
             <details>
               <summary className="cursor-pointer text-sm font-semibold">

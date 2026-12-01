@@ -6,6 +6,10 @@
 import {
   type AdapterOptions,
   type CapabilityReport,
+  createModelAdapter,
+  type ModelAdapter,
+  type ModelEvent,
+  type ModelRequest,
   PROVIDER_TYPES,
   type ProviderConfig,
   ProviderError,
@@ -21,6 +25,8 @@ import { z } from 'zod';
 import type { Actor } from './actor';
 import { audit } from './audit';
 import { createBudgetService, type UsageEntry } from './budget';
+import { createModelRoutingService, decideRoute, type TaskClass } from './model-routing';
+import { createExternalAgentAdapter, createModelTaskStore, type ModelTaskStore } from './model-tasks';
 import { createGuardedProviderFetch } from './provider-fetch';
 
 export const MAX_PROVIDERS_PER_WORKSPACE = 20;
@@ -99,6 +105,48 @@ export interface ProviderDeps {
 
 export const providerAad = (id: string) => `provider:${id}`;
 
+export const EXTERNAL_AGENT_LABEL = 'External agent (MCP)';
+
+/**
+ * Where one model task goes (ADR-0011). Both kinds expose the same readiness fields so call sites keep one check:
+ * an external agent is always enabled, needs no provider consent (the user's own agent reads the data over a scoped
+ * MCP token) and can read images.
+ */
+export type ModelTarget =
+  | {
+      kind: 'api';
+      taskClass: TaskClass;
+      id: string;
+      label: string;
+      config: ProviderConfig;
+      enabled: boolean;
+      dataConsent: boolean;
+      supportsVision: boolean;
+    }
+  | {
+      kind: 'external_agent';
+      taskClass: TaskClass;
+      id: null;
+      label: string;
+      enabled: true;
+      dataConsent: true;
+      supportsVision: true;
+    };
+
+export interface ModelAdapterOptions {
+  workspaceId: string;
+  /** Usage label (`advisor`, `copilot`...). External tasks use it as their feature. */
+  source: string;
+  adapterOptions?: AdapterOptions;
+  /** Per-call config overrides for API targets (e.g. a step timeout). */
+  configOverride?: Partial<ProviderConfig>;
+  /**
+   * `wrapped` (default): the adapter checks the workspace budget before and records usage after every API call.
+   * `caller`: the caller does its own accounting (the run engine maps budget errors to step failures).
+   */
+  accounting?: 'wrapped' | 'caller';
+}
+
 export function createProviderService(db: Db, deps: ProviderDeps = {}) {
   let box: SecretBox | undefined;
   const getBox = () => {
@@ -108,6 +156,11 @@ export function createProviderService(db: Db, deps: ProviderDeps = {}) {
   const allowLocal = () => deps.allowLocalHosts ?? process.env.ALLOW_LOCAL_PROVIDER_HOSTS;
   const testLimiter = createRateLimiter({ capacity: 5, refillPerSec: 1 / 6 });
   const budget = createBudgetService(db, { now: deps.now });
+  const routing = createModelRoutingService(db);
+  const taskStore: ModelTaskStore = createModelTaskStore(db, {
+    now: deps.now,
+    recordUsage: (ws, entry) => budget.record(ws, entry),
+  });
   // Real provider traffic re-resolves the host on every request and never follows redirects (tests inject fetch).
   const guardedFetch = createGuardedProviderFetch({ allowLocalHosts: allowLocal });
   const runtimeOptions = (): AdapterOptions => ({
@@ -433,6 +486,107 @@ export function createProviderService(db: Db, deps: ProviderDeps = {}) {
 
     /** Records spent calls/tokens after a provider call (best effort, never throws). */
     recordModelUsage: (workspaceId: string, entry: UsageEntry) => budget.record(workspaceId, entry),
+
+    /** Workspace model routing (mode and per-class targets). Owner-only writes. */
+    routing,
+
+    /** Shared external-agent task store (operation contexts, replay). */
+    taskStore,
+
+    /**
+     * The one resolver every model-calling feature uses. An explicit provider id from a request wins except in
+     * `external_agent` mode, which never calls a provider. Throws `unavailable` when an API target does not exist.
+     */
+    async resolveForTask(
+      workspaceId: string,
+      taskClass: TaskClass,
+      explicitProviderId?: string | null,
+    ): Promise<ModelTarget> {
+      const decision = decideRoute(await routing.load(workspaceId), taskClass, explicitProviderId);
+      if (decision.kind === 'external_agent') {
+        return {
+          kind: 'external_agent',
+          taskClass,
+          id: null,
+          label: EXTERNAL_AGENT_LABEL,
+          enabled: true,
+          dataConsent: true,
+          supportsVision: true,
+        };
+      }
+      const p = await service.resolveRuntime(workspaceId, decision.providerId).catch((e: unknown) => {
+        if (
+          decision.providerId &&
+          !explicitProviderId &&
+          e instanceof DomainError &&
+          e.code === 'unavailable'
+        )
+          throw new DomainError(
+            'unavailable',
+            `The provider chosen for ${taskClass} tasks no longer exists. Update Settings > AI routing.`,
+          );
+        throw e;
+      });
+      return {
+        kind: 'api',
+        taskClass,
+        id: p.id,
+        label: p.label,
+        config: p.config,
+        enabled: p.enabled,
+        dataConsent: p.dataConsent,
+        supportsVision: p.config.supportsVision === true,
+      };
+    },
+
+    /**
+     * The adapter for a resolved target. API targets get a provider adapter that (by default) checks the workspace
+     * budget before and records usage after every call; external targets get the external-agent adapter, which
+     * spends no API budget and must run inside a resumable operation (see model-tasks.ts).
+     */
+    modelAdapterFor(target: ModelTarget, opts: ModelAdapterOptions): ModelAdapter {
+      if (target.kind === 'external_agent')
+        return createExternalAgentAdapter(taskStore, { taskClass: target.taskClass, feature: opts.source });
+      const inner = createModelAdapter(
+        { ...target.config, ...opts.configOverride },
+        { ...runtimeOptions(), ...opts.adapterOptions },
+      );
+      if (opts.accounting === 'caller') return inner;
+      const ws = opts.workspaceId;
+      const record = (calls: number, usage: { inputTokens?: number; outputTokens?: number }) =>
+        budget.record(ws, {
+          source: opts.source,
+          provider: inner.providerType,
+          model: inner.model,
+          calls,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+        });
+      return {
+        providerType: inner.providerType,
+        model: inner.model,
+        test: (signal) => inner.test(signal),
+        async generateText(request: ModelRequest, signal?: AbortSignal) {
+          await budget.assertAvailable(ws);
+          const r = await inner.generateText(request, signal);
+          await record(1, r.usage);
+          return r;
+        },
+        async generateStructured(request, schema, signal) {
+          await budget.assertAvailable(ws);
+          const r = await inner.generateStructured(request, schema, signal);
+          await record(r.calls, r.usage);
+          return r;
+        },
+        async *stream(request: ModelRequest, signal?: AbortSignal): AsyncGenerator<ModelEvent, void, void> {
+          await budget.assertAvailable(ws);
+          for await (const ev of inner.stream(request, signal)) {
+            if (ev.type === 'finish') await record(1, ev.usage);
+            yield ev;
+          }
+        },
+      };
+    },
 
     /** Adapter options shared with the run engine (fetch overrides in tests, local-host allowlist). */
     adapterOptions(): AdapterOptions {

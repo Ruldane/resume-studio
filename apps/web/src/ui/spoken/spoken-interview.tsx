@@ -31,7 +31,7 @@ export interface Capabilities {
   limits: { maxAudioBytes: number };
 }
 export interface ExtractionInfo {
-  state: 'none' | 'queued' | 'running' | 'done' | 'unavailable' | 'failed';
+  state: 'none' | 'queued' | 'running' | 'awaiting_agent' | 'done' | 'unavailable' | 'failed';
   message?: string;
   proposed?: number;
   linked?: number;
@@ -121,6 +121,7 @@ const EXTRACTION_TEXT: Record<ExtractionInfo['state'], string> = {
   none: 'Not started',
   queued: 'Waiting for the background worker',
   running: 'Reading the transcript',
+  awaiting_agent: 'Waiting for your external agent (Claude Code or Codex)',
   done: 'Finished',
   unavailable: 'Not available',
   failed: 'Failed',
@@ -388,7 +389,8 @@ function SessionPanel({
   }, [id]);
 
   // Transcription and extraction run in the background worker: poll while something is waiting.
-  const waiting = view.pendingAudio > 0 || ['queued', 'running'].includes(view.session.extraction.state);
+  const waiting =
+    view.pendingAudio > 0 || ['queued', 'running', 'awaiting_agent'].includes(view.session.extraction.state);
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(reload, 2500);
@@ -1093,7 +1095,7 @@ function SavedView({
           <p role="status" className="text-sm">
             <span className="eyebrow mr-2">Extraction</span>
             {EXTRACTION_TEXT[ex.state]}
-            {(ex.state === 'queued' || ex.state === 'running') && (
+            {(ex.state === 'queued' || ex.state === 'running' || ex.state === 'awaiting_agent') && (
               <LoaderCircle size={14} className="ml-1.5 inline animate-spin" aria-hidden />
             )}
           </p>
@@ -1146,7 +1148,12 @@ function SavedView({
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              disabled={busy !== null || ex.state === 'queued' || ex.state === 'running'}
+              disabled={
+                busy !== null ||
+                ex.state === 'queued' ||
+                ex.state === 'running' ||
+                ex.state === 'awaiting_agent'
+              }
               onClick={() =>
                 void act(
                   'extract',

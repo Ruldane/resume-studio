@@ -3,9 +3,10 @@
 import { Check, ClipboardCopy, LoaderCircle, MessagesSquare, Play, Send } from 'lucide-react';
 import Link from 'next/link';
 import { type KeyboardEvent, useId, useState } from 'react';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, pendingModelTasks } from '@/lib/api';
 import { Chip, errorText, useApiData } from '@/ui/copilot/common';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice } from '@/ui/model-task-notice';
 
 type Lang = 'en' | 'fr';
 type Status = 'strong' | 'partial' | 'weak';
@@ -334,6 +335,8 @@ export function PracticeInterview({ applicationId, canWrite }: { applicationId: 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; noProvider: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Work waiting for an external agent (ADR-0011), and what to reload once it is done. */
+  const [waiting, setWaiting] = useState<{ ids: string[]; after: () => Promise<void> } | null>(null);
 
   const fail = (e: unknown, fallback: string) =>
     setError({
@@ -341,54 +344,86 @@ export function PracticeInterview({ applicationId, canWrite }: { applicationId: 
       noProvider: e instanceof ApiError && e.code === 'unavailable',
     });
 
-  async function run(label: string, fn: () => Promise<void>) {
+  async function run(label: string, fn: () => Promise<void>, after?: () => Promise<void>) {
     setBusy(label);
     setError(null);
     setNotice(null);
     try {
       await fn();
     } catch (e) {
-      fail(e, 'That did not work. Try again.');
+      const ids = pendingModelTasks(e);
+      if (ids && after) setWaiting({ ids, after });
+      else fail(e, 'That did not work. Try again.');
     } finally {
       setBusy(null);
     }
   }
   const reloadSession = async (id: string) => setSession(await api<Session>(`/interview-sessions/${id}`));
+  /** After an external agent planned a session, open the newest active one. */
+  const openNewest = async () => {
+    const view = await api<ListView>(`/applications/${applicationId}/interview-sessions`);
+    await list.reload();
+    const latest = view.items.find((i) => i.status === 'active');
+    if (latest) await reloadSession(latest.id);
+  };
 
   const start = () =>
-    run('start', async () => {
-      setSession(
-        await api<Session>(`/applications/${applicationId}/interview-sessions`, {
-          body: { language, length, focus },
-        }),
-      );
-      setAnswer('');
-      await list.reload();
-    });
+    run(
+      'start',
+      async () => {
+        setSession(
+          await api<Session>(`/applications/${applicationId}/interview-sessions`, {
+            body: { language, length, focus },
+          }),
+        );
+        setAnswer('');
+        await list.reload();
+      },
+      openNewest,
+    );
   const open = (id: string) => run('open', () => reloadSession(id));
   const submit = () => {
     if (!session || !answer.trim()) return;
-    void run('answer', async () => {
-      const r = await api<{ notice: string | null }>(`/interview-sessions/${session.id}/answer`, {
-        body: { answer },
-      });
-      setAnswer('');
-      setNotice(r.notice);
-      await reloadSession(session.id);
-    });
+    void run(
+      'answer',
+      async () => {
+        const id = session.id;
+        const r = await api<{ notice: string | null; pendingTaskIds?: string[] }>(
+          `/interview-sessions/${id}/answer`,
+          { body: { answer } },
+        );
+        setAnswer('');
+        if (r.pendingTaskIds?.length) setWaiting({ ids: r.pendingTaskIds, after: () => reloadSession(id) });
+        else setNotice(r.notice);
+        await reloadSession(id);
+      },
+      session ? () => reloadSession(session.id) : undefined,
+    );
+  };
+  const afterSession = async () => {
+    if (session) await reloadSession(session.id);
+    await list.reload();
   };
   const end = (abandon: boolean) =>
-    run('end', async () => {
-      if (!session) return;
-      setSession(await api<Session>(`/interview-sessions/${session.id}/end`, { body: { abandon } }));
-      await list.reload();
-    });
+    run(
+      'end',
+      async () => {
+        if (!session) return;
+        setSession(await api<Session>(`/interview-sessions/${session.id}/end`, { body: { abandon } }));
+        await list.reload();
+      },
+      afterSession,
+    );
   const retryNext = () =>
-    run('next', async () => {
-      if (!session) return;
-      await api(`/interview-sessions/${session.id}/next`, { body: {} });
-      await reloadSession(session.id);
-    });
+    run(
+      'next',
+      async () => {
+        if (!session) return;
+        await api(`/interview-sessions/${session.id}/next`, { body: {} });
+        await reloadSession(session.id);
+      },
+      afterSession,
+    );
   const propose = (position: number, index: number) =>
     run('propose', async () => {
       if (!session) return;
@@ -421,6 +456,17 @@ export function PracticeInterview({ applicationId, canWrite }: { applicationId: 
         </p>
       </div>
 
+      {waiting && (
+        <ModelTaskNotice
+          taskIds={waiting.ids}
+          onDone={(o) => {
+            const after = waiting.after;
+            setWaiting(null);
+            if (o && !o.ok && o.message) setError({ message: o.message, noProvider: false });
+            void after();
+          }}
+        />
+      )}
       {error &&
         (error.noProvider ? (
           <Note tone="warning" title="No AI provider is connected">

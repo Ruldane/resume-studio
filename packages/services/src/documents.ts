@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
+  applications,
   artifacts,
+  careerProfiles,
   type Db,
   type DbOrTx,
   documents,
   documentVersions,
   evaluations,
+  jobs,
   proposals,
 } from '@resume-studio/db';
 import {
@@ -40,7 +43,14 @@ import {
 } from '@resume-studio/renderer';
 import { and, desc, eq, isNull, max } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import {
+  type Actor,
+  candidateInScope,
+  requireScope,
+  requireUserOrScope,
+  requireWriteOrAnyScope,
+  requireWriteOrScope,
+} from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import { type ObjectStorage, storageKeys } from './storage';
@@ -54,6 +64,9 @@ function assertNoBlockers(content: AnyDocument, action: string) {
     });
   }
 }
+
+/** Documents are created by document tools and, for an application's resume or letter, by application tools. */
+const DOCUMENT_CREATE_SCOPES = ['documents:write', 'applications:write'] as const;
 
 export const CreateDocumentInput = z.object({
   candidateId: z.uuid(),
@@ -86,7 +99,91 @@ export type ExportFormat = z.infer<typeof ExportFormat>;
 
 type DocRow = typeof documents.$inferSelect;
 
+export type DocumentTypeFilter = 'master' | 'tailored' | 'letter';
+export type DocumentStatusFilter = DocRow['status'];
+
+export interface DocumentListRow {
+  id: string;
+  candidateId: string;
+  applicationId: string | null;
+  kind: DocRow['kind'];
+  title: string;
+  isMaster: boolean;
+  baseDocumentId: string | null;
+  status: DocRow['status'];
+  draftRevision: number;
+  updatedAt: Date;
+  /** Linked application's job, when the document belongs to an application. */
+  jobTitle: string | null;
+  company: string | null;
+  /** Career lens (profile) of the linked application. */
+  profileId: string | null;
+  profileTitle: string | null;
+}
+
+export function documentType(r: Pick<DocumentListRow, 'kind' | 'isMaster'>): DocumentTypeFilter {
+  return r.kind === 'letter' ? 'letter' : r.isMaster ? 'master' : 'tailored';
+}
+
+/** "Job title @ company", tolerating a missing half; null when the document is not linked to an application. */
+export function applicationLabel(r: Pick<DocumentListRow, 'applicationId' | 'jobTitle' | 'company'>) {
+  if (!r.applicationId) return null;
+  const t = r.jobTitle?.trim();
+  const c = r.company?.trim();
+  return t && c ? `${t} @ ${c}` : t || c || 'Untitled application';
+}
+
+function matchesFilter(
+  r: DocumentListRow,
+  f: {
+    applicationId?: string | undefined;
+    type?: DocumentTypeFilter | undefined;
+    status?: DocumentStatusFilter | undefined;
+    profileId?: string | undefined;
+  },
+) {
+  return (
+    (!f.applicationId || r.applicationId === f.applicationId) &&
+    (!f.type || documentType(r) === f.type) &&
+    (!f.status || r.status === f.status) &&
+    (!f.profileId || r.profileId === f.profileId)
+  );
+}
+
 export function createDocumentService(db: Db, storage: ObjectStorage) {
+  async function listRows(actor: Actor, candidateId?: string, applicationId?: string) {
+    const rows: DocumentListRow[] = await db
+      .select({
+        id: documents.id,
+        candidateId: documents.candidateId,
+        applicationId: documents.applicationId,
+        kind: documents.kind,
+        title: documents.title,
+        isMaster: documents.isMaster,
+        baseDocumentId: documents.baseDocumentId,
+        status: documents.status,
+        draftRevision: documents.draftRevision,
+        updatedAt: documents.updatedAt,
+        jobTitle: jobs.title,
+        company: jobs.company,
+        profileId: careerProfiles.id,
+        profileTitle: careerProfiles.title,
+      })
+      .from(documents)
+      .leftJoin(applications, eq(applications.id, documents.applicationId))
+      .leftJoin(jobs, eq(jobs.id, applications.jobId))
+      .leftJoin(careerProfiles, eq(careerProfiles.id, applications.primaryProfileId))
+      .where(
+        and(
+          eq(documents.workspaceId, actor.workspaceId),
+          candidateId ? eq(documents.candidateId, candidateId) : undefined,
+          applicationId ? eq(documents.applicationId, applicationId) : undefined,
+        ),
+      )
+      .orderBy(desc(documents.updatedAt));
+    return rows.filter((r) => candidateInScope(actor, r.candidateId));
+  }
+
   async function load(tx: DbOrTx, actor: Actor, id: string): Promise<DocRow> {
     if (!z.uuid().safeParse(id).success) throw new DomainError('not_found', 'Document not found.');
     const [row] = await tx
@@ -145,35 +242,114 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
   }
 
   const service = {
-    async list(actor: Actor, filter: { candidateId?: string; applicationId?: string } = {}) {
+    /**
+     * Lists documents, newest update first. Filters are optional and additive: `type` (master resume, tailored resume,
+     * cover letter), `status`, `applicationId` and `profileId` (the career lens of the linked application).
+     */
+    async list(
+      actor: Actor,
+      filter: {
+        candidateId?: string;
+        applicationId?: string;
+        type?: DocumentTypeFilter;
+        status?: DocumentStatusFilter;
+        profileId?: string;
+      } = {},
+    ) {
       if (filter.candidateId) await loadCandidate(db, actor, filter.candidateId);
-      const rows = await db
-        .select({
-          id: documents.id,
-          candidateId: documents.candidateId,
-          applicationId: documents.applicationId,
-          kind: documents.kind,
-          title: documents.title,
-          isMaster: documents.isMaster,
-          baseDocumentId: documents.baseDocumentId,
-          status: documents.status,
-          draftRevision: documents.draftRevision,
-          updatedAt: documents.updatedAt,
-        })
-        .from(documents)
-        .where(
-          and(
-            eq(documents.workspaceId, actor.workspaceId),
-            filter.candidateId ? eq(documents.candidateId, filter.candidateId) : undefined,
-            filter.applicationId ? eq(documents.applicationId, filter.applicationId) : undefined,
+      const rows = await listRows(actor, filter.candidateId, filter.applicationId);
+      return rows.filter((r) => matchesFilter(r, filter));
+    },
+
+    /**
+     * Document drawer listing: filtered items plus per-option counts. Each facet counts documents matching all
+     * the other active filters, so an option's number is what selecting it would show.
+     */
+    async browse(
+      actor: Actor,
+      input: {
+        candidateId: string;
+        applicationId?: string;
+        type?: DocumentTypeFilter;
+        status?: DocumentStatusFilter;
+        profileId?: string;
+      },
+    ) {
+      await loadCandidate(db, actor, input.candidateId);
+      const all = await listRows(actor, input.candidateId);
+      const sel = {
+        applicationId: input.applicationId,
+        type: input.type,
+        status: input.status,
+        profileId: input.profileId,
+      };
+      const without = (k: keyof typeof sel) =>
+        all.filter((r) => matchesFilter(r, { ...sel, [k]: undefined }));
+      const types = without('type');
+      const statuses = without('status');
+      const apps = without('applicationId');
+      const lenses = without('profileId');
+      const count = <T>(rows: T[], f: (r: T) => boolean) => rows.filter(f).length;
+      const group = (
+        rows: DocumentListRow[],
+        key: (r: DocumentListRow) => string | null,
+        label: (r: DocumentListRow) => string,
+      ) => {
+        const m = new Map<string, { id: string; label: string; count: number }>();
+        for (const r of rows) {
+          const id = key(r);
+          if (!id) continue;
+          const e = m.get(id) ?? { id, label: label(r), count: 0 };
+          e.count++;
+          m.set(id, e);
+        }
+        return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
+      };
+      // Selected options with zero matches must stay visible so the filter can be cleared in place.
+      const withSelected = (
+        opts: { id: string; label: string; count: number }[],
+        id: string | undefined,
+        label: (r: DocumentListRow) => string,
+        key: (r: DocumentListRow) => string | null,
+      ) => {
+        if (!id || opts.some((o) => o.id === id)) return opts;
+        const src = all.find((r) => key(r) === id);
+        return src ? [...opts, { id, label: label(src), count: 0 }] : opts;
+      };
+      const appLabel = (r: DocumentListRow) => applicationLabel(r) ?? 'Application';
+      const lensLabel = (r: DocumentListRow) => r.profileTitle ?? 'Lens';
+      return {
+        items: all.filter((r) => matchesFilter(r, sel)),
+        total: all.length,
+        facets: {
+          type: {
+            master: count(types, (r) => documentType(r) === 'master'),
+            tailored: count(types, (r) => documentType(r) === 'tailored'),
+            letter: count(types, (r) => documentType(r) === 'letter'),
+          },
+          status: {
+            draft: count(statuses, (r) => r.status === 'draft'),
+            approved: count(statuses, (r) => r.status === 'approved'),
+            archived: count(statuses, (r) => r.status === 'archived'),
+          },
+          applications: withSelected(
+            group(apps, (r) => r.applicationId, appLabel),
+            input.applicationId,
+            appLabel,
+            (r) => r.applicationId,
           ),
-        )
-        .orderBy(desc(documents.updatedAt));
-      return rows.filter((r) => candidateInScope(actor, r.candidateId));
+          lenses: withSelected(
+            group(lenses, (r) => r.profileId, lensLabel),
+            input.profileId,
+            lensLabel,
+            (r) => r.profileId,
+          ),
+        },
+      };
     },
 
     async create(actor: Actor, input: z.input<typeof CreateDocumentInput>) {
-      requireWrite(actor);
+      requireWriteOrAnyScope(actor, DOCUMENT_CREATE_SCOPES);
       const data = CreateDocumentInput.parse(input);
       await loadCandidate(db, actor, data.candidateId);
       if (data.content.candidateId !== data.candidateId || data.content.kind !== data.kind) {
@@ -216,7 +392,7 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
 
     /** Autosave target. Optimistic concurrency: stale revision → 409 stale_revision. */
     async saveDraft(actor: Actor, id: string, input: z.input<typeof SaveDraftInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       const data = SaveDraftInput.parse(input);
       const cur = await load(db, actor, id);
       assertSameCandidate(cur, data.content);
@@ -248,14 +424,14 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
     },
 
     async rename(actor: Actor, id: string, title: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       await load(db, actor, id);
       const t = z.string().trim().min(1).max(160).parse(title);
       await db.update(documents).set({ title: t, updatedAt: new Date() }).where(eq(documents.id, id));
     },
 
     async saveVersion(actor: Actor, id: string, label?: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       return db.transaction(async (tx) => {
         const doc = await load(tx, actor, id);
         return snapshot(tx, actor, doc, 'Saved version', { label: label?.slice(0, 120) || 'Saved version' });
@@ -298,7 +474,7 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
 
     /** Restore creates a new revision; history is never rewritten (§11.3). */
     async restore(actor: Actor, id: string, versionId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       return db.transaction(async (tx) => {
         const doc = await load(tx, actor, id);
         const [v] = await tx
@@ -374,9 +550,7 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
      * Rejected operations never touch the base. Stale → 409 with rebase hint.
      */
     async resolveProposal(actor: Actor, proposalId: string, input: z.input<typeof ResolveProposalInput>) {
-      requireWrite(actor);
-      if (actor.kind !== 'user')
-        throw new DomainError('forbidden', 'Only a signed-in user can accept or reject proposals.');
+      requireUserOrScope(actor, 'approve');
       const data = ResolveProposalInput.parse(input);
       return db.transaction(async (tx) => {
         const [p] = await tx
@@ -456,8 +630,7 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
      * layout check blocks approval. Returns the immutable approved version id.
      */
     async approve(actor: Actor, id: string, revision: number) {
-      requireWrite(actor);
-      if (actor.kind !== 'user') throw new DomainError('forbidden', 'Approval requires a signed-in user.');
+      requireUserOrScope(actor, 'approve');
       const doc = await this.get(actor, id);
       if (doc.draftRevision !== revision)
         throw new DomainError('stale_revision', 'Approve the latest revision.');
@@ -510,6 +683,8 @@ export function createDocumentService(db: Db, storage: ObjectStorage) {
       id: string,
       opts: { format: ExportFormat; final: boolean; company?: string; role?: string },
     ) {
+      // A token may render drafts with `render:draft`; a FINAL file needs its own scope (approval is checked below).
+      if (opts.final && actor.kind === 'mcp_token') requireScope(actor, 'export:final');
       const doc = await this.get(actor, id);
       const content = doc.content;
       let versionId: string | null = null;

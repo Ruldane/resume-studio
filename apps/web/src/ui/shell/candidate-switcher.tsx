@@ -3,7 +3,8 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronsUpDown, Plus, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { switchDestination } from './candidate-sync';
 
 export interface CandidateOption {
   id: string;
@@ -20,11 +21,15 @@ export function setCandidateCookie(id: string) {
 export function CandidateSwitcher({
   candidates,
   currentId,
+  viewedId = null,
 }: {
   candidates: CandidateOption[];
   currentId: string | null;
+  /** Set when the open page belongs to one candidate: choosing another candidate then leaves that page. */
+  viewedId?: string | null;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const current = candidates.find((c) => c.id === currentId);
 
   return (
@@ -52,7 +57,9 @@ export function CandidateSwitcher({
               key={c.id}
               onSelect={() => {
                 setCandidateCookie(c.id);
-                router.refresh();
+                const to = switchDestination({ pathname, viewedId, newId: c.id });
+                if (to) router.push(to);
+                else router.refresh();
               }}
               className="flex items-start gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[highlighted]:bg-accent-soft cursor-pointer"
             >

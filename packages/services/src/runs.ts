@@ -11,7 +11,6 @@
  */
 import {
   type AdapterOptions,
-  createModelAdapter,
   type DraftOperation,
   getOperationContract,
   type OperationContract,
@@ -23,6 +22,7 @@ import {
 import {
   type Db,
   type DbOrTx,
+  modelTasks,
   proposals,
   runEvents,
   runSteps,
@@ -32,7 +32,9 @@ import {
 } from '@resume-studio/db';
 import {
   DomainError,
+  isModelTaskPending,
   POLICY_VERSION,
+  pendingTaskIds,
   RUN_LIMITS,
   type RunEventType,
   type RunState,
@@ -47,13 +49,14 @@ import {
   type HostPermission,
   isHostPermission,
 } from '@resume-studio/skills';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Actor, candidateInScope, requireWrite } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import { MCP_READ_PERMISSION } from './mcp-connections';
-import type { ProviderService } from './providers';
+import type { TaskClass } from './model-routing';
+import { EXTERNAL_AGENT_LABEL, type ModelTarget, type ProviderService } from './providers';
 import {
   extractRequirementsOutput,
   factReview,
@@ -168,6 +171,17 @@ const Snapshot = z.object({
   workflowVersionId: z.string().nullable(),
   /** Bounded concurrency for independent model/review steps (workflow policy). 1 = strictly sequential. */
   maxConcurrency: z.number().int().min(1).max(4).default(1),
+  /**
+   * Model routing frozen at creation (ADR-0011): which task classes run through the external agent, and the API
+   * provider for review steps when it differs from `provider` (drafting). Older runs default to API only.
+   */
+  external: z
+    .object({ drafting: z.boolean(), review: z.boolean() })
+    .default({ drafting: false, review: false }),
+  reviewProvider: z
+    .object({ id: z.string(), label: z.string(), providerType: z.string(), model: z.string() })
+    .nullable()
+    .default(null),
 });
 type Snapshot = z.infer<typeof Snapshot>;
 
@@ -240,7 +254,14 @@ interface StepOutcome {
 
 export type ProcessOutcome =
   | {
-      status: 'completed' | 'awaiting_input' | 'retry_scheduled' | 'step_failed' | 'cancelled' | 'replayed';
+      status:
+        | 'completed'
+        | 'awaiting_input'
+        | 'awaiting_model'
+        | 'retry_scheduled'
+        | 'step_failed'
+        | 'cancelled'
+        | 'replayed';
       runId: string;
       nodeId: string;
       attempt: number;
@@ -481,11 +502,36 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     throw new Error('scheduleNext did not converge');
   }
 
+  /** Waiting external-agent tasks of a run are cancelled with it (an agent can no longer answer them). */
+  async function cancelModelTasks(tx: DbOrTx, runId: string, message: string) {
+    await tx
+      .update(modelTasks)
+      .set({
+        status: 'cancelled',
+        settledAt: now(),
+        outcome: { ok: false, code: 'cancelled', message },
+        updatedAt: now(),
+      })
+      .where(
+        and(
+          isNull(modelTasks.settledAt),
+          inArray(modelTasks.status, ['pending', 'submitted']),
+          sql`${modelTasks.origin}->>'runId' = ${runId}`,
+        ),
+      );
+  }
+
   async function finalizeCancel(tx: DbOrTx, run: RunRow, taskId?: string, reason = 'user') {
+    await cancelModelTasks(tx, run.id, 'The run was cancelled.');
     await tx
       .update(runSteps)
       .set({ state: 'cancelled', finishedAt: now() })
-      .where(and(eq(runSteps.runId, run.id), inArray(runSteps.state, ['running', 'awaiting_input'])));
+      .where(
+        and(
+          eq(runSteps.runId, run.id),
+          inArray(runSteps.state, ['running', 'awaiting_input', 'awaiting_model']),
+        ),
+      );
     await tx.update(runs).set({ state: 'cancelled', finishedAt: now() }).where(eq(runs.id, run.id));
     await cancelOpenTasks(tx, run.id);
     await appendEvent(tx, run, 'run.cancelled', null, { reason });
@@ -632,43 +678,69 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         `The model-call budget (${budget.maxModelCalls}) for this run is used up.`,
       );
     }
-    // Workspace-level cap (daily/monthly), checked before every provider call; the per-run cap above is separate.
-    await deps.providers.assertModelBudget(c.run.workspaceId).catch((e: unknown) => {
-      throw new StepFailure(
-        'budget_exceeded',
-        e instanceof Error ? e.message : 'The model budget is used up.',
-      );
-    });
     // A step may name its own provider (explicit workflow configuration, validated at save time); otherwise the
-    // run's pinned provider is used. There is never an automatic fallback to another provider.
+    // run's frozen routing is used: the external agent, or the pinned provider of the step's task class. There is
+    // never an automatic fallback to another provider.
     const overrideId = c.node.providerId;
-    if (!overrideId && !c.snap.provider)
-      throw new StepFailure('provider_unavailable', 'This run has no AI provider.');
-    const provider = await deps.providers
-      .resolveRuntime(c.run.workspaceId, overrideId ?? c.snap.provider!.id)
-      .catch(() => {
+    const taskClass: TaskClass = c.node.kind === 'review' ? 'review' : 'drafting';
+    const external = !overrideId && c.snap.external[taskClass];
+    const pinned = taskClass === 'review' ? (c.snap.reviewProvider ?? c.snap.provider) : c.snap.provider;
+    let target: ModelTarget;
+    if (external) {
+      target = {
+        kind: 'external_agent',
+        taskClass,
+        id: null,
+        label: EXTERNAL_AGENT_LABEL,
+        enabled: true,
+        dataConsent: true,
+        supportsVision: true,
+      };
+    } else {
+      // Workspace-level cap (daily/monthly), checked before every provider call; the per-run cap above is separate.
+      await deps.providers.assertModelBudget(c.run.workspaceId).catch((e: unknown) => {
         throw new StepFailure(
-          'provider_changed',
-          overrideId
-            ? 'The provider chosen for this step no longer exists. Edit the workflow step.'
-            : 'The provider used by this run no longer exists. Start a new run with the current provider.',
+          'budget_exceeded',
+          e instanceof Error ? e.message : 'The model budget is used up.',
         );
       });
-    if (!provider.enabled)
-      throw new StepFailure('provider_changed', 'The provider for this run is disabled.');
-    if (!provider.dataConsent) {
-      throw new StepFailure('consent_required', 'Data sharing is not enabled for this provider.');
-    }
-    if (
-      !overrideId &&
-      c.snap.provider &&
-      (provider.config.model !== c.snap.provider.model ||
-        provider.config.providerType !== c.snap.provider.providerType)
-    ) {
-      throw new StepFailure(
-        'provider_changed',
-        'The provider model changed after this run started. Start a new run to use the new configuration.',
-      );
+      if (!overrideId && !pinned)
+        throw new StepFailure('provider_unavailable', 'This run has no AI provider.');
+      const provider = await deps.providers
+        .resolveRuntime(c.run.workspaceId, overrideId ?? pinned!.id)
+        .catch(() => {
+          throw new StepFailure(
+            'provider_changed',
+            overrideId
+              ? 'The provider chosen for this step no longer exists. Edit the workflow step.'
+              : 'The provider used by this run no longer exists. Start a new run with the current provider.',
+          );
+        });
+      if (!provider.enabled)
+        throw new StepFailure('provider_changed', 'The provider for this run is disabled.');
+      if (!provider.dataConsent) {
+        throw new StepFailure('consent_required', 'Data sharing is not enabled for this provider.');
+      }
+      if (
+        !overrideId &&
+        pinned &&
+        (provider.config.model !== pinned.model || provider.config.providerType !== pinned.providerType)
+      ) {
+        throw new StepFailure(
+          'provider_changed',
+          'The provider model changed after this run started. Start a new run to use the new configuration.',
+        );
+      }
+      target = {
+        kind: 'api',
+        taskClass,
+        id: provider.id,
+        label: provider.label,
+        config: provider.config,
+        enabled: provider.enabled,
+        dataConsent: provider.dataConsent,
+        supportsVision: provider.config.supportsVision === true,
+      };
     }
 
     const events: BufferedEvent[] = [];
@@ -744,14 +816,41 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       answers,
     });
 
-    const adapter = createModelAdapter(
-      {
-        ...provider.config,
-        timeoutMs: Math.min(provider.config.timeoutMs ?? RUN_LIMITS.modelCallTimeoutMs, c.node.timeoutMs),
+    // The run engine does its own accounting (budget errors become step failures; usage goes into the run).
+    const adapter = deps.providers.modelAdapterFor(target, {
+      workspaceId: c.run.workspaceId,
+      source: 'run',
+      accounting: 'caller',
+      adapterOptions: { ...deps.adapterOptions, now: () => now().getTime() },
+      ...(target.kind === 'api' && {
+        configOverride: {
+          timeoutMs: Math.min(target.config.timeoutMs ?? RUN_LIMITS.modelCallTimeoutMs, c.node.timeoutMs),
+        },
+      }),
+    });
+    const req = {
+      system: prompt.system,
+      prompt: prompt.prompt,
+      task: {
+        contract: `${contract.operation}@${contract.version}`,
+        purpose: `${contract.title} (run step "${c.node.label ?? c.node.id}")`,
       },
-      { ...deps.providers.adapterOptions(), ...deps.adapterOptions, now: () => now().getTime() },
-    );
-    const req = { system: prompt.system, prompt: prompt.prompt };
+    };
+    // External agent: the call is one replayable operation keyed by run, step and attempt. A missing output throws
+    // `model_task_pending`, which parks the step in `awaiting_model` (see processClaimed) until the agent submits.
+    const call = <T>(fn: () => Promise<T>): Promise<T> =>
+      external
+        ? deps.providers.taskStore.runOperation(
+            {
+              actor: workerActor(c.run),
+              candidateId: c.run.candidateId,
+              key: `run:${c.run.id}:${c.node.id}:${c.attempt}`,
+              feature: 'run',
+              origin: { kind: 'run', runId: c.run.id, nodeId: c.node.id, attempt: c.attempt },
+            },
+            fn,
+          )
+        : fn();
     let output: unknown;
     let tokens: { inputTokens?: number; outputTokens?: number };
     let calls = 1;
@@ -759,12 +858,12 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     let latencyMs: number;
     let proposal: StepOutcome['proposal'];
     if (contract.outputMode === 'text') {
-      const r = await adapter.generateText(req, c.signal);
+      const r = await call(() => adapter.generateText(req, c.signal));
       output = { text: r.text };
       tokens = r.usage;
       latencyMs = r.latencyMs;
     } else {
-      const r = await adapter.generateStructured(req, contract.outputSchema, c.signal);
+      const r = await call(() => adapter.generateStructured(req, contract.outputSchema, c.signal));
       output = r.value;
       tokens = r.usage;
       calls = r.calls;
@@ -789,14 +888,16 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         };
       }
     }
-    await deps.providers.recordModelUsage(c.run.workspaceId, {
-      source: 'run',
-      provider: adapter.providerType,
-      model: adapter.model,
-      calls,
-      inputTokens: tokens.inputTokens,
-      outputTokens: tokens.outputTokens,
-    });
+    // External-agent calls are recorded (calls only, no API budget) when their output is consumed.
+    if (!external)
+      await deps.providers.recordModelUsage(c.run.workspaceId, {
+        source: 'run',
+        provider: adapter.providerType,
+        model: adapter.model,
+        calls,
+        inputTokens: tokens.inputTokens,
+        outputTokens: tokens.outputTokens,
+      });
     return {
       output,
       model: adapter.model,
@@ -812,7 +913,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       proposal,
       metrics: {
         provider: adapter.providerType,
-        providerLabel: provider.label,
+        providerLabel: target.label,
         model: adapter.model,
         latencyMs,
         calls,
@@ -1225,6 +1326,55 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     });
   }
 
+  /**
+   * A model step waits for an external agent: no failure, no retry attempt spent, lease released. The step row and
+   * the run move to `awaiting_model`; submitting the task re-queues the same attempt (continueAfterModelTask).
+   */
+  async function commitAwaitingModel(
+    claimed: ClaimResult,
+    workerId: string,
+    run0: RunRow,
+    node: WorkflowNode,
+    attempt: number,
+    taskIds: string[],
+  ): Promise<ProcessOutcome> {
+    return db.transaction(async (tx) => {
+      await queue.assertLease(tx, claimed.task.id, workerId);
+      const run = await lockRun(tx, run0.id);
+      if (!run) throw new LeaseLostError();
+      if (run.state === 'cancel_requested') {
+        await finalizeCancel(tx, run, claimed.task.id);
+        return { status: 'cancelled', runId: run.id, nodeId: node.id, attempt };
+      }
+      if (TERMINAL.has(run.state)) {
+        await queue.complete(tx, claimed.task.id, { noop: run.state });
+        return { status: 'noop', runId: run.id, nodeId: node.id, attempt };
+      }
+      const changed = await tx
+        .update(runSteps)
+        .set({ state: 'awaiting_model' })
+        .where(
+          and(
+            eq(runSteps.runId, run.id),
+            eq(runSteps.nodeId, node.id),
+            eq(runSteps.attempt, attempt),
+            eq(runSteps.state, 'running'),
+          ),
+        )
+        .returning({ id: runSteps.id });
+      await tx.update(runs).set({ state: 'awaiting_model' }).where(eq(runs.id, run.id));
+      if (changed.length > 0)
+        await appendEvent(tx, run, 'model.waiting', node.id, {
+          attempt,
+          taskIds,
+          message:
+            'Waiting for your external agent: ask Claude Code or Codex to run the pending Resume Studio tasks.',
+        });
+      await queue.complete(tx, claimed.task.id, { awaiting_model: node.id });
+      return { status: 'awaiting_model', runId: run.id, nodeId: node.id, attempt };
+    });
+  }
+
   // ── the worker entry point ──
 
   // Bounded parallel execution of independent model/review steps.
@@ -1294,6 +1444,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       TERMINAL.has(run0.state) ||
       run0.state === 'awaiting_input' ||
       run0.state === 'awaiting_approval' ||
+      run0.state === 'awaiting_model' ||
       run0.state === 'cancel_requested'
     ) {
       return db.transaction(async (tx) => {
@@ -1502,6 +1653,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     timer.unref?.();
 
     let out: StepOutcome | null = null;
+    let waitingFor: string[] | null = null;
     let failure: StepFailure | null = precheck ?? skillError;
     const bufferedEvents: BufferedEvent[] = [];
     try {
@@ -1570,7 +1722,8 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       }
     } catch (e) {
       if (e instanceof SimulatedCrash) throw e;
-      failure = toFailure(e);
+      if (isModelTaskPending(e)) waitingFor = pendingTaskIds(e);
+      else failure = toFailure(e);
       if (e instanceof ToolDeniedError)
         bufferedEvents.push({ type: 'tool.completed', payload: { tool: 'broker', ok: false, code: e.code } });
     } finally {
@@ -1580,6 +1733,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
 
     if (leaseLost) return { status: 'lease_lost', runId, nodeId, attempt };
     try {
+      if (waitingFor) return await commitAwaitingModel(claimed, workerId, run0, node, attempt, waitingFor);
       if (failure) {
         if (failure.code === 'budget_exceeded') {
           bufferedEvents.push({
@@ -1694,24 +1848,51 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         documentRevision = d.draftRevision;
       }
 
-      // Provider: explicit or workspace default, frozen into the run. No silent switching later.
+      // Routing (ADR-0011): per task class (drafting for model steps, review for review steps) the external agent
+      // or an API provider (explicit, the class's provider, or the workspace default), frozen into the run.
       let provider: Snapshot['provider'] = null;
-      if (nodes.some((n) => (n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n))) {
-        const p = await deps.providers.resolveRuntime(actor.workspaceId, data.providerId ?? null);
-        await deps.providers.assertModelBudget(actor.workspaceId);
-        if (!p.enabled) throw new DomainError('policy_blocked', 'This provider is disabled.');
-        if (!p.dataConsent) {
+      let reviewProvider: Snapshot['reviewProvider'] = null;
+      const external = { drafting: false, review: false };
+      const classes = new Set<'drafting' | 'review'>(
+        nodes
+          .filter(
+            (n) => (n.kind === 'model' || n.kind === 'review') && !isDeterministicNode(n) && !n.providerId,
+          )
+          .map((n) => (n.kind === 'review' ? 'review' : 'drafting')),
+      );
+      let budgetChecked = false;
+      for (const cls of ['drafting', 'review'] as const) {
+        if (!classes.has(cls)) continue;
+        const t = await deps.providers.resolveForTask(actor.workspaceId, cls, data.providerId ?? null);
+        if (t.kind === 'external_agent') {
+          external[cls] = true;
+          continue;
+        }
+        if (!budgetChecked) {
+          await deps.providers.assertModelBudget(actor.workspaceId);
+          budgetChecked = true;
+        }
+        if (!t.enabled) throw new DomainError('policy_blocked', 'This provider is disabled.');
+        if (!t.dataConsent) {
           throw new DomainError(
             'policy_blocked',
             'Enable data sharing for this provider before sending candidate data to it.',
           );
         }
-        provider = {
-          id: p.id,
-          label: p.label,
-          providerType: p.config.providerType,
-          model: p.config.model,
+        const pinned = {
+          id: t.id,
+          label: t.label,
+          providerType: t.config.providerType,
+          model: t.config.model,
         };
+        if (cls === 'drafting') provider = pinned;
+        else if (!provider || provider.id !== pinned.id) reviewProvider = pinned;
+      }
+      if (reviewProvider && provider && reviewProvider.id === provider.id) reviewProvider = null;
+      if (!provider && reviewProvider) {
+        // Only review steps use the API: keep them on `provider` so older readers still find it.
+        provider = reviewProvider;
+        reviewProvider = null;
       }
 
       const [{ n: active } = { n: 0 }] = await db
@@ -1725,6 +1906,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
               'running',
               'awaiting_input',
               'awaiting_approval',
+              'awaiting_model',
               'cancel_requested',
             ]),
           ),
@@ -1747,6 +1929,8 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         documentRevision,
         workflowVersionId: data.workflowVersionId ?? null,
         maxConcurrency,
+        external,
+        reviewProvider,
       };
       const runInput: RunInput = {
         request: data.request,
@@ -1876,6 +2060,11 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         const run = (await lockRun(tx, id))!;
         if (run.state === 'awaiting_input')
           throw new DomainError('conflict', 'This run is waiting for your answer.');
+        if (run.state === 'awaiting_model')
+          throw new DomainError(
+            'conflict',
+            'This run is waiting for your external agent. Ask Claude Code or Codex to run the pending Resume Studio tasks, or cancel the run.',
+          );
         if (run.state === 'completed' || run.state === 'cancelled' || run.state === 'cancel_requested') {
           throw new DomainError('conflict', `A ${run.state.replace('_', ' ')} run cannot be resumed.`);
         }
@@ -1974,6 +2163,55 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         if (e instanceof LeaseLostError) return { status: 'lease_lost' };
         throw e;
       }
+    },
+
+    /**
+     * Model-task hook: an external agent submitted the output a waiting step needs. Re-queues the same attempt (no
+     * retry spent). Returns `resumed: false` when that step is not the one waiting (its output is used later).
+     */
+    async continueAfterModelTask(
+      runId: string,
+      nodeId: string,
+      attempt: number,
+    ): Promise<{ resumed: boolean }> {
+      return db.transaction(async (tx) => {
+        const run = await lockRun(tx, runId);
+        if (run?.state !== 'awaiting_model') return { resumed: false };
+        const back = await tx
+          .update(runSteps)
+          .set({ state: 'running' })
+          .where(
+            and(
+              eq(runSteps.runId, runId),
+              eq(runSteps.nodeId, nodeId),
+              eq(runSteps.attempt, attempt),
+              eq(runSteps.state, 'awaiting_model'),
+            ),
+          )
+          .returning({ id: runSteps.id });
+        if (back.length === 0) return { resumed: false };
+        await tx.update(runs).set({ state: 'queued' }).where(eq(runs.id, runId));
+        await enqueueStep(tx, run, nodeId, attempt, undefined, `:model:${now().getTime()}`);
+        return { resumed: true };
+      });
+    },
+
+    /** Model-task hook: the task a run waited for was cancelled (or rejected too often). The run fails visibly. */
+    async stopForModelTask(runId: string, reason: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        const run = await lockRun(tx, runId);
+        if (run?.state !== 'awaiting_model') return;
+        await tx
+          .update(runSteps)
+          .set({
+            state: 'failed',
+            error: { code: 'model_task_cancelled', message: reason },
+            finishedAt: now(),
+          })
+          .where(and(eq(runSteps.runId, runId), eq(runSteps.state, 'awaiting_model')));
+        await cancelModelTasks(tx, runId, reason);
+        await failRun(tx, run, null, { code: 'model_task_cancelled', message: reason });
+      });
     },
 
     /** Gives a claimed-but-unstarted task back during shutdown. */

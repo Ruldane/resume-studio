@@ -117,12 +117,20 @@ describe('MCP server (A20): provider-free external agent', () => {
 
     const readOnly = await connect((await issue(['candidates:read'])).token);
     const readNames = (await readOnly.listTools()).tools.map((t) => t.name);
-    expect(readNames).toEqual([
+    // Only read tools: candidate profile and evidence reads (studio-mcp.test.ts covers the rest of the list).
+    expect(readNames.slice(0, 3)).toEqual([
       'list_candidates',
       'get_candidate_profile',
       'search_career_evidence',
-      'get_profile',
     ]);
+    expect(readNames).toEqual(
+      expect.arrayContaining(['get_profile', 'list_claims', 'list_evidence_sources', 'get_spoken_interview']),
+    );
+    expect(
+      readNames.filter((n) =>
+        /^(create|update|delete|add|import|save|propose|render|set|edit|submit)_/.test(n),
+      ),
+    ).toEqual([]);
     const denied = await call(readOnly, 'propose_document_edit', {
       documentId: docId,
       baseRevision: 1,

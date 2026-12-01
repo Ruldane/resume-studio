@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { errorText, type Finding, FindingList, useApiData } from '@/ui/copilot/common';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
 import { PracticeInterview } from './practice-interview';
 
 interface Question {
@@ -251,6 +252,7 @@ export function InterviewPanel({ applicationId, canWrite }: { applicationId: str
   const [kind, setKind] = useState<'thank_you' | 'follow_up' | 'recruiter_outreach'>('thank_you');
   const [recipient, setRecipient] = useState('');
   const [details, setDetails] = useState('');
+  const agent = useModelTaskWait();
 
   async function generate(which: 'prep' | 'follow') {
     setBusy(which);
@@ -269,6 +271,7 @@ export function InterviewPanel({ applicationId, canWrite }: { applicationId: str
         });
       await notes.reload();
     } catch (e) {
+      if (agent.catchPending(e)) return;
       setError({
         message: errorText(e, 'The draft could not be generated.'),
         noProvider: e instanceof ApiError && e.code === 'unavailable',
@@ -325,6 +328,16 @@ export function InterviewPanel({ applicationId, canWrite }: { applicationId: str
                 <InlineError>{error.message}</InlineError>
               )}
             </div>
+          )}
+          {agent.waiting && (
+            <ModelTaskNotice
+              taskIds={agent.waiting}
+              onDone={(o) => {
+                agent.clear();
+                if (o && !o.ok && o.message) setError({ message: o.message, noProvider: false });
+                void notes.reload();
+              }}
+            />
           )}
           {notes.error && <InlineError>{notes.error}</InlineError>}
           {preps.map((n) => (

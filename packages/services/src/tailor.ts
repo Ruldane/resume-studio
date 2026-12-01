@@ -6,7 +6,7 @@
 import type { Db } from '@resume-studio/db';
 import { AnyDocument, DomainError } from '@resume-studio/domain';
 import { z } from 'zod';
-import { type Actor, requireWrite } from './actor';
+import { type Actor, requireWrite, requireWriteOrScope } from './actor';
 import type { DocumentService } from './documents';
 import type { JobService } from './jobs';
 import type { RunService } from './runs';
@@ -59,7 +59,43 @@ export interface TailorDeps {
 }
 
 export function createTailorService(deps: TailorDeps) {
+  type App = Awaited<ReturnType<JobService['getApplication']>>;
+  type JobView = Awaited<ReturnType<JobService['get']>>;
+
+  /** The application's own resume: the existing one, else a fork of the candidate master (same content, ledger base). */
+  async function forkResume(actor: Actor, app: App, job: JobView) {
+    const existing = (await deps.documents.list(actor, { applicationId: app.id })).find(
+      (d) => d.kind === 'resume',
+    );
+    if (existing) return { documentId: existing.id, created: false };
+    const master = await deps.documents.findMaster(actor, app.candidateId);
+    if (!master) throw new DomainError('validation_failed', 'Create a master resume before tailoring.');
+    const title = `${job.job.title}${job.job.company ? ` at ${job.job.company}` : ''}`.slice(0, 160);
+    const created = await deps.documents.create(actor, {
+      candidateId: app.candidateId,
+      applicationId: app.id,
+      kind: 'resume',
+      title,
+      isMaster: false,
+      content: AnyDocument.parse(master.draft),
+      baseDocumentId: master.id,
+    });
+    return { documentId: created.id, created: true };
+  }
+
   return {
+    /** Creates (or returns) the application's tailored copy of the master resume. No model run is started. */
+    async ensureApplicationResume(actor: Actor, applicationId: string) {
+      requireWriteOrScope(actor, 'applications:write');
+      const app = await deps.jobs.getApplication(actor, applicationId);
+      const job = await deps.jobs.get(
+        actor,
+        app.jobId,
+        app.jobSnapshotId ? { snapshotId: app.jobSnapshotId } : {},
+      );
+      return forkResume(actor, app, job);
+    },
+
     async tailor(actor: Actor, applicationId: string, input: TailorInput = {}): Promise<TailorResult> {
       requireWrite(actor);
       const data = TailorInput.parse(input);
@@ -71,25 +107,7 @@ export function createTailorService(deps: TailorDeps) {
         app.jobSnapshotId ? { snapshotId: app.jobSnapshotId } : {},
       );
 
-      const existing = (await deps.documents.list(actor, { applicationId: app.id })).find(
-        (d) => d.kind === 'resume',
-      );
-      let documentId = existing?.id;
-      if (!documentId) {
-        const master = await deps.documents.findMaster(actor, app.candidateId);
-        if (!master) throw new DomainError('validation_failed', 'Create a master resume before tailoring.');
-        const title = `${job.job.title}${job.job.company ? ` at ${job.job.company}` : ''}`.slice(0, 160);
-        const created = await deps.documents.create(actor, {
-          candidateId: app.candidateId,
-          applicationId: app.id,
-          kind: 'resume',
-          title,
-          isMaster: false,
-          content: AnyDocument.parse(master.draft),
-          baseDocumentId: master.id,
-        });
-        documentId = created.id;
-      }
+      const { documentId } = await forkResume(actor, app, job);
 
       // Idempotent: makes the evidence grades the draft and the review rely on available.
       await deps.jobs.matchApplication(actor, app.id);

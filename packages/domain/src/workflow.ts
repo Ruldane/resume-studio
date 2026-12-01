@@ -46,6 +46,8 @@ export const RunState = z.enum([
   'running',
   'awaiting_input',
   'awaiting_approval',
+  /** A model step waits for an external agent to submit its output over MCP (no lease held, no retry spent). */
+  'awaiting_model',
   'cancel_requested',
   'cancelled',
   'failed',
@@ -73,6 +75,7 @@ export const RunEventType = z.enum([
   'input.required',
   'approval.required',
   'budget.warning',
+  'model.waiting',
   'run.completed',
   'run.failed',
   'run.cancelled',

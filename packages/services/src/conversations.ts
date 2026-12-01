@@ -8,7 +8,7 @@ import { getOperationContract } from '@resume-studio/ai';
 import { applications, conversations, type Db, type DbOrTx, messages } from '@resume-studio/db';
 import { DomainError } from '@resume-studio/domain';
 import { redactSecrets } from '@resume-studio/security';
-import { and, asc, desc, eq, max } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, max } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Actor, candidateInScope, requireWrite } from './actor';
 import { audit } from './audit';
@@ -322,13 +322,41 @@ export function createConversationService(db: Db, deps: { runs: RunService }) {
       return toMessage((await append(conv, role, content, extra))!);
     },
 
+    /** One message of the conversation (null when it does not belong to it). */
+    async message(actor: Actor, id: string, messageId: string): Promise<MessageView | null> {
+      const conv = await load(actor, id);
+      const [row] = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.conversationId, conv.id), eq(messages.id, messageId)));
+      return row ? toMessage(row) : null;
+    },
+
+    /** The message right after `seq` when it is not a user message (the reply to it), else null. */
+    async replyAfter(actor: Actor, id: string, seq: number): Promise<MessageView | null> {
+      const conv = await load(actor, id);
+      const [row] = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.conversationId, conv.id), gt(messages.seq, seq)))
+        .orderBy(asc(messages.seq))
+        .limit(1);
+      return row && row.role !== 'user' ? toMessage(row) : null;
+    },
+
     /** The most recent user/assistant turns as plain text, for prompt context. */
-    async recentTurns(actor: Actor, id: string) {
+    async recentTurns(actor: Actor, id: string, opts: { beforeSeq?: number } = {}) {
       const conv = await load(actor, id);
       const rows = await db
         .select()
         .from(messages)
-        .where(eq(messages.conversationId, conv.id))
+        .where(
+          and(
+            eq(messages.conversationId, conv.id),
+            // Replays of a waiting reply see the history exactly as it was when the message was sent.
+            opts.beforeSeq !== undefined ? lt(messages.seq, opts.beforeSeq) : undefined,
+          ),
+        )
         .orderBy(asc(messages.seq));
       return recentHistory(rows);
     },

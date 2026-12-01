@@ -7,7 +7,6 @@
 import {
   type AdapterOptions,
   AnswerDraftOutput,
-  createModelAdapter,
   getOperationContract,
   LetterDraftOutput,
   LetterStrategyOutput,
@@ -52,7 +51,14 @@ import {
 import { artifactFilename, mergePdfs, renderPlainText } from '@resume-studio/renderer';
 import { and, asc, desc, eq, inArray, max } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import {
+  type Actor,
+  canApprove,
+  candidateInScope,
+  requireUserOrScope,
+  requireWrite,
+  requireWriteOrScope,
+} from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import {
@@ -71,6 +77,7 @@ import {
 } from './copilot-support';
 import type { DocumentService } from './documents';
 import type { JobService } from './jobs';
+import { operationKey } from './model-tasks';
 import type { ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
 import { type ObjectStorage, storageKeys } from './storage';
@@ -192,10 +199,7 @@ export interface CopilotDeps {
   storage: ObjectStorage;
   documents: DocumentService;
   jobs: JobService;
-  providers: Pick<
-    ProviderService,
-    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
-  >;
+  providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -314,7 +318,8 @@ export function createCopilotService(deps: CopilotDeps) {
   ) {
     const contract = getOperationContract(operation);
     if (!contract) throw new DomainError('internal', `Unknown operation ${operation}.`);
-    const provider = await deps.providers.resolveRuntime(actor.workspaceId); // 'unavailable' when none is configured
+    // Drafting class: a provider ('unavailable' when none is configured) or the external agent.
+    const provider = await deps.providers.resolveForTask(actor.workspaceId, 'drafting');
     if (!provider.enabled) throw new DomainError('policy_blocked', 'The default AI provider is disabled.');
     if (!provider.dataConsent)
       throw new DomainError(
@@ -330,24 +335,20 @@ export function createCopilotService(deps: CopilotDeps) {
       answers: input.answers,
       priors: input.priors,
     });
-    await deps.providers.assertModelBudget(actor.workspaceId);
-    const adapter = createModelAdapter(provider.config, {
-      ...deps.providers.adapterOptions(),
-      ...deps.adapterOptions,
+    const adapter = deps.providers.modelAdapterFor(provider, {
+      workspaceId: actor.workspaceId,
+      source: 'copilot',
+      adapterOptions: deps.adapterOptions,
     });
     try {
       const r = await adapter.generateStructured(
-        { system: prompt.system, prompt: [prompt.prompt, ...(input.extraBlocks ?? [])].join('\n\n') },
+        {
+          system: prompt.system,
+          prompt: [prompt.prompt, ...(input.extraBlocks ?? [])].join('\n\n'),
+          task: { contract: `${contract.operation}@${contract.version}`, purpose: contract.title },
+        },
         schema,
       );
-      await deps.providers.recordModelUsage(actor.workspaceId, {
-        source: 'copilot',
-        provider: adapter.providerType,
-        model: adapter.model,
-        calls: r.calls,
-        inputTokens: r.usage.inputTokens,
-        outputTokens: r.usage.outputTokens,
-      });
       return {
         value: r.value,
         model: adapter.model,
@@ -449,7 +450,7 @@ export function createCopilotService(deps: CopilotDeps) {
       const ctx = await appContext(actor, applicationId);
       const doc = await loadLetterDoc(actor, ctx);
       const a = await letterAnalysis(actor, ctx, doc);
-      const providerReady = await deps.providers.resolveRuntime(actor.workspaceId).then(
+      const providerReady = await deps.providers.resolveForTask(actor.workspaceId, 'drafting').then(
         (p) => p.enabled && p.dataConsent,
         () => false,
       );
@@ -494,7 +495,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** Creates the application's letter from the resume header with draft prompts (no invented content). */
     async ensure(actor: Actor, applicationId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const ctx = await appContext(actor, applicationId);
       const doc = await ensureLetterDoc(actor, ctx);
       return { documentId: doc.id };
@@ -502,7 +503,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** The user confirms a fact for the letter (e.g. the recruiter's name). It becomes an allowed grounding source. */
     async addFact(actor: Actor, applicationId: string, text: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const fact = z.string().trim().min(1).max(500).parse(text);
       const ctx = await appContext(actor, applicationId);
       const doc = await ensureLetterDoc(actor, ctx);
@@ -517,9 +518,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** The user re-confirms the letter against the current resume and evidence (clears staleness, not approval). */
     async confirmContext(actor: Actor, applicationId: string) {
-      requireWrite(actor);
-      if (actor.kind !== 'user')
-        throw new DomainError('forbidden', 'Only a signed-in user can confirm context.');
+      requireUserOrScope(actor, 'approve');
       const ctx = await appContext(actor, applicationId);
       const doc = await loadLetterDoc(actor, ctx);
       if (!doc) throw new DomainError('not_found', 'There is no letter for this application yet.');
@@ -544,200 +543,217 @@ export function createCopilotService(deps: CopilotDeps) {
     async generate(actor: Actor, applicationId: string, input: z.input<typeof GenerateLetterInput> = {}) {
       requireWrite(actor);
       const data = GenerateLetterInput.parse(input);
-      const ctx = await appContext(actor, applicationId);
-      const claims = await usableClaims(actor, applicationId);
-      if (claims.length === 0)
-        throw new DomainError(
-          'policy_blocked',
-          'There is no confirmed evidence to write from. Confirm claims first.',
-        );
-      const doc = await ensureLetterDoc(actor, ctx);
-      const content = doc.content as LetterDocument;
-      const existing = basisOf(doc) ?? (await emptyBasis(actor, ctx));
-      const userTexts = [...existing.userTexts];
-      if (data.motivation) userTexts.push(data.motivation);
-      if (data.facts) userTexts.push(data.facts);
-      const hasMotivation =
-        existing.hasMotivation || !!data.motivation || (await bankHasMotivation(ctx.app.candidateId));
-
-      const requestParts = [
-        `Write a cover letter for the role "${ctx.view.job.title}"${ctx.view.job.company ? ` at ${ctx.view.job.company}` : ''}.`,
-        `Tone: ${data.tone}. Target length: ${data.targetWords ? `about ${data.targetWords} words` : '250-400 words'}. Format: formal letter body (no salutation or sign-off).`,
-      ];
-      const answers = [
-        ...(data.motivation
-          ? [
-              {
-                nodeId: 'motivation',
-                question: "The candidate's own reason for this role or company (their words)",
-                answer: data.motivation,
-              },
-            ]
-          : []),
-        ...(data.facts
-          ? [{ nodeId: 'facts', question: 'Facts the user confirms for this letter', answer: data.facts }]
-          : []),
-      ];
-      const research = await researchTexts(ctx);
-      const researchBlock = untrustedBlock(
-        'company research',
-        research.length
-          ? research.map((r) => `- ${CLIP(r, 600)}`).join('\n')
-          : 'No company research is stored for this job.',
-      );
-      const base = {
-        claims: claims.map((c) => ({
-          id: c.id,
-          entityLabel: c.entityLabel,
-          predicate: c.predicate,
-          valueText: c.valueText,
-        })),
-        job: jobLite(ctx),
-        answers,
-        extraBlocks: [researchBlock],
-      };
-      const strategy = await runModel(actor, 'letter_strategy', LetterStrategyOutput, {
-        request: requestParts.join('\n'),
-        ...base,
-      });
-      const draft = await runModel(actor, 'letter_draft', LetterDraftOutput, {
-        request: requestParts.join('\n'),
-        ...base,
-        priors: [{ nodeId: 'letter_strategy', operation: 'letter_strategy', output: strategy.value }],
-      });
-
-      // Host verification: the model can only cite this candidate's usable claims.
-      const allowed = new Set(claims.map((c) => c.id));
-      const paragraphs = draft.value.paragraphs.map((p) => ({
-        text: p.text.trim(),
-        claimIds: [...new Set(p.claimIds.filter((id) => allowed.has(id)))],
-      }));
-      const cited = [
-        ...new Set([
-          ...paragraphs.flatMap((p) => p.claimIds),
-          ...strategy.value.arguments.flatMap((a) => a.claimIds.filter((id) => allowed.has(id))),
-        ]),
-      ];
-      if (cited.length === 0)
-        throw new DomainError(
-          'policy_blocked',
-          'The model returned a letter that cites no confirmed evidence, so it was discarded.',
-        );
-
-      const letterContent = doc.content as LetterDocument;
-      const taken = new Set(collectIds(letterContent));
-      const unlocked = letterContent.body.filter((b) => !b.locked);
-      const ops: ProposalOperation[] = [];
-      let lastId: string | null = letterContent.body.at(-1)?.id ?? null;
-      paragraphs.forEach((p, i) => {
-        const risk = /\d/.test(p.text) ? ('medium' as const) : ('low' as const);
-        const rationale = strategy.value.arguments[i]?.point ?? draft.value.summary;
-        const old = unlocked[i];
-        if (old) {
-          ops.push({
-            op: 'replaceText',
-            blockId: old.id,
-            oldHash: blockHash(old),
-            text: p.text,
-            rationale,
-            claimIds: p.claimIds,
-            requirementIds: [],
-            risk,
-          });
-        } else {
-          const id = uniqueLocalId('blk', taken);
-          taken.add(id);
-          ops.push({
-            op: 'insertBlock',
-            container: { area: 'letter_body' },
-            afterBlockId: lastId,
-            block: {
-              id,
-              kind: 'paragraph',
-              text: p.text,
-              claimIds: p.claimIds,
-              requirementIds: [],
-              locked: false,
-            },
-            rationale,
-            claimIds: p.claimIds,
-            requirementIds: [],
-            risk,
-          });
-          lastId = id;
-        }
-      });
-
-      // Leftover scaffold prompts ("Replace this draft prompt...") are proposed for removal; real user text never is.
-      for (const b of unlocked.slice(paragraphs.length)) {
-        if (!isDraftPrompt(b.text.trim())) continue;
-        ops.push({
-          op: 'removeBlock',
-          blockId: b.id,
-          oldHash: blockHash(b),
-          rationale: 'Removes an unused drafting prompt from the letter scaffold.',
-          claimIds: [],
-          requirementIds: [],
-          risk: 'low',
-        });
-      }
-
-      const findings = groundingFindings(
-        paragraphs.map((p) => p.text).join('\n\n'),
-        groundingSources(ctx, claims, userTexts),
+      const app = await deps.jobs.getApplication(actor, applicationId);
+      // One replayable operation (strategy then draft); with an external agent each call waits for its output.
+      return deps.providers.taskStore.runOperation(
         {
-          subject: 'Cover letter draft',
-          kind: 'letter',
-          salutation: content.salutation,
-          hasConfirmedMotivation: hasMotivation,
+          actor,
+          candidateId: app.candidateId,
+          key: operationKey('letter', [applicationId], data),
+          feature: 'letter',
+          origin: {
+            kind: 'operation',
+            name: 'copilot.letter.generate',
+            args: { applicationId, input: data },
+          },
+        },
+        async () => {
+          const ctx = await appContext(actor, applicationId);
+          const claims = await usableClaims(actor, applicationId);
+          if (claims.length === 0)
+            throw new DomainError(
+              'policy_blocked',
+              'There is no confirmed evidence to write from. Confirm claims first.',
+            );
+          const doc = await ensureLetterDoc(actor, ctx);
+          const content = doc.content as LetterDocument;
+          const existing = basisOf(doc) ?? (await emptyBasis(actor, ctx));
+          const userTexts = [...existing.userTexts];
+          if (data.motivation) userTexts.push(data.motivation);
+          if (data.facts) userTexts.push(data.facts);
+          const hasMotivation =
+            existing.hasMotivation || !!data.motivation || (await bankHasMotivation(ctx.app.candidateId));
+
+          const requestParts = [
+            `Write a cover letter for the role "${ctx.view.job.title}"${ctx.view.job.company ? ` at ${ctx.view.job.company}` : ''}.`,
+            `Tone: ${data.tone}. Target length: ${data.targetWords ? `about ${data.targetWords} words` : '250-400 words'}. Format: formal letter body (no salutation or sign-off).`,
+          ];
+          const answers = [
+            ...(data.motivation
+              ? [
+                  {
+                    nodeId: 'motivation',
+                    question: "The candidate's own reason for this role or company (their words)",
+                    answer: data.motivation,
+                  },
+                ]
+              : []),
+            ...(data.facts
+              ? [{ nodeId: 'facts', question: 'Facts the user confirms for this letter', answer: data.facts }]
+              : []),
+          ];
+          const research = await researchTexts(ctx);
+          const researchBlock = untrustedBlock(
+            'company research',
+            research.length
+              ? research.map((r) => `- ${CLIP(r, 600)}`).join('\n')
+              : 'No company research is stored for this job.',
+          );
+          const base = {
+            claims: claims.map((c) => ({
+              id: c.id,
+              entityLabel: c.entityLabel,
+              predicate: c.predicate,
+              valueText: c.valueText,
+            })),
+            job: jobLite(ctx),
+            answers,
+            extraBlocks: [researchBlock],
+          };
+          const strategy = await runModel(actor, 'letter_strategy', LetterStrategyOutput, {
+            request: requestParts.join('\n'),
+            ...base,
+          });
+          const draft = await runModel(actor, 'letter_draft', LetterDraftOutput, {
+            request: requestParts.join('\n'),
+            ...base,
+            priors: [{ nodeId: 'letter_strategy', operation: 'letter_strategy', output: strategy.value }],
+          });
+
+          // Host verification: the model can only cite this candidate's usable claims.
+          const allowed = new Set(claims.map((c) => c.id));
+          const paragraphs = draft.value.paragraphs.map((p) => ({
+            text: p.text.trim(),
+            claimIds: [...new Set(p.claimIds.filter((id) => allowed.has(id)))],
+          }));
+          const cited = [
+            ...new Set([
+              ...paragraphs.flatMap((p) => p.claimIds),
+              ...strategy.value.arguments.flatMap((a) => a.claimIds.filter((id) => allowed.has(id))),
+            ]),
+          ];
+          if (cited.length === 0)
+            throw new DomainError(
+              'policy_blocked',
+              'The model returned a letter that cites no confirmed evidence, so it was discarded.',
+            );
+
+          const letterContent = doc.content as LetterDocument;
+          const taken = new Set(collectIds(letterContent));
+          const unlocked = letterContent.body.filter((b) => !b.locked);
+          const ops: ProposalOperation[] = [];
+          let lastId: string | null = letterContent.body.at(-1)?.id ?? null;
+          paragraphs.forEach((p, i) => {
+            const risk = /\d/.test(p.text) ? ('medium' as const) : ('low' as const);
+            const rationale = strategy.value.arguments[i]?.point ?? draft.value.summary;
+            const old = unlocked[i];
+            if (old) {
+              ops.push({
+                op: 'replaceText',
+                blockId: old.id,
+                oldHash: blockHash(old),
+                text: p.text,
+                rationale,
+                claimIds: p.claimIds,
+                requirementIds: [],
+                risk,
+              });
+            } else {
+              const id = uniqueLocalId('blk', taken);
+              taken.add(id);
+              ops.push({
+                op: 'insertBlock',
+                container: { area: 'letter_body' },
+                afterBlockId: lastId,
+                block: {
+                  id,
+                  kind: 'paragraph',
+                  text: p.text,
+                  claimIds: p.claimIds,
+                  requirementIds: [],
+                  locked: false,
+                },
+                rationale,
+                claimIds: p.claimIds,
+                requirementIds: [],
+                risk,
+              });
+              lastId = id;
+            }
+          });
+
+          // Leftover scaffold prompts ("Replace this draft prompt...") are proposed for removal; real user text never is.
+          for (const b of unlocked.slice(paragraphs.length)) {
+            if (!isDraftPrompt(b.text.trim())) continue;
+            ops.push({
+              op: 'removeBlock',
+              blockId: b.id,
+              oldHash: blockHash(b),
+              rationale: 'Removes an unused drafting prompt from the letter scaffold.',
+              claimIds: [],
+              requirementIds: [],
+              risk: 'low',
+            });
+          }
+
+          const findings = groundingFindings(
+            paragraphs.map((p) => p.text).join('\n\n'),
+            groundingSources(ctx, claims, userTexts),
+            {
+              subject: 'Cover letter draft',
+              kind: 'letter',
+              salutation: content.salutation,
+              hasConfirmedMotivation: hasMotivation,
+            },
+          );
+          if (!hasMotivation && draft.value.usedCandidateMotivation)
+            findings.push({
+              code: 'unconfirmed_motivation',
+              severity: 'blocker',
+              subject: 'Cover letter draft',
+              message: 'The draft claims to use a motivation, but you have not supplied one.',
+            });
+          const proposal = await deps.documents.createProposal(actor, doc.id, {
+            baseRevision: doc.draftRevision,
+            origin: 'copilot',
+            summary: `Cover letter draft (${data.tone}): ${draft.value.summary}`.slice(0, 500),
+            operations: ops,
+          });
+
+          const live = await liveContext(ctx, cited);
+          const openQuestions = [
+            ...new Set([...strategy.value.questionsForCandidate, ...draft.value.openQuestions]),
+          ].slice(0, 8);
+          await saveBasis(doc.id, {
+            contextHash: live.hash,
+            resumeDocumentId: live.resumeDocumentId,
+            resumeHash: live.resumeHash,
+            jobSnapshotId: live.jobSnapshotId,
+            claimStamps: live.claimStamps,
+            claimIds: cited,
+            userTexts: userTexts.slice(-MAX_USER_TEXTS),
+            hasMotivation,
+            generatedAt: now().toISOString(),
+            contracts: [strategy.contract, draft.contract],
+            model: draft.model,
+            openQuestions,
+          });
+          await audit(db, actor, 'letter.generate', { type: 'document', id: doc.id }, 'ok', {
+            proposalId: proposal.id,
+            model: draft.model,
+            contracts: [strategy.contract, draft.contract],
+            findings: findings.length,
+          });
+          return {
+            documentId: doc.id,
+            proposalId: proposal.id,
+            findings,
+            openQuestions,
+            motivation: strategy.value.motivation,
+            angle: strategy.value.angle,
+          };
         },
       );
-      if (!hasMotivation && draft.value.usedCandidateMotivation)
-        findings.push({
-          code: 'unconfirmed_motivation',
-          severity: 'blocker',
-          subject: 'Cover letter draft',
-          message: 'The draft claims to use a motivation, but you have not supplied one.',
-        });
-      const proposal = await deps.documents.createProposal(actor, doc.id, {
-        baseRevision: doc.draftRevision,
-        origin: 'copilot',
-        summary: `Cover letter draft (${data.tone}): ${draft.value.summary}`.slice(0, 500),
-        operations: ops,
-      });
-
-      const live = await liveContext(ctx, cited);
-      const openQuestions = [
-        ...new Set([...strategy.value.questionsForCandidate, ...draft.value.openQuestions]),
-      ].slice(0, 8);
-      await saveBasis(doc.id, {
-        contextHash: live.hash,
-        resumeDocumentId: live.resumeDocumentId,
-        resumeHash: live.resumeHash,
-        jobSnapshotId: live.jobSnapshotId,
-        claimStamps: live.claimStamps,
-        claimIds: cited,
-        userTexts: userTexts.slice(-MAX_USER_TEXTS),
-        hasMotivation,
-        generatedAt: now().toISOString(),
-        contracts: [strategy.contract, draft.contract],
-        model: draft.model,
-        openQuestions,
-      });
-      await audit(db, actor, 'letter.generate', { type: 'document', id: doc.id }, 'ok', {
-        proposalId: proposal.id,
-        model: draft.model,
-        contracts: [strategy.contract, draft.contract],
-        findings: findings.length,
-      });
-      return {
-        documentId: doc.id,
-        proposalId: proposal.id,
-        findings,
-        openQuestions,
-        motivation: strategy.value.motivation,
-        angle: strategy.value.angle,
-      };
     },
   };
 
@@ -933,7 +949,7 @@ export function createCopilotService(deps: CopilotDeps) {
   const qa = {
     /** Pastes a list: exact wording and order are preserved; each item is classified deterministically. */
     async paste(actor: Actor, applicationId: string, input: z.input<typeof PasteQuestionsInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = PasteQuestionsInput.parse(input);
       const app = await deps.jobs.getApplication(actor, applicationId);
       const parsed = parseQuestionList(data.text);
@@ -977,7 +993,7 @@ export function createCopilotService(deps: CopilotDeps) {
     },
 
     async add(actor: Actor, applicationId: string, input: z.input<typeof AddQuestionInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = AddQuestionInput.parse(input);
       const app = await deps.jobs.getApplication(actor, applicationId);
       const c = classifyApplicationQuestion(data.text);
@@ -1017,7 +1033,7 @@ export function createCopilotService(deps: CopilotDeps) {
     },
 
     async update(actor: Actor, questionId: string, input: z.input<typeof UpdateQuestionInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = UpdateQuestionInput.parse(input);
       const q = await loadQuestion(actor, questionId);
       const set: Partial<typeof questions.$inferInsert> = {};
@@ -1042,7 +1058,7 @@ export function createCopilotService(deps: CopilotDeps) {
     },
 
     async remove(actor: Actor, questionId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const q = await loadQuestion(actor, questionId);
       await db.delete(questions).where(eq(questions.id, q.id));
       await audit(db, actor, 'question.delete', { type: 'question', id: q.id });
@@ -1088,7 +1104,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** The user's own value. Sensitive or personal facts stay `needs_confirmation` until `confirm: true`. */
     async save(actor: Actor, questionId: string, input: z.input<typeof SaveAnswerInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = SaveAnswerInput.parse(input);
       const q = await loadQuestion(actor, questionId);
       const c = classOf(q);
@@ -1097,8 +1113,7 @@ export function createCopilotService(deps: CopilotDeps) {
       const live = await liveContext(ctx, []);
       let status: AnswerStatus = 'ready';
       if (!validation.valid) status = 'invalid';
-      else if (c.requiresConfirmation && !(data.confirm && actor.kind === 'user'))
-        status = 'needs_confirmation';
+      else if (c.requiresConfirmation && !(data.confirm && canApprove(actor))) status = 'needs_confirmation';
       await insertRevision(q, { value: data.value, status, origin: 'user', contextHash: live.hash });
       await audit(db, actor, 'answer.save', { type: 'question', id: q.id }, 'ok', { status });
       return qa.get(actor, questionId);
@@ -1111,113 +1126,132 @@ export function createCopilotService(deps: CopilotDeps) {
     async draft(actor: Actor, questionId: string, input: z.input<typeof DraftAnswerInput> = {}) {
       requireWrite(actor);
       const data = DraftAnswerInput.parse(input);
-      const q = await loadQuestion(actor, questionId);
-      const c = classOf(q);
-      if (!c.modelDraftable)
-        throw new DomainError(
-          'policy_blocked',
-          'This question asks for a personal or sensitive fact (such as work authorization, salary, availability, health or demographics). Enter your own answer and confirm it; a model never drafts it.',
-          { type: q.type, sensitivity: q.sensitivity },
-        );
-      const ctx = await questionContext(actor, q);
-      const claims = await usableClaims(actor, ctx.app.id);
-      const bank = await bankMatches(ctx, q, { includeSensitive: false });
-      const lim = limitsOf(q);
-      const limitText = [
-        lim?.maxChars
-          ? `at most ${lim.maxChars} characters (counted as ${lim.countMode ?? 'codepoints'})`
-          : '',
-        lim?.maxWords ? `at most ${lim.maxWords} words` : '',
-        lim?.minChars ? `at least ${lim.minChars} characters` : '',
-      ].filter(Boolean);
-      const request = [
-        `Draft the answer to one application question (type: ${q.type}).`,
-        limitText.length
-          ? `The answer must have ${limitText.join(' and ')}.`
-          : 'No length limit was stated; keep it focused.',
-        data.instruction ? `Additional instruction from the user: ${data.instruction}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
-      const research = await researchTexts(ctx);
-      const blocks = [
-        untrustedBlock('application question (employer wording)', q.originalText),
-        untrustedBlock(
-          'prior approved answers of this candidate',
-          bank.length
-            ? bank
-                .map((b) => `- Q: ${CLIP(b.entry.prompt, 200)}\n  A: ${CLIP(b.entry.answer, 600)}`)
-                .join('\n')
-            : 'None.',
-        ),
-        untrustedBlock(
-          'company research',
-          research.length ? research.map((r) => `- ${CLIP(r, 400)}`).join('\n') : 'None stored.',
-        ),
-      ];
-      const base = {
-        claims: claims.map((x) => ({
-          id: x.id,
-          entityLabel: x.entityLabel,
-          predicate: x.predicate,
-          valueText: x.valueText,
-        })),
-        job: jobLite(ctx),
-        extraBlocks: blocks,
-      };
-      let result = await runModel(actor, 'answer_draft', AnswerDraftOutput, { request, ...base });
-      let validation = validateValue(q, result.value.value);
-      if (!validation.valid && validation.errors.some((e) => ['max_chars', 'max_words'].includes(e.code))) {
-        const retry = await runModel(actor, 'answer_draft', AnswerDraftOutput, {
-          request: `${request}\nThe previous draft was rejected: ${validation.errors.map((e) => e.message).join(' ')} Rewrite it to fit; do not cut it off mid-sentence and do not add facts.`,
-          ...base,
-          priors: [
-            { nodeId: 'previous_draft', operation: 'answer_draft', output: { value: result.value.value } },
-          ],
-        });
-        result = retry;
-        validation = validateValue(q, result.value.value);
-      }
-      const allowed = new Set(claims.map((x) => x.id));
-      const claimIds = [...new Set(result.value.claimIds.filter((id) => allowed.has(id)))];
-      const missingFacts = [...result.value.missingFacts];
-      if (claimIds.length === 0 && ['technical', 'fit', 'behavioral'].includes(q.type))
-        missingFacts.push(
-          'The draft cites no confirmed evidence; check every statement against your resume.',
-        );
-      const grounding = groundingFindings(
-        result.value.value,
-        groundingSources(
-          ctx,
-          claims,
-          bank.map((b) => b.entry.answer),
-          [q.originalText],
-        ),
-        { subject: `Answer ${q.position + 1}`, kind: 'answer' },
-      ).filter((f) => f.severity === 'blocker');
-      for (const f of grounding)
-        missingFacts.push(`Not in your evidence: ${f.excerpt ?? ''} - confirm or remove it.`);
-      const live = await liveContext(ctx, claimIds);
-      const status: AnswerStatus = !validation.valid
-        ? 'invalid'
-        : missingFacts.length > 0
-          ? 'needs_confirmation'
-          : 'draft';
-      await insertRevision(q, {
-        value: result.value.value,
-        status,
-        origin: 'model',
-        claimIds,
-        rationale: result.value.rationale,
-        missingFacts,
-        contextHash: live.hash,
-      });
-      await audit(db, actor, 'answer.draft', { type: 'question', id: q.id }, 'ok', {
-        model: result.model,
-        contract: result.contract,
-        status,
-      });
-      return qa.get(actor, questionId);
+      const q0 = await loadQuestion(actor, questionId);
+      return deps.providers.taskStore.runOperation(
+        {
+          actor,
+          candidateId: q0.candidateId,
+          key: operationKey('answer', [questionId], data),
+          feature: 'answer',
+          origin: { kind: 'operation', name: 'copilot.answer.draft', args: { questionId, input: data } },
+        },
+        async () => {
+          const q = await loadQuestion(actor, questionId);
+          const c = classOf(q);
+          if (!c.modelDraftable)
+            throw new DomainError(
+              'policy_blocked',
+              'This question asks for a personal or sensitive fact (such as work authorization, salary, availability, health or demographics). Enter your own answer and confirm it; a model never drafts it.',
+              { type: q.type, sensitivity: q.sensitivity },
+            );
+          const ctx = await questionContext(actor, q);
+          const claims = await usableClaims(actor, ctx.app.id);
+          const bank = await bankMatches(ctx, q, { includeSensitive: false });
+          const lim = limitsOf(q);
+          const limitText = [
+            lim?.maxChars
+              ? `at most ${lim.maxChars} characters (counted as ${lim.countMode ?? 'codepoints'})`
+              : '',
+            lim?.maxWords ? `at most ${lim.maxWords} words` : '',
+            lim?.minChars ? `at least ${lim.minChars} characters` : '',
+          ].filter(Boolean);
+          const request = [
+            `Draft the answer to one application question (type: ${q.type}).`,
+            limitText.length
+              ? `The answer must have ${limitText.join(' and ')}.`
+              : 'No length limit was stated; keep it focused.',
+            data.instruction ? `Additional instruction from the user: ${data.instruction}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+          const research = await researchTexts(ctx);
+          const blocks = [
+            untrustedBlock('application question (employer wording)', q.originalText),
+            untrustedBlock(
+              'prior approved answers of this candidate',
+              bank.length
+                ? bank
+                    .map((b) => `- Q: ${CLIP(b.entry.prompt, 200)}\n  A: ${CLIP(b.entry.answer, 600)}`)
+                    .join('\n')
+                : 'None.',
+            ),
+            untrustedBlock(
+              'company research',
+              research.length ? research.map((r) => `- ${CLIP(r, 400)}`).join('\n') : 'None stored.',
+            ),
+          ];
+          const base = {
+            claims: claims.map((x) => ({
+              id: x.id,
+              entityLabel: x.entityLabel,
+              predicate: x.predicate,
+              valueText: x.valueText,
+            })),
+            job: jobLite(ctx),
+            extraBlocks: blocks,
+          };
+          let result = await runModel(actor, 'answer_draft', AnswerDraftOutput, { request, ...base });
+          let validation = validateValue(q, result.value.value);
+          if (
+            !validation.valid &&
+            validation.errors.some((e) => ['max_chars', 'max_words'].includes(e.code))
+          ) {
+            const retry = await runModel(actor, 'answer_draft', AnswerDraftOutput, {
+              request: `${request}\nThe previous draft was rejected: ${validation.errors.map((e) => e.message).join(' ')} Rewrite it to fit; do not cut it off mid-sentence and do not add facts.`,
+              ...base,
+              priors: [
+                {
+                  nodeId: 'previous_draft',
+                  operation: 'answer_draft',
+                  output: { value: result.value.value },
+                },
+              ],
+            });
+            result = retry;
+            validation = validateValue(q, result.value.value);
+          }
+          const allowed = new Set(claims.map((x) => x.id));
+          const claimIds = [...new Set(result.value.claimIds.filter((id) => allowed.has(id)))];
+          const missingFacts = [...result.value.missingFacts];
+          if (claimIds.length === 0 && ['technical', 'fit', 'behavioral'].includes(q.type))
+            missingFacts.push(
+              'The draft cites no confirmed evidence; check every statement against your resume.',
+            );
+          const grounding = groundingFindings(
+            result.value.value,
+            groundingSources(
+              ctx,
+              claims,
+              bank.map((b) => b.entry.answer),
+              [q.originalText],
+            ),
+            { subject: `Answer ${q.position + 1}`, kind: 'answer' },
+          ).filter((f) => f.severity === 'blocker');
+          for (const f of grounding)
+            missingFacts.push(`Not in your evidence: ${f.excerpt ?? ''} - confirm or remove it.`);
+          const live = await liveContext(ctx, claimIds);
+          const status: AnswerStatus = !validation.valid
+            ? 'invalid'
+            : missingFacts.length > 0
+              ? 'needs_confirmation'
+              : 'draft';
+          await insertRevision(q, {
+            value: result.value.value,
+            status,
+            origin: 'model',
+            claimIds,
+            rationale: result.value.rationale,
+            missingFacts,
+            contextHash: live.hash,
+          });
+          await audit(db, actor, 'answer.draft', { type: 'question', id: q.id }, 'ok', {
+            model: result.model,
+            contract: result.contract,
+            status,
+          });
+          return qa.get(actor, questionId);
+        },
+      );
     },
 
     /**
@@ -1279,9 +1313,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** The user confirms the current value is accurate (needed for sensitive facts and flagged model drafts). */
     async confirm(actor: Actor, questionId: string) {
-      requireWrite(actor);
-      if (actor.kind !== 'user')
-        throw new DomainError('forbidden', 'Only a signed-in user can confirm an answer.');
+      requireUserOrScope(actor, 'approve');
       const q = await loadQuestion(actor, questionId);
       const a = (await latestAnswers([q.id])).get(q.id)?.latest;
       if (!a || a.value === null || a.value === '')
@@ -1306,8 +1338,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** Approval freezes this revision for the packet. Over-limit, unconfirmed or invalid answers cannot be approved. */
     async approve(actor: Actor, questionId: string) {
-      requireWrite(actor);
-      if (actor.kind !== 'user') throw new DomainError('forbidden', 'Approval requires a signed-in user.');
+      requireUserOrScope(actor, 'approve');
       const q = await loadQuestion(actor, questionId);
       const a = (await latestAnswers([q.id])).get(q.id)?.latest;
       if (!a || a.value === null || a.value === '')
@@ -1420,9 +1451,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** Saves an approved answer as a reusable fact. Explicit user action only; sensitive entries are flagged. */
     async promote(actor: Actor, questionId: string) {
-      requireWrite(actor);
-      if (actor.kind !== 'user')
-        throw new DomainError('forbidden', 'Only a signed-in user can save to the answer bank.');
+      requireUserOrScope(actor, 'approve');
       const q = await loadQuestion(actor, questionId);
       const a = (await latestAnswers([q.id])).get(q.id)?.latest;
       if (a?.status !== 'approved' || typeof a.value !== 'string')
@@ -1502,7 +1531,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** Uses a saved answer as the starting value. Sensitive entries always need confirmation for this application. */
     async use(actor: Actor, questionId: string, entryId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const q = await loadQuestion(actor, questionId);
       if (!z.uuid().safeParse(entryId).success) throw new DomainError('not_found', 'Saved answer not found.');
       const [entry] = await db
@@ -1766,7 +1795,7 @@ export function createCopilotService(deps: CopilotDeps) {
       applicationId: string,
       opts: { includeLetter?: boolean; combinedPdf?: boolean } = {},
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'export:final');
       const pre = await packet.preflight(actor, applicationId, opts);
       if (pre.blocked)
         throw new DomainError(
@@ -1987,9 +2016,7 @@ export function createCopilotService(deps: CopilotDeps) {
 
     /** Only the signed-in user can say the application was sent. Nothing is ever submitted automatically. */
     async markApplied(actor: Actor, applicationId: string, input: { confirm: boolean }) {
-      requireWrite(actor);
-      if (actor.kind !== 'user')
-        throw new DomainError('forbidden', 'Only a signed-in user can mark an application as applied.');
+      requireUserOrScope(actor, 'approve');
       if (input.confirm !== true)
         throw new DomainError('validation_failed', 'Confirm that you submitted this application yourself.');
       const app = await deps.jobs.getApplication(actor, applicationId);
@@ -1998,7 +2025,7 @@ export function createCopilotService(deps: CopilotDeps) {
     },
 
     async setStatus(actor: Actor, applicationId: string, status: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       if (status === 'applied')
         throw new DomainError(
           'policy_blocked',

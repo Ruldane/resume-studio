@@ -13,7 +13,6 @@
 import {
   type AdapterOptions,
   type ApplicationAdviceOutput,
-  createModelAdapter,
   getOperationContract,
   ProviderError,
 } from '@resume-studio/ai';
@@ -30,13 +29,13 @@ import {
   type AdvisorQuestion,
   buildAdvisorContext,
 } from './advisor-context';
-import type { ConversationService, MessageContent } from './conversations';
+import type { ConversationService, MessageContent, MessageView } from './conversations';
 import { MAX_MESSAGE_CHARS } from './conversations';
 import type { CopilotService, QuestionView } from './copilot';
 import type { DocumentService } from './documents';
 import type { EvidenceService } from './evidence';
 import type { JobService } from './jobs';
-import type { ProviderService } from './providers';
+import type { ModelTarget, ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
 import { buildEditOperations, type ClaimLite, type ModelEdit, type RejectedEdit } from './run-tools';
 
@@ -52,10 +51,7 @@ export interface AdvisorDeps {
   evidence: EvidenceService;
   documents: DocumentService;
   copilot: CopilotService;
-  providers: Pick<
-    ProviderService,
-    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
-  >;
+  providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
 }
@@ -227,33 +223,25 @@ export function createAdvisorService(deps: AdvisorDeps) {
   }
   type Gathered = Awaited<ReturnType<typeof gather>>;
 
-  async function callModel(
-    actor: Actor,
-    provider: Awaited<ReturnType<ProviderService['resolveRuntime']>>,
-    request: string,
-    context: AdvisorContext,
-  ) {
+  async function callModel(actor: Actor, target: ModelTarget, request: string, context: AdvisorContext) {
     const contract = getOperationContract('application_advice');
     if (!contract) throw new DomainError('internal', 'The advisor contract is not registered.');
     const prompt = assemblePrompt({ contract, request, skills: [] });
-    await deps.providers.assertModelBudget(actor.workspaceId);
-    const adapter = createModelAdapter(provider.config, {
-      ...deps.providers.adapterOptions(),
-      ...deps.adapterOptions,
+    const adapter = deps.providers.modelAdapterFor(target, {
+      workspaceId: actor.workspaceId,
+      source: 'advisor',
+      adapterOptions: deps.adapterOptions,
     });
     const r = await adapter.generateStructured(
-      { system: prompt.system, prompt: [prompt.prompt, ...context.blocks].join('\n\n') },
+      {
+        system: prompt.system,
+        prompt: [prompt.prompt, ...context.blocks].join('\n\n'),
+        task: { contract: `${contract.operation}@${contract.version}`, purpose: 'Offer advisor reply' },
+      },
       contract.outputSchema as z.ZodType<ApplicationAdviceOutput>,
     );
-    await deps.providers.recordModelUsage(actor.workspaceId, {
-      source: 'advisor',
-      provider: adapter.providerType,
-      model: adapter.model,
-      calls: r.calls,
-      inputTokens: r.usage.inputTokens,
-      outputTokens: r.usage.outputTokens,
-    });
-    return { value: r.value, model: adapter.model, label: `${provider.label} · ${adapter.model}` };
+    const label = target.kind === 'api' ? `${target.label} · ${adapter.model}` : target.label;
+    return { value: r.value, model: adapter.model, label };
   }
 
   /** Applies the model's structured suggestions under the host rules. Returns the stored-reply fields. */
@@ -346,68 +334,74 @@ export function createAdvisorService(deps: AdvisorDeps) {
     };
   }
 
-  return {
-    /** The application's advisor conversation with its messages (created on first use). */
-    async conversation(actor: Actor, applicationId: string) {
-      await deps.jobs.getApplication(actor, applicationId);
-      const conv = await deps.conversations.forApplication(actor, applicationId);
-      const full = await deps.conversations.get(actor, conv.id);
-      const provider = await deps.providers.resolveRuntime(actor.workspaceId).then(
-        (p) => ({ ready: p.enabled && p.dataConsent, label: p.label }),
-        () => ({ ready: false, label: null as string | null }),
+  /** Produces (or returns the already stored) reply to one user message. */
+  async function respond(
+    actor: Actor,
+    applicationId: string,
+    convId: string,
+    message: MessageView,
+    providerId?: string,
+  ) {
+    // A reply already stored for this message (e.g. a replay after it completed) is returned, never duplicated.
+    const prior = await deps.conversations.replyAfter(actor, convId, message.seq);
+    if (prior)
+      return {
+        message,
+        notice: prior.role === 'assistant' ? null : prior,
+        reply: prior.role === 'assistant' ? prior : null,
+      };
+    const content = message.content.text ?? '';
+    const notice = async (code: string, text: string, kind: 'notice' | 'run_error' = 'notice') => ({
+      message,
+      notice: await deps.conversations.appendMessage(actor, convId, 'system', { kind, code, text }),
+      reply: null,
+    });
+
+    let target: ModelTarget;
+    try {
+      target = await deps.providers.resolveForTask(actor.workspaceId, 'advisor', providerId);
+    } catch (e) {
+      if (e instanceof DomainError && e.code === 'unavailable')
+        return notice(
+          'no_provider',
+          'No AI provider is configured, so the advisor cannot reply. You can still read this history; add a provider in Settings, or route the advisor to an external agent in Settings > AI routing.',
+        );
+      throw e;
+    }
+    if (!target.enabled)
+      return notice('provider_disabled', 'The default AI provider is disabled. Enable it in Settings.');
+    if (!target.dataConsent)
+      return notice(
+        'consent_required',
+        'Data sharing is not enabled for the AI provider. Turn it on in Settings so the advisor can read your profile and this job.',
       );
-      return { ...full, provider, busy: inFlight.has(conv.id) };
-    },
 
-    /** Sends a user message and stores the advisor's reply (or a notice when no reply can be produced). */
-    async postMessage(actor: Actor, applicationId: string, input: z.input<typeof AdviceInput>) {
-      requireWrite(actor);
-      const data = AdviceInput.parse(input);
-      await deps.jobs.getApplication(actor, applicationId);
-      const conv = await deps.conversations.forApplication(actor, applicationId);
-      if (inFlight.has(conv.id))
-        throw new DomainError('conflict', 'Wait for the current reply before sending another message.');
-      inFlight.add(conv.id);
-      try {
-        const history = await deps.conversations.recentTurns(actor, conv.id);
-        const message = await deps.conversations.appendMessage(actor, conv.id, 'user', {
-          text: data.content,
-        });
-        const notice = async (code: string, text: string, kind: 'notice' | 'run_error' = 'notice') => ({
-          message,
-          notice: await deps.conversations.appendMessage(actor, conv.id, 'system', { kind, code, text }),
-          reply: null,
-        });
-
-        let provider: Awaited<ReturnType<ProviderService['resolveRuntime']>>;
-        try {
-          provider = await deps.providers.resolveRuntime(actor.workspaceId, data.providerId);
-        } catch (e) {
-          if (e instanceof DomainError && e.code === 'unavailable')
-            return notice(
-              'no_provider',
-              'No AI provider is configured, so the advisor cannot reply. You can still read this history; add a provider in Settings, or connect an external agent through MCP.',
-            );
-          throw e;
-        }
-        if (!provider.enabled)
-          return notice('provider_disabled', 'The default AI provider is disabled. Enable it in Settings.');
-        if (!provider.dataConsent)
-          return notice(
-            'consent_required',
-            'Data sharing is not enabled for the AI provider. Turn it on in Settings so the advisor can read your profile and this job.',
-          );
-
-        try {
+    const app = await deps.jobs.getApplication(actor, applicationId);
+    try {
+      return await deps.providers.taskStore.runOperation(
+        {
+          actor,
+          candidateId: app.candidateId,
+          key: `advisor:${message.id}`,
+          feature: 'advisor',
+          origin: {
+            kind: 'operation',
+            name: 'advisor.reply',
+            args: { applicationId, messageId: message.id, ...(providerId && { providerId }) },
+          },
+        },
+        async () => {
+          // The history as it was when the message was sent, so a replay sees the same context.
+          const history = await deps.conversations.recentTurns(actor, convId, { beforeSeq: message.seq });
           const g = await gather(actor, applicationId, history);
-          const result = await callModel(actor, provider, data.content, g.context);
+          const result = await callModel(actor, target, content, g.context);
           const applied = await applySuggestions(actor, g, result.value);
           const text = [redactSecrets(result.value.reply.trim()), ...applied.notes.map((n) => `Note: ${n}`)]
             .join('\n\n')
             .slice(0, 20_000);
           const reply = await deps.conversations.appendMessage(
             actor,
-            conv.id,
+            convId,
             'assistant',
             {
               kind: 'reply',
@@ -425,20 +419,61 @@ export function createAdvisorService(deps: AdvisorDeps) {
             { provider: result.label },
           );
           return { message, notice: null, reply };
-        } catch (e) {
-          if (e instanceof ProviderError)
-            return notice(e.kind, `The provider could not answer: ${e.message}`, 'run_error');
-          if (
-            e instanceof DomainError &&
-            ['budget_exceeded', 'policy_blocked', 'provider_error'].includes(e.code)
-          )
-            return notice(e.code, e.message, 'run_error');
-          if (e instanceof DomainError && e.code === 'unavailable') return notice('unavailable', e.message);
-          throw e;
-        }
+        },
+      );
+    } catch (e) {
+      if (e instanceof ProviderError)
+        return notice(e.kind, `The provider could not answer: ${e.message}`, 'run_error');
+      if (
+        e instanceof DomainError &&
+        ['budget_exceeded', 'policy_blocked', 'provider_error'].includes(e.code)
+      )
+        return notice(e.code, e.message, 'run_error');
+      if (e instanceof DomainError && e.code === 'unavailable') return notice('unavailable', e.message);
+      throw e;
+    }
+  }
+
+  return {
+    /** The application's advisor conversation with its messages (created on first use). */
+    async conversation(actor: Actor, applicationId: string) {
+      await deps.jobs.getApplication(actor, applicationId);
+      const conv = await deps.conversations.forApplication(actor, applicationId);
+      const full = await deps.conversations.get(actor, conv.id);
+      const provider = await deps.providers.resolveForTask(actor.workspaceId, 'advisor').then(
+        (p) => ({ ready: p.enabled && p.dataConsent, label: p.label as string | null, kind: p.kind }),
+        () => ({ ready: false, label: null as string | null, kind: 'api' as 'api' | 'external_agent' }),
+      );
+      return { ...full, provider, busy: inFlight.has(conv.id) };
+    },
+
+    /** Sends a user message and stores the advisor's reply (or a notice when no reply can be produced). */
+    async postMessage(actor: Actor, applicationId: string, input: z.input<typeof AdviceInput>) {
+      requireWrite(actor);
+      const data = AdviceInput.parse(input);
+      await deps.jobs.getApplication(actor, applicationId);
+      const conv = await deps.conversations.forApplication(actor, applicationId);
+      if (inFlight.has(conv.id))
+        throw new DomainError('conflict', 'Wait for the current reply before sending another message.');
+      inFlight.add(conv.id);
+      try {
+        // The user message is stored once; the reply is a separate, replayable operation keyed by this message.
+        const message = await deps.conversations.appendMessage(actor, conv.id, 'user', {
+          text: data.content,
+        });
+        return await respond(actor, applicationId, conv.id, message, data.providerId);
       } finally {
         inFlight.delete(conv.id);
       }
+    },
+
+    /** Resumes a reply that waited for an external agent (registered as `advisor.reply`). Idempotent. */
+    async resumeReply(actor: Actor, args: { applicationId: string; messageId: string; providerId?: string }) {
+      requireWrite(actor);
+      const conv = await deps.conversations.forApplication(actor, args.applicationId);
+      const message = await deps.conversations.message(actor, conv.id, args.messageId);
+      if (message?.role !== 'user') throw new DomainError('not_found', 'Message not found.');
+      return respond(actor, args.applicationId, conv.id, message, args.providerId);
     },
   };
 }

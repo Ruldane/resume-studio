@@ -100,6 +100,10 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  /* The sticky top bar is 56px tall: anchors, focus and scrollIntoView must land below it. */
+  html {
+    scroll-padding-top: 72px;
+  }
   body {
     min-height: 100dvh;
     background-color: var(--canvas);
@@ -459,5 +463,35 @@
       opacity: 1;
       transform: none;
     }
+  }
+}
+
+/* Printable briefs (employer ledger): chrome hidden, plain ink on white, blocks kept whole. */
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+  }
+  .ledger-page {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .ledger-page .sheet {
+    border-color: #888 !important;
+    background: #fff !important;
+  }
+  .ledger-page a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+  .ledger-page .text-muted {
+    color: #333 !important;
   }
 }

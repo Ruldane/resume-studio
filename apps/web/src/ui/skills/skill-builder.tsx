@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
 
 interface Built {
   skillId: string;
@@ -28,6 +29,7 @@ export function SkillBuilderButton() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [built, setBuilt] = useState<Built | null>(null);
+  const agent = useModelTaskWait();
 
   async function submit(form: FormData) {
     setBusy(true);
@@ -41,6 +43,7 @@ export function SkillBuilderButton() {
       );
       router.refresh();
     } catch (e) {
+      if (agent.catchPending(e)) return;
       setError(e instanceof ApiError ? e.message : 'The skill could not be generated.');
     } finally {
       setBusy(false);
@@ -97,8 +100,19 @@ export function SkillBuilderButton() {
                 Only this description is sent to the provider, never candidate data.
               </p>
             </div>
+            {agent.waiting && (
+              <ModelTaskNotice
+                taskIds={agent.waiting}
+                onDone={(o) => {
+                  agent.clear();
+                  if (o?.ok && o.result) setBuilt(o.result as Built);
+                  else if (o && !o.ok) setError(o.message ?? 'The skill could not be generated.');
+                  router.refresh();
+                }}
+              />
+            )}
             {error && <InlineError>{error}</InlineError>}
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy || !!agent.waiting}>
               {busy ? (
                 <LoaderCircle size={16} className="animate-spin" aria-hidden />
               ) : (

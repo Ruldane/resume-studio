@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 
 const ITEMS = [
   { href: '/settings/providers', label: 'AI providers' },
+  { href: '/settings/ai-routing', label: 'AI routing' },
   { href: '/settings/integrations', label: 'Integrations' },
   { href: '/settings/budget', label: 'Budget' },
 ] as const;

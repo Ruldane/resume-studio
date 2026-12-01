@@ -9,7 +9,6 @@
  */
 import {
   type AdapterOptions,
-  createModelAdapter,
   getOperationContract,
   type InterviewDebriefOutput,
   type InterviewEvaluateOutput,
@@ -18,7 +17,12 @@ import {
 } from '@resume-studio/ai';
 import { claimSupports, type Db, evidenceClaims, interviewSessions, interviewTurns } from '@resume-studio/db';
 import { listBlocks } from '@resume-studio/documents';
-import { DomainError, untrustedBlock } from '@resume-studio/domain';
+import {
+  DomainError,
+  isModelTaskPending,
+  pendingTaskIds as pendingTaskIds_,
+  untrustedBlock,
+} from '@resume-studio/domain';
 import {
   INTERVIEW_LENGTH,
   type InterviewFocus,
@@ -52,6 +56,7 @@ import {
   type StoredEvaluation,
 } from './interview-guards';
 import type { JobService } from './jobs';
+import { operationKey } from './model-tasks';
 import type { ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
 
@@ -148,10 +153,7 @@ export interface InterviewDeps {
   evidence: EvidenceService;
   documents: DocumentService;
   copilot: CopilotService;
-  providers: Pick<
-    ProviderService,
-    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
-  >;
+  providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -334,14 +336,16 @@ export function createInterviewSessionService(deps: InterviewDeps) {
   // ───────────── provider and model calls ─────────────
 
   async function resolveProvider(actor: Actor, providerId?: string) {
-    const provider = await deps.providers.resolveRuntime(actor.workspaceId, providerId).catch((e) => {
-      if (e instanceof DomainError && e.code === 'unavailable')
-        throw new DomainError(
-          'unavailable',
-          'No AI provider is configured, so the interview simulator cannot run. Add a provider in Settings first.',
-        );
-      throw e;
-    });
+    const provider = await deps.providers
+      .resolveForTask(actor.workspaceId, 'interview', providerId)
+      .catch((e) => {
+        if (e instanceof DomainError && e.code === 'unavailable')
+          throw new DomainError(
+            'unavailable',
+            'No AI provider is configured, so the interview simulator cannot run. Add a provider in Settings first.',
+          );
+        throw e;
+      });
     if (!provider.enabled)
       throw new DomainError('policy_blocked', 'The default AI provider is disabled. Enable it in Settings.');
     if (!provider.dataConsent)
@@ -363,25 +367,22 @@ export function createInterviewSessionService(deps: InterviewDeps) {
     const contract = getOperationContract(operation);
     if (!contract) throw new DomainError('internal', `Unknown operation ${operation}.`);
     const prompt = assemblePrompt({ contract, request, skills: [] });
-    await deps.providers.assertModelBudget(actor.workspaceId);
-    const adapter = createModelAdapter(provider.config, {
-      ...deps.providers.adapterOptions(),
-      ...deps.adapterOptions,
+    const adapter = deps.providers.modelAdapterFor(provider, {
+      workspaceId: actor.workspaceId,
+      source: 'interview',
+      adapterOptions: deps.adapterOptions,
     });
     try {
       const r = await adapter.generateStructured(
-        { system: prompt.system, prompt: [prompt.prompt, ...blocks].join('\n\n') },
+        {
+          system: prompt.system,
+          prompt: [prompt.prompt, ...blocks].join('\n\n'),
+          task: { contract: `${contract.operation}@${contract.version}`, purpose: contract.title },
+        },
         contract.outputSchema as z.ZodType<T>,
       );
-      await deps.providers.recordModelUsage(actor.workspaceId, {
-        source: 'interview',
-        provider: adapter.providerType,
-        model: adapter.model,
-        calls: r.calls,
-        inputTokens: r.usage.inputTokens,
-        outputTokens: r.usage.outputTokens,
-      });
-      return { value: r.value, label: `${provider.label} · ${adapter.model}` };
+      const label = provider.kind === 'api' ? `${provider.label} · ${adapter.model}` : provider.label;
+      return { value: r.value, label };
     } catch (e) {
       if (e instanceof ProviderError)
         throw new DomainError('provider_error', `The provider could not answer: ${e.message}`);
@@ -521,30 +522,41 @@ export function createInterviewSessionService(deps: InterviewDeps) {
     const existing = await turnsOf(row.id);
     const next = plan.targets[existing.length];
     if (!next) return null;
-    const asked = await askQuestion(
-      actor,
-      provider,
-      g,
-      row.language,
-      next,
-      existing.length,
-      plan.targets.length,
-      existing.map((t) => t.question),
-    );
-    const [turn] = await db
-      .insert(interviewTurns)
-      .values({
-        workspaceId: row.workspaceId,
+    return deps.providers.taskStore.runOperation(
+      {
+        actor,
         candidateId: row.candidateId,
-        sessionId: row.id,
-        position: existing.length + 1,
-        targetKey: next.key,
-        targetType: next.type,
-        targetLabel: next.label,
-        question: asked.question,
-      })
-      .returning();
-    return toTurnView(turn!);
+        key: `interview.next:${row.id}:${existing.length + 1}`,
+        feature: 'interview.next',
+        origin: { kind: 'operation', name: 'interview.next', args: { sessionId: row.id } },
+      },
+      async () => {
+        const asked = await askQuestion(
+          actor,
+          provider,
+          g,
+          row.language,
+          next,
+          existing.length,
+          plan.targets.length,
+          existing.map((t) => t.question),
+        );
+        const [turn] = await db
+          .insert(interviewTurns)
+          .values({
+            workspaceId: row.workspaceId,
+            candidateId: row.candidateId,
+            sessionId: row.id,
+            position: existing.length + 1,
+            targetKey: next.key,
+            targetType: next.type,
+            targetLabel: next.label,
+            question: asked.question,
+          })
+          .returning();
+        return toTurnView(turn!);
+      },
+    );
   }
 
   const errorText = (e: unknown) =>
@@ -575,9 +587,9 @@ export function createInterviewSessionService(deps: InterviewDeps) {
               ),
             )
         : [];
-      const provider = await deps.providers.resolveRuntime(actor.workspaceId).then(
-        (p) => ({ ready: p.enabled && p.dataConsent, label: p.label as string | null }),
-        () => ({ ready: false, label: null as string | null }),
+      const provider = await deps.providers.resolveForTask(actor.workspaceId, 'interview').then(
+        (p) => ({ ready: p.enabled && p.dataConsent, label: p.label as string | null, kind: p.kind }),
+        () => ({ ready: false, label: null as string | null, kind: 'api' as 'api' | 'external_agent' }),
       );
       return {
         candidateId: app.candidateId,
@@ -605,55 +617,77 @@ export function createInterviewSessionService(deps: InterviewDeps) {
       const data = InterviewStartInput.parse(input);
       const app = await deps.jobs.getApplication(actor, applicationId);
       const provider = await resolveProvider(actor, data.providerId);
-      return guardBusy(`app:${applicationId}`, async () => {
-        const g = await gather(actor, applicationId);
-        if (g.usable.size === 0)
-          throw new DomainError(
-            'policy_blocked',
-            'There are no confirmed facts for this candidate yet. Confirm some evidence first so answers can be checked against it.',
-          );
-        const plan = g.plan({ length: data.length, focus: data.focus });
-        const first = plan.targets[0]!;
-        const asked = await askQuestion(actor, provider, g, data.language, first, 0, plan.targets.length, []);
-        const row = await db.transaction(async (tx) => {
-          // A new practice session replaces any unfinished one; the old one stays readable as abandoned.
-          await tx
-            .update(interviewSessions)
-            .set({ status: 'abandoned', endedAt: now(), updatedAt: now() })
-            .where(
-              and(eq(interviewSessions.applicationId, applicationId), eq(interviewSessions.status, 'active')),
+      return deps.providers.taskStore.runOperation(
+        {
+          actor,
+          candidateId: app.candidateId,
+          key: operationKey('interview.start', [applicationId], data),
+          feature: 'interview.start',
+          origin: { kind: 'operation', name: 'interview.start', args: { applicationId, input: data } },
+        },
+        () =>
+          guardBusy(`app:${applicationId}`, async () => {
+            const g = await gather(actor, applicationId);
+            if (g.usable.size === 0)
+              throw new DomainError(
+                'policy_blocked',
+                'There are no confirmed facts for this candidate yet. Confirm some evidence first so answers can be checked against it.',
+              );
+            const plan = g.plan({ length: data.length, focus: data.focus });
+            const first = plan.targets[0]!;
+            const asked = await askQuestion(
+              actor,
+              provider,
+              g,
+              data.language,
+              first,
+              0,
+              plan.targets.length,
+              [],
             );
-          const [s] = await tx
-            .insert(interviewSessions)
-            .values({
-              workspaceId: actor.workspaceId,
-              candidateId: app.candidateId,
-              applicationId,
-              language: data.language,
-              focus: data.focus ?? 'mixed',
-              plannedLength: plan.targets.length,
-              plan,
-              provider: asked.label,
-            })
-            .returning();
-          await tx.insert(interviewTurns).values({
-            workspaceId: actor.workspaceId,
-            candidateId: app.candidateId,
-            sessionId: s!.id,
-            position: 1,
-            targetKey: first.key,
-            targetType: first.type,
-            targetLabel: first.label,
-            question: asked.question,
-          });
-          await audit(tx, actor, 'interview.start', { type: 'interview_session', id: s!.id }, 'ok', {
-            language: data.language,
-            length: plan.targets.length,
-          });
-          return s!;
-        });
-        return view(row);
-      });
+            const row = await db.transaction(async (tx) => {
+              // A new practice session replaces any unfinished one; the old one stays readable as abandoned.
+              await tx
+                .update(interviewSessions)
+                .set({ status: 'abandoned', endedAt: now(), updatedAt: now() })
+                .where(
+                  and(
+                    eq(interviewSessions.applicationId, applicationId),
+                    eq(interviewSessions.status, 'active'),
+                  ),
+                );
+              const [s] = await tx
+                .insert(interviewSessions)
+                .values({
+                  workspaceId: actor.workspaceId,
+                  candidateId: app.candidateId,
+                  applicationId,
+                  language: data.language,
+                  focus: data.focus ?? 'mixed',
+                  plannedLength: plan.targets.length,
+                  plan,
+                  provider: asked.label,
+                })
+                .returning();
+              await tx.insert(interviewTurns).values({
+                workspaceId: actor.workspaceId,
+                candidateId: app.candidateId,
+                sessionId: s!.id,
+                position: 1,
+                targetKey: first.key,
+                targetType: first.type,
+                targetLabel: first.label,
+                question: asked.question,
+              });
+              await audit(tx, actor, 'interview.start', { type: 'interview_session', id: s!.id }, 'ok', {
+                language: data.language,
+                length: plan.targets.length,
+              });
+              return s!;
+            });
+            return view(row);
+          }),
+      );
     },
 
     /** Evaluates the answer to the pending question, then asks the next one. Evaluation failure stores nothing. */
@@ -671,53 +705,78 @@ export function createInterviewSessionService(deps: InterviewDeps) {
         const current = turns.find((t) => t.answer === null);
         if (!current) throw new DomainError('conflict', 'No question is waiting for an answer.');
         const provider = await resolveProvider(actor, data.providerId);
-        const g = await gather(actor, row.applicationId);
-        const request = [
-          languageLine(row.language),
-          `Question ${current.position} of ${(row.plan as InterviewPlan).targets.length} asked by the interviewer: ${current.question}`,
-          `Why it was asked: ${current.targetLabel}`,
-          'Evaluate the candidate answer in the "candidate answer" block against the confirmed claims.',
-        ].join('\n');
-        const r = await callModel<InterviewEvaluateOutput>(actor, provider, 'interview_evaluate', request, [
-          ...sections(g.context, ['confirmed_claims', 'proposed_claims', 'job_posting', 'resume']),
-          untrustedBlock('candidate answer', data.answer),
-        ]);
-        const evaluation = guardEvaluation(
+        // Evaluation is one replayable operation; the next question is another (see appendNext).
+        return deps.providers.taskStore.runOperation(
           {
-            ...r.value,
-            tips: r.value.tips.map((t) => redactSecrets(t)),
+            actor,
+            candidateId: row.candidateId,
+            key: operationKey('interview.answer', [sessionId, current.position], data),
+            feature: 'interview.answer',
+            origin: { kind: 'operation', name: 'interview.answer', args: { sessionId, input: data } },
           },
-          data.answer,
-          g.usable,
-          [g.job.title, g.job.company].filter((x): x is string => !!x),
+          async () => {
+            const g = await gather(actor, row.applicationId);
+            const request = [
+              languageLine(row.language),
+              `Question ${current.position} of ${(row.plan as InterviewPlan).targets.length} asked by the interviewer: ${current.question}`,
+              `Why it was asked: ${current.targetLabel}`,
+              'Evaluate the candidate answer in the "candidate answer" block against the confirmed claims.',
+            ].join('\n');
+            const r = await callModel<InterviewEvaluateOutput>(
+              actor,
+              provider,
+              'interview_evaluate',
+              request,
+              [
+                ...sections(g.context, ['confirmed_claims', 'proposed_claims', 'job_posting', 'resume']),
+                untrustedBlock('candidate answer', data.answer),
+              ],
+            );
+            const evaluation = guardEvaluation(
+              {
+                ...r.value,
+                tips: r.value.tips.map((t) => redactSecrets(t)),
+              },
+              data.answer,
+              g.usable,
+              [g.job.title, g.job.company].filter((x): x is string => !!x),
+            );
+            const [saved] = await db
+              .update(interviewTurns)
+              .set({ answer: data.answer, evaluation, answeredAt: now() })
+              .where(eq(interviewTurns.id, current.id))
+              .returning();
+            await db
+              .update(interviewSessions)
+              .set({ updatedAt: now() })
+              .where(eq(interviewSessions.id, sessionId));
+            await audit(db, actor, 'interview.answer', { type: 'interview_session', id: sessionId }, 'ok', {
+              position: current.position,
+              rewriteDropped: evaluation.rewriteDropped,
+            });
+            let next: InterviewTurnView | null = null;
+            let notice: string | null = null;
+            let pendingTaskIds: string[] = [];
+            try {
+              next = await appendNext(actor, row, provider, g);
+            } catch (e) {
+              if (isModelTaskPending(e)) {
+                // The answer is evaluated and saved; the next question waits for the external agent.
+                pendingTaskIds = pendingTaskIds_(e);
+                notice = 'Your answer is saved. The next question is waiting for your external agent.';
+              } else
+                notice = `The next question could not be created: ${errorText(e)} Your answer is saved. Try again.`;
+            }
+            const plan = row.plan as InterviewPlan;
+            return {
+              turn: toTurnView(saved!),
+              next,
+              notice,
+              ...(pendingTaskIds.length > 0 && { pendingTaskIds }),
+              done: !next && !notice && turns.length >= plan.targets.length,
+            };
+          },
         );
-        const [saved] = await db
-          .update(interviewTurns)
-          .set({ answer: data.answer, evaluation, answeredAt: now() })
-          .where(eq(interviewTurns.id, current.id))
-          .returning();
-        await db
-          .update(interviewSessions)
-          .set({ updatedAt: now() })
-          .where(eq(interviewSessions.id, sessionId));
-        await audit(db, actor, 'interview.answer', { type: 'interview_session', id: sessionId }, 'ok', {
-          position: current.position,
-          rewriteDropped: evaluation.rewriteDropped,
-        });
-        let next: InterviewTurnView | null = null;
-        let notice: string | null = null;
-        try {
-          next = await appendNext(actor, row, provider, g);
-        } catch (e) {
-          notice = `The next question could not be created: ${errorText(e)} Your answer is saved. Try again.`;
-        }
-        const plan = row.plan as InterviewPlan;
-        return {
-          turn: toTurnView(saved!),
-          next,
-          notice,
-          done: !next && !notice && turns.length >= plan.targets.length,
-        };
       });
     },
 
@@ -759,61 +818,71 @@ export function createInterviewSessionService(deps: InterviewDeps) {
           return view(s!, turns);
         };
         if (data.abandon || answered.length === 0) return finish('abandoned', null);
-
-        const agg = aggregateDebrief(
-          turns.map((t) => ({
-            position: t.position,
-            targetType: t.targetType,
-            targetLabel: t.targetLabel,
-            evaluation: (t.evaluation ?? null) as StoredEvaluation | null,
-          })),
-        );
-        let summary: string | null = null;
-        let recurringGaps: string[] = [];
-        let practice: Array<{ position: number; suggestion: string }> = [];
-        let note: string | null = null;
-        try {
-          const provider = await resolveProvider(actor, data.providerId);
-          const lines = agg.questions.map(
-            (q) =>
-              `Question ${q.position} (${q.targetType}): ${clip(q.topic, 160)} - status ${q.status}; supported statements ${q.supported}; unsupported statements ${q.unsupported}; missing STAR parts: ${q.missing.join(', ') || 'none'}`,
-          );
-          const request = [
-            languageLine(row.language),
-            `Debrief of a practice interview with ${agg.questions.length} answered question${agg.questions.length === 1 ? '' : 's'} (${agg.counts.unanswered} unanswered). Questions are listed worst first.`,
-            ...lines,
-            agg.recurring.missingParts.length
-              ? `Repeated missing STAR parts: ${agg.recurring.missingParts.map((p) => `${p.part} (${p.count}x)`).join(', ')}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n');
-          const r = await callModel<InterviewDebriefOutput>(
+        return deps.providers.taskStore.runOperation(
+          {
             actor,
-            provider,
-            'interview_debrief',
-            request,
-            [],
-          );
-          const known = new Set(agg.questions.map((q) => q.position));
-          summary = redactSecrets(r.value.summary);
-          recurringGaps = r.value.recurringGaps.map((x) => redactSecrets(x));
-          practice = r.value.practice
-            .filter((p) => known.has(p.questionNumber))
-            .map((p) => ({ position: p.questionNumber, suggestion: redactSecrets(p.suggestion) }));
-        } catch (e) {
-          if (!(e instanceof DomainError)) throw e;
-          note = `The written debrief could not be produced (${e.message}) The statuses below are computed without a model.`;
-          practice = fallbackPractice(agg);
-        }
-        return finish('completed', {
-          ...agg,
-          generatedAt: now().toISOString(),
-          summary,
-          recurringGaps,
-          practice,
-          note,
-        });
+            candidateId: row.candidateId,
+            key: `interview.end:${sessionId}`,
+            feature: 'interview.end',
+            origin: { kind: 'operation', name: 'interview.end', args: { sessionId, input: data } },
+          },
+          async () => {
+            const agg = aggregateDebrief(
+              turns.map((t) => ({
+                position: t.position,
+                targetType: t.targetType,
+                targetLabel: t.targetLabel,
+                evaluation: (t.evaluation ?? null) as StoredEvaluation | null,
+              })),
+            );
+            let summary: string | null = null;
+            let recurringGaps: string[] = [];
+            let practice: Array<{ position: number; suggestion: string }> = [];
+            let note: string | null = null;
+            try {
+              const provider = await resolveProvider(actor, data.providerId);
+              const lines = agg.questions.map(
+                (q) =>
+                  `Question ${q.position} (${q.targetType}): ${clip(q.topic, 160)} - status ${q.status}; supported statements ${q.supported}; unsupported statements ${q.unsupported}; missing STAR parts: ${q.missing.join(', ') || 'none'}`,
+              );
+              const request = [
+                languageLine(row.language),
+                `Debrief of a practice interview with ${agg.questions.length} answered question${agg.questions.length === 1 ? '' : 's'} (${agg.counts.unanswered} unanswered). Questions are listed worst first.`,
+                ...lines,
+                agg.recurring.missingParts.length
+                  ? `Repeated missing STAR parts: ${agg.recurring.missingParts.map((p) => `${p.part} (${p.count}x)`).join(', ')}`
+                  : '',
+              ]
+                .filter(Boolean)
+                .join('\n');
+              const r = await callModel<InterviewDebriefOutput>(
+                actor,
+                provider,
+                'interview_debrief',
+                request,
+                [],
+              );
+              const known = new Set(agg.questions.map((q) => q.position));
+              summary = redactSecrets(r.value.summary);
+              recurringGaps = r.value.recurringGaps.map((x) => redactSecrets(x));
+              practice = r.value.practice
+                .filter((p) => known.has(p.questionNumber))
+                .map((p) => ({ position: p.questionNumber, suggestion: redactSecrets(p.suggestion) }));
+            } catch (e) {
+              if (!(e instanceof DomainError) || isModelTaskPending(e)) throw e;
+              note = `The written debrief could not be produced (${e.message}) The statuses below are computed without a model.`;
+              practice = fallbackPractice(agg);
+            }
+            return finish('completed', {
+              ...agg,
+              generatedAt: now().toISOString(),
+              summary,
+              recurringGaps,
+              practice,
+              note,
+            });
+          },
+        );
       });
     },
 

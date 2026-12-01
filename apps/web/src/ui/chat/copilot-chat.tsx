@@ -52,6 +52,7 @@ const STATE_LABEL: Record<string, string> = {
   queued: 'Queued for a worker',
   running: 'Working',
   awaiting_input: 'Waiting for your input',
+  awaiting_model: 'Waiting for your external agent (Claude Code or Codex)',
   awaiting_approval: 'Waiting for your approval',
   cancel_requested: 'Cancelling',
 };

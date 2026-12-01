@@ -135,3 +135,68 @@ Browser smoke (local dev server on an empty file-backed PGlite database): empty 
 token form defaults to "All candidates"; token created; `create_candidate` and `update_profile` over MCP; profile page
 add/edit/delete, stale-revision banner and reload, GitHub import panel prefilled from the link, new candidate lands on its
 profile, no horizontal overflow at 390 px, keyboard focus enters the edit form. Screenshots were not added to the repo.
+
+## Post-M7 addition: MCP parity for non-model actions (2026-12-01)
+
+Design: `docs/adr/0012-mcp-full-parity-scopes.md`. No migration.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Scopes `workspace:read`, `applications:write`, `evidence:write`, `documents:write`, `radar:write`, `skills:write`, `approve`, `export:final`, `privacy`; services gate with `requireWriteOrScope` / `requireWriteOrAnyScope` / `requireUserOrScope`; the token form groups scopes (read, changes data, approvals and final output, privacy) | Done | `actor.ts`, `mcp-tokens.ts`, `token-manager.tsx`, `studio-mcp.test.ts` ("scopes") |
+| Jobs and applications over MCP (import text or URL, create application, matches, status, notes, requirements, tailored copy, mark applied) | Done in process; URL import tested only for the SSRF rejection path | `application-tools.ts`, `studio-mcp.test.ts` |
+| Evidence over MCP (sources, claims of any status, confirm/reject/edit, resume file as base64, spoken interview without a model) | Done in process | `evidence-tools.ts`, `voice-tools.ts` |
+| Documents over MCP (content, direct edit, versions, design, proposal resolve with revision binding, approve, final export, chunked files) | Done in process | `document-tools.ts`, `studio-mcp.test.ts` |
+| Questions, answers (limits, sensitive confirm with restatement), letter facts, packet preflight and build, combined PDF | Done in process; a successful packet build over MCP is not tested (the blocked path and gate parity are) | `answer-tools.ts` |
+| Radar, candidate export and two-step deletion, budget read, skills registry | Done in process | `radar-tools.ts`, `privacy-tools.ts`, `skill-tools.ts` |
+| Not covered: audio upload, extraction and every model feature (separate work), ZIP skill import, workflow editing, a real MCP desktop client | Deferred | ADR-0012 |
+
+## Post-M7 addition: AI routing and external-agent execution (2026-12-01)
+
+Design: `docs/adr/0011-external-agent-execution.md`. Migration `0008_peaceful_kid_colt.sql` (table `model_tasks` only).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Settings > AI routing: mode `api` / `external_agent` / `hybrid`, target per task class (drafting, review, advisor, interview, extraction, bulk) with provider label and model id, owner-only, audited | Done | `model-routing.ts`, `settings/ai-routing/*`, `model-tasks.test.ts` ("routing") |
+| One resolver for every model call site (`resolveForTask`, `modelAdapterFor`): runs, review, copilot letter and answers, career, advisor, interview simulator, spoken-interview extraction, question import, skill evaluation and builder | Done | `providers.ts`; existing suites unchanged and passing |
+| Model tasks: replayable operations (stable key + call index), 202 `model_task_pending`, strict validation with precise errors and 5 attempts, drift recorded and accepted, 24 h expiry, resume as the re-validated original actor, candidate scope for tokens, export/deletion with the candidate | Done | `model-tasks.ts`, `model-task-registry.ts`, `model-tasks.test.ts` (advisor, letter, answer, interview, screenshot, scope, expiry, drift) |
+| Run engine: `awaiting_model` step and run state, `model.waiting` event, no retry spent, resume on submit, cancel stops the run; tailoring end to end through an external agent ends in one pending proposal with the unknown claim rejected | Done | `runs.ts`, `model-tasks.test.ts` ("tailoring run") |
+| Budget: external tasks spend no API budget; counted separately (`source: external_agent`) and shown on the budget page | Done | `budget.ts`, `model-tasks.test.ts` |
+| UI: "Waiting for your external agent" notice with polling, follow-up of the next task, cancel; wired in advisor, simulator, letter, answers, career, screenshot import, skill builder and skill test; run timeline and copilot run labels; spoken interview `awaiting_agent` | Done (typecheck; no new E2E or screenshots) | `ui/model-task-notice.tsx` |
+| MCP `model:work` (list, get, submit, cancel) and `ai:run` (tailoring, review, advisor, letter, answers, interview simulator, extraction, interview prep, follow-up, screenshot import, skill builder) | Done in process with the official SDK client | `model-task-tools.ts`, `model-task-mcp.test.ts` |
+| A real Claude Code or Codex session acting on model tasks; browser E2E of the waiting notice | Not tested | |
+
+Verified on 2026-12-01: `npx vitest run` gave 92 files (91 passed, 1 skipped) and 1257 tests passed, 4 skipped. `npx tsc --noEmit -p tsconfig.json` passed with 0 errors in services, mcp, ai, domain, db, apps/web and apps/worker. `npx biome check .` reported 0 errors in files touched by this work. The remaining errors are in files of parallel work: format in `evidence*`, `jobs.ts` and `candidates/[id]/evidence/*`, plus `app/icon.svg`.
+
+## Post-M7 addition: offer card, employer ledger, duplicate roles, candidate switcher (2026-12-01)
+
+Deterministic only (no model calls); see `docs/adr/0013-offer-card-employer-ledger-and-duplicate-roles.md`.
+
+- Offer overview card at the top of each application (`services.applicationInsight.offerCard`, `GET /api/v1/applications/[id]/offer`):
+  posting facts, summary "From the posting text", skills matrix (have confirmed / unconfirmed / transferable / partial / missing,
+  evidence and sources, confirm link, "Add this skill" form through the Profile service,
+  `POST /api/v1/applications/[id]/offer/skills`).
+- Employer story ledger (`/companies/[name]?candidateId=`): applications, approved resume and letter versions, approved answers,
+  packets, and contradiction alerts (role dates, salary, notice, years of experience, motivation) with both quotes; printable.
+- Duplicate roles across Profile and imports are folded on read (vault, counts, matching); nothing is deleted.
+- Top-bar candidate switcher follows the page being viewed (`ViewedCandidate`).
+- MCP: `get_offer_card` (`jobs:read`), `get_employer_ledger` (`documents:read`), `add_skill_for_requirement` (`profile:write`).
+- Tests: `evidence-merge.test.ts`, `evidence-dedupe.test.ts`, `ledger-checks.test.ts`, `application-insight.test.ts`,
+  `insight-mcp.test.ts`, `apps/web/src/ui/shell/candidate-sync.test.ts`.
+- Not verified in a browser in this session: visual check at 390 px and 150 % zoom, keyboard flow of the add-skill form, print preview.
+
+## Post-M7 addition: documents & context, proof projects, Jury (2026-12-01)
+
+Design: `docs/adr/0014-profile-documents-proof-projects-committee.md`. Migration `0009_premium_ezekiel.sql` (tables
+`profile_documents`, `proof_projects`, `committee_passes`; all candidate-owned, in `CANDIDATE_OWNED_TABLES`).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Profile "Documents & context": file, link (fetched only on the explicit add, SSRF-safe) or pasted text, statement as candidate-attested fact (proposed when an MCP token wrote it), model extraction (task class extraction) as PROPOSED claims with verbatim quote and host-composed wording, built-in reader fallback, one review place, re-match of open applications with a summary, "propose an update" action, removal that retires unconfirmed facts only | Done | `profile-documents.ts`, `context-guards.ts`, `rematch.ts`, `profile-documents.test.ts`, `context-guards.test.ts` |
+| Evidence ingest reuse: `storeExtraction` extracted from `ingest`; `importContext`, `latestSnapshot`, `attachExtraction`; new source kind `context_document` | Done | `evidence.ts`, existing evidence suites unchanged and passing |
+| Gap to proof of work: plan per candidate and skill (task class drafting), guards (confirmed claim ids, safe tree, links stripped, recomputed effort), repository link through the GitHub import, confirmation only with commits and no fork, re-match, "Plan a proof project" in the requirement inspector, plans on the Profile page | Done (radar unlock ranking not wired) | `proof-projects.ts`, `proof-guards.ts`, `proof-projects.test.ts` |
+| Simulated hiring committee (task class review): three personas plus debate, at most four calls, budget checked first, quote, number, name and claim-id guards, lean computed by the host, history, Jury tab | Done (attention heatmap not built) | `hiring-committee.ts`, `committee-guards.ts`, `hiring-committee.test.ts` |
+| External agent: all three pause as model tasks, resume as the original actor and persist exactly once; cancel marks the document or pass failed | Done in process | `profile-documents.test.ts`, `proof-projects.test.ts`, `hiring-committee.test.ts`, `wave2-mcp.test.ts` |
+| MCP tools: `add_profile_document`, `list_profile_documents`, `extract_profile_document`, `confirm_profile_document_facts`, `remove_profile_document`, `plan_proof_project`, `list_proof_projects`, `link_proof_project_repository`, `confirm_proof_project_evidence`, `run_hiring_committee`, `get_hiring_committee` | Done in process with the official SDK client | `wave2-model-tools.ts`, `wave2-mcp.test.ts` |
+| Routes: `/api/v1/candidates/{id}/context-documents` (+ `/{docId}`, `/{docId}/extract`, `/review`), `/candidates/{id}/proof-projects`, `/proof-projects/{id}` (+ `/repository`, `/confirm`), `/applications/{id}/committee`; rate-limit policies added to `PATH_LIMITS` | Done (typecheck; not exercised in a browser) | `apps/web/src/app/api/v1/*` |
+| UI: Profile "Documents & context" and "Proof projects", workbench Jury tab and "Plan a proof project" | Done (typecheck; no E2E, no screenshots, 390 px and 150 % zoom not verified in a browser) | `ui/profile/context-documents.tsx`, `ui/proof/proof-projects.tsx`, `ui/jury/jury-panel.tsx` |
+| A real Claude Code or Codex session, a live provider, a real course page, a real GitHub repository | Not tested | |

@@ -14,6 +14,8 @@ import { type Actor, requireWrite, systemActor } from './actor';
 import { audit } from './audit';
 
 export const MODEL_USAGE_ACTION = 'model.usage';
+/** Usage source of model calls fulfilled by an external agent over MCP: counted, never charged to the API budget. */
+export const EXTERNAL_AGENT_USAGE_SOURCE = 'external_agent';
 
 const cap = z.number().int().min(0).max(100_000_000).nullable();
 
@@ -30,6 +32,8 @@ export const BudgetLimitsPatch = BudgetLimits.partial();
 export interface BudgetUsage {
   day: { calls: number; tokens: number };
   month: { calls: number; tokens: number };
+  /** Model tasks fulfilled by an external agent (not charged to the caps above). */
+  externalAgent: { dayCalls: number; monthCalls: number };
 }
 
 export interface UsageEntry {
@@ -70,18 +74,37 @@ export function createBudgetService(db: Db, deps: { now?: () => Date } = {}) {
           eq(auditEvents.workspaceId, workspaceId),
           eq(auditEvents.action, MODEL_USAGE_ACTION),
           gte(auditEvents.at, since),
+          // External-agent calls (ADR-0011) are recorded for transparency but never spend the API budget.
+          sql`coalesce(${auditEvents.meta}->>'source', '') <> ${EXTERNAL_AGENT_USAGE_SOURCE}`,
         ),
       );
     return { calls: Number(row?.calls ?? 0), tokens: Number(row?.tokens ?? 0) };
   }
 
+  async function externalSince(workspaceId: string, since: Date) {
+    const [row] = await db
+      .select({ calls: sql<string>`coalesce(sum((${auditEvents.meta}->>'calls')::bigint), 0)` })
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.workspaceId, workspaceId),
+          eq(auditEvents.action, MODEL_USAGE_ACTION),
+          gte(auditEvents.at, since),
+          sql`${auditEvents.meta}->>'source' = ${EXTERNAL_AGENT_USAGE_SOURCE}`,
+        ),
+      );
+    return Number(row?.calls ?? 0);
+  }
+
   async function usage(workspaceId: string): Promise<BudgetUsage> {
     const t = now();
-    const [day, month] = await Promise.all([
+    const [day, month, extDay, extMonth] = await Promise.all([
       sumSince(workspaceId, startOfUtcDay(t)),
       sumSince(workspaceId, startOfUtcMonth(t)),
+      externalSince(workspaceId, startOfUtcDay(t)),
+      externalSince(workspaceId, startOfUtcMonth(t)),
     ]);
-    return { day, month };
+    return { day, month, externalAgent: { dayCalls: extDay, monthCalls: extMonth } };
   }
 
   return {

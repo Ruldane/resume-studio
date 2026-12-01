@@ -38,6 +38,18 @@ export async function api<T = unknown>(
   }
   const text = await res.text();
   const json = text ? JSON.parse(text) : {};
+  if (res.status === 202 && json?.status === 'model_task_pending') {
+    // The request was accepted but waits for an external agent; callers show <ModelTaskNotice>.
+    throw new ApiError(
+      202,
+      'model_task_pending',
+      json.message ?? 'Waiting for your external agent.',
+      undefined,
+      {
+        taskIds: Array.isArray(json.taskIds) ? json.taskIds : [],
+      },
+    );
+  }
   if (!res.ok) {
     const e = json.error ?? {};
     throw new ApiError(
@@ -50,4 +62,11 @@ export async function api<T = unknown>(
     );
   }
   return json as T;
+}
+
+/** Task ids of a request that waits for an external agent, or null for any other outcome. */
+export function pendingModelTasks(e: unknown): string[] | null {
+  if (!(e instanceof ApiError) || e.code !== 'model_task_pending') return null;
+  const ids = (e.details as { taskIds?: unknown } | undefined)?.taskIds;
+  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
 }

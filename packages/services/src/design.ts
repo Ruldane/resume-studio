@@ -29,7 +29,7 @@ import {
 } from '@resume-studio/renderer';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import { type Actor, candidateInScope, requireWrite, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import type { DocumentService } from './documents';
@@ -156,7 +156,7 @@ export function createDesignService(deps: DesignDeps) {
     },
 
     async savePreset(actor: Actor, input: z.input<typeof PresetInput>): Promise<DesignPreset> {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       const data = PresetInput.parse(input);
       const presets = await readPresets(actor.workspaceId);
       const existing = presets.find((p) => p.name.toLowerCase() === data.name.toLowerCase());
@@ -179,7 +179,7 @@ export function createDesignService(deps: DesignDeps) {
     },
 
     async deletePreset(actor: Actor, id: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       const presets = await readPresets(actor.workspaceId);
       if (!presets.some((p) => p.id === id)) throw new DomainError('not_found', 'Preset not found.');
       await writePresets(

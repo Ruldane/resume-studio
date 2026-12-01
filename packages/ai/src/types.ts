@@ -55,6 +55,11 @@ export interface ModelRequest {
   images?: ModelImage[];
   maxOutputTokens?: number;
   temperature?: number;
+  /**
+   * Descriptive metadata for external-agent execution (contract id such as `letter_draft@1`, a human purpose).
+   * Provider adapters ignore it; it is never sent to a provider.
+   */
+  task?: { contract?: string; purpose?: string };
 }
 
 export interface TokenUsage {

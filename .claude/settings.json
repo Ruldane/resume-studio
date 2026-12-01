@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(awk -F\"'\" '{print $2}')",
+      "mcp__playwright__browser_snapshot",
+      "mcp__playwright__browser_click"
+    ]
+  }
+}

@@ -42,7 +42,7 @@ export interface ReviewDeps {
   db: Db;
   documents: DocumentService;
   jobs: JobService;
-  providers?: Pick<ProviderService, 'resolveRuntime'>;
+  providers?: Pick<ProviderService, 'resolveForTask'>;
   /** Test seam; the default renders the real PDF and verifies its extracted text. */
   renderParse?: RenderParse;
   now?: () => Date;
@@ -410,7 +410,7 @@ export function createReviewService(deps: ReviewDeps) {
       if (missing.length > 0) {
         let provider = true;
         if (deps.providers) {
-          provider = await deps.providers.resolveRuntime(doc.workspaceId).then(
+          provider = await deps.providers.resolveForTask(doc.workspaceId, 'review').then(
             () => true,
             () => false,
           );

@@ -36,7 +36,7 @@ export interface ClaimDraft {
 }
 
 export interface Extraction {
-  method: 'heuristic';
+  method: 'heuristic' | 'ai';
   extractor: string;
   extractorVersion: string;
   spans: SpanDraft[];

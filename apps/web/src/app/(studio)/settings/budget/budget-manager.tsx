@@ -15,6 +15,7 @@ interface Limits {
 interface Usage {
   day: { calls: number; tokens: number };
   month: { calls: number; tokens: number };
+  externalAgent?: { dayCalls: number; monthCalls: number };
 }
 interface View {
   limits: Limits;
@@ -138,6 +139,12 @@ export function BudgetManager({ initial, canManage }: { initial: View; canManage
             unit="tokens"
           />
         </div>
+        {usage.externalAgent && (usage.externalAgent.dayCalls > 0 || usage.externalAgent.monthCalls > 0) && (
+          <p className="mt-3 text-sm text-muted">
+            External agent (not charged to these caps): {fmt(usage.externalAgent.dayCalls)} model tasks today,{' '}
+            {fmt(usage.externalAgent.monthCalls)} this month.
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="bud-caps">

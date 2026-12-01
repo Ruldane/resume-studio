@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
+import { OfferCard } from '@/ui/offer/offer-card';
 import { Crumbs } from '@/ui/shell/shell';
+import { ViewedCandidate } from '@/ui/shell/viewed-candidate';
 import type { Grade, MatchView, Priority, ReqView } from './labels';
 import { Workbench } from './workbench';
 
@@ -20,11 +22,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const application = await services.jobs.getApplication(actor, id).catch(() => null);
   if (!application) notFound();
 
-  const [candidate, job, matchesView, profiles] = await Promise.all([
+  const [candidate, job, matchesView, profiles, offer, selfProfile] = await Promise.all([
     services.candidates.get(actor, application.candidateId),
     services.jobs.get(actor, application.jobId, { snapshotId: application.jobSnapshotId ?? undefined }),
     services.jobs.getMatches(actor, id),
     services.candidates.listProfiles(actor, application.candidateId),
+    services.applicationInsight.offerCard(actor, id),
+    services.profile.get(actor, application.candidateId),
   ]);
   const profile = profiles.find((p) => p.id === application.primaryProfileId) ?? null;
   const fields = ((job.snapshot.extracted ?? {}) as { fields?: Fields }).fields ?? {};
@@ -60,10 +64,21 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-8 sm:py-12">
+      <ViewedCandidate candidateId={application.candidateId} />
       <Crumbs
         items={[{ label: 'Applications', href: '/applications' }, { label: job.job.title || 'Application' }]}
       />
       <Workbench
+        overview={
+          <OfferCard
+            card={offer}
+            canWrite={actor.role !== 'viewer'}
+            experiences={selfProfile.profile.experience.map((e) => ({
+              id: e.id,
+              label: `${e.title}, ${e.company}`,
+            }))}
+          />
+        }
         canWrite={actor.role !== 'viewer'}
         application={{ id: application.id, status: application.status, revision: application.revision }}
         candidate={{ id: candidate.id, name: candidate.displayName, isDemo: candidate.isDemo }}

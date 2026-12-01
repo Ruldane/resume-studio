@@ -24,6 +24,7 @@ import {
   candidates,
   careerProfiles,
   claimSupports,
+  committeePasses,
   companyResearch,
   conversations,
   type Db,
@@ -39,6 +40,9 @@ import {
   matches,
   mcpTokens,
   messages,
+  modelTasks,
+  profileDocuments,
+  proofProjects,
   proposals,
   questions,
   radarSetJobs,
@@ -59,7 +63,7 @@ import {
 import { DomainError } from '@resume-studio/domain';
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope } from './actor';
+import { type Actor, candidateInScope, requireScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import { type ObjectStorage, storageKeys } from './storage';
@@ -101,6 +105,12 @@ export const CANDIDATE_OWNED_TABLES = {
   voice_sessions: voiceSessions,
   voice_audio: voiceAudio,
   voice_segments: voiceSegments,
+  /** External-agent model tasks (prompts carry candidate data). Workspace-level tasks have a null candidate. */
+  model_tasks: modelTasks,
+  /** Wave 2: documents and context the candidate added, proof-of-work plans and hiring committee passes. */
+  profile_documents: profileDocuments,
+  proof_projects: proofProjects,
+  committee_passes: committeePasses,
 } as const;
 
 type OwnedName = keyof typeof CANDIDATE_OWNED_TABLES;
@@ -132,11 +142,14 @@ export function createPrivacyService(deps: PrivacyDeps) {
   const { db, storage } = deps;
   const now = deps.now ?? (() => new Date());
 
+  /** A signed-in user, or an MCP token that holds the explicit `privacy` scope. */
   function requireUser(actor: Actor) {
+    if (actor.kind === 'mcp_token') return requireScope(actor, 'privacy');
     if (actor.kind !== 'user') throw new DomainError('forbidden', 'Only a signed-in user can do this.');
   }
   function requireOwner(actor: Actor) {
     requireUser(actor);
+    if (actor.kind === 'mcp_token') return; // the scope is the owner's explicit grant (only owners can create tokens)
     if (actor.role !== 'owner') throw new DomainError('forbidden', 'Only a workspace owner can do this.');
   }
 

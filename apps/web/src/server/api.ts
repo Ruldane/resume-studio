@@ -80,6 +80,14 @@ function asDomainError(err: unknown): DomainError | null {
 
 export function toErrorResponse(err: unknown, requestId: string) {
   const de = asDomainError(err);
+  if (de?.code === 'model_task_pending') {
+    // Not an error: the work waits for an external agent (Claude Code, Codex) to fulfil model tasks over MCP.
+    const taskIds = (de.details as { taskIds?: unknown } | undefined)?.taskIds;
+    return NextResponse.json(
+      { status: 'model_task_pending', taskIds: Array.isArray(taskIds) ? taskIds : [], message: de.message },
+      { status: 202, headers: { 'x-request-id': requestId, 'cache-control': 'no-store' } },
+    );
+  }
   if (de) return errorResponse(requestId, de.code, de.message, de.details, de.retryable);
   if (err instanceof ZodError) {
     return errorResponse(

@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Flag,
+  Link2,
   LoaderCircle,
   Pencil,
   Plus,
@@ -358,6 +359,8 @@ function ClaimRow({
 }) {
   const stamp = STATUS_STAMP[claim.assertionStatus]!;
   const src = claim.supports[0];
+  const sourceTitles = [...new Set(claim.supports.map((x) => x.sourceTitle).filter(Boolean))] as string[];
+  const merged = (claim.twinIds?.length ?? 0) > 0;
   return (
     <li
       id={`claim-${claim.id}`}
@@ -379,6 +382,11 @@ function ClaimRow({
               <Scale size={11} aria-hidden /> Conflict
             </span>
           )}
+          {merged && (
+            <span className="stamp stamp-muted">
+              <Link2 size={11} aria-hidden /> Merged · {sourceTitles.length || 2} sources
+            </span>
+          )}
         </span>
         <span className="mt-1 block text-[15px] font-semibold leading-snug">{claim.valueText}</span>
         {claim.entityLabel && claim.entityLabel !== claim.valueText && (
@@ -386,7 +394,9 @@ function ClaimRow({
         )}
         <span className="mt-1 block text-xs text-muted">
           {VERIFICATION_LABEL[claim.verification] ?? claim.verification}
-          {src?.sourceTitle && ` · ${src.sourceTitle}`}
+          {merged && sourceTitles.length > 1
+            ? ` · ${sourceTitles.join(' + ')}`
+            : src?.sourceTitle && ` · ${src.sourceTitle}`}
           {src?.lineStart ? ` · line ${src.lineStart}` : ''}
         </span>
       </button>

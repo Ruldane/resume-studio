@@ -25,7 +25,7 @@ import {
 } from '@resume-studio/intelligence';
 import { and, asc, desc, eq, inArray, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import { type Actor, candidateInScope, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import { entityKindFromKey, type JobService, normalizeJobText } from './jobs';
@@ -337,7 +337,7 @@ export function createRadarService({ db, jobs: jobService }: RadarServiceDeps) {
     },
 
     async create(actor: Actor, input: z.input<typeof RadarSetInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'radar:write');
       const data = parse(RadarSetInput, input);
       await loadCandidate(db, actor, data.candidateId);
       if (data.profileId) {
@@ -388,7 +388,7 @@ export function createRadarService({ db, jobs: jobService }: RadarServiceDeps) {
     },
 
     async rename(actor: Actor, id: string, input: z.input<typeof RadarSetPatch>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'radar:write');
       const data = parse(RadarSetPatch, input);
       const cur = await loadSet(db, actor, id);
       const [row] = await db
@@ -403,7 +403,7 @@ export function createRadarService({ db, jobs: jobService }: RadarServiceDeps) {
     },
 
     async delete(actor: Actor, id: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'radar:write');
       const set = await loadSet(db, actor, id);
       await db.transaction(async (tx) => {
         const jobIds = (
@@ -417,7 +417,7 @@ export function createRadarService({ db, jobs: jobService }: RadarServiceDeps) {
     },
 
     async removeJob(actor: Actor, setId: string, jobId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'radar:write');
       const set = await loadSet(db, actor, setId);
       await db.transaction(async (tx) => {
         const removed = await tx
@@ -440,7 +440,7 @@ export function createRadarService({ db, jobs: jobService }: RadarServiceDeps) {
       setId: string,
       input: z.input<typeof RadarImportInput>,
     ): Promise<RadarImportResult> {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'radar:write');
       const data = parse(RadarImportInput, input);
       const set = await loadSet(db, actor, setId);
       const values = data.mode === 'paste' ? splitPostings(data.text) : splitUrls(data.text);
@@ -611,7 +611,7 @@ export function createRadarService({ db, jobs: jobService }: RadarServiceDeps) {
       jobId: string,
       input: z.input<typeof RadarCreateApplicationInput> = {},
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'radar:write');
       const data = parse(RadarCreateApplicationInput, input);
       const set = await loadSet(db, actor, setId);
       const [link] = await db

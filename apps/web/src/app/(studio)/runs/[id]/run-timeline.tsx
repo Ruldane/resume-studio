@@ -56,6 +56,7 @@ const STATE_LABEL: Record<string, { label: string; cls: string }> = {
   queued: { label: 'Queued', cls: 'stamp-muted' },
   running: { label: 'Running', cls: 'stamp-accent' },
   awaiting_input: { label: 'Waiting for you', cls: 'stamp-copper' },
+  awaiting_model: { label: 'Waiting for your external agent', cls: 'stamp-copper' },
   awaiting_approval: { label: 'Needs review', cls: 'stamp-warning' },
   cancel_requested: { label: 'Cancelling', cls: 'stamp-warning' },
   cancelled: { label: 'Cancelled', cls: 'stamp-muted' },
@@ -73,6 +74,7 @@ const EVENT_LABEL: Record<string, string> = {
   'tool.completed': 'Tool result',
   'proposal.created': 'Proposal created',
   'input.required': 'Waiting for your answer',
+  'model.waiting': 'Waiting for your external agent',
   'approval.required': 'Review needed',
   'budget.warning': 'Budget limit',
   'run.completed': 'Run completed',
@@ -80,7 +82,8 @@ const EVENT_LABEL: Record<string, string> = {
   'run.cancelled': 'Run cancelled',
 };
 
-const ACTIVE = new Set(['queued', 'running', 'cancel_requested']);
+// awaiting_model stays polled: the run continues by itself once the external agent submits its output.
+const ACTIVE = new Set(['queued', 'running', 'cancel_requested', 'awaiting_model']);
 
 function brief(e: RunEventView): string {
   const p = e.payload as Record<string, unknown>;
@@ -327,6 +330,16 @@ export function RunTimeline({
           </div>
         )}
         <div aria-live="polite" className="mt-3 min-h-5">
+          {run.state === 'awaiting_model' && (
+            <Note tone="info" title="Waiting for your external agent">
+              Ask Claude Code or Codex to run the pending Resume Studio tasks. The run continues on its own
+              once the agent submits a valid output; no API budget is spent. Pending tasks are listed in{' '}
+              <Link href="/settings/ai-routing" className="underline">
+                Settings &gt; AI routing
+              </Link>
+              .
+            </Note>
+          )}
           {error && <InlineError>{error}</InlineError>}
         </div>
       </header>

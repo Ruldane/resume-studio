@@ -10,6 +10,7 @@ import {
   jobSnapshots,
   jobs,
   matches,
+  radarSetJobs,
   requirements,
 } from '@resume-studio/db';
 import {
@@ -49,13 +50,17 @@ import {
 } from '@resume-studio/security';
 import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import { type Actor, candidateInScope, requireWriteOrAnyScope, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
+import { loadTwinIndex } from './evidence-merge';
 
 // ───────────────────────────── contracts ─────────────────────────────
 
 export const MAX_JOB_TEXT_CHARS = 100_000;
+
+/** Creating a job also happens when a radar set imports postings, so both MCP scopes may reach it. */
+const JOB_CREATE_SCOPES = ['applications:write', 'radar:write'] as const;
 
 const JobTextInput = z.object({
   text: z
@@ -329,6 +334,36 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
     return row;
   }
 
+  /**
+   * A job posting belongs to the workspace, but a token limited to some candidates may only reach a job that is linked
+   * to one of those candidates (an application or a radar set) or that is not linked to any candidate yet.
+   */
+  async function visibleJobIds(tx: DbOrTx, actor: Actor, jobIds: string[]): Promise<Set<string>> {
+    if (actor.candidateScope === null || jobIds.length === 0) return new Set(jobIds);
+    const [apps, radar] = await Promise.all([
+      tx
+        .select({ jobId: applications.jobId, candidateId: applications.candidateId })
+        .from(applications)
+        .where(inArray(applications.jobId, jobIds)),
+      tx
+        .select({ jobId: radarSetJobs.jobId, candidateId: radarSetJobs.candidateId })
+        .from(radarSetJobs)
+        .where(inArray(radarSetJobs.jobId, jobIds)),
+    ]);
+    const links = [...apps, ...radar];
+    return new Set(
+      jobIds.filter((id) => {
+        const mine = links.filter((l) => l.jobId === id);
+        return mine.length === 0 || mine.some((l) => candidateInScope(actor, l.candidateId));
+      }),
+    );
+  }
+
+  async function assertJobVisible(tx: DbOrTx, actor: Actor, jobId: string) {
+    if (!(await visibleJobIds(tx, actor, [jobId])).has(jobId))
+      throw new DomainError('not_found', 'Job not found.');
+  }
+
   async function loadRequirement(tx: DbOrTx, actor: Actor, id: string) {
     if (!z.uuid().safeParse(id).success) throw new DomainError('not_found', 'Requirement not found.');
     const [row] = await tx
@@ -337,6 +372,9 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
       .innerJoin(jobSnapshots, eq(jobSnapshots.id, requirements.jobSnapshotId))
       .where(and(eq(requirements.id, id), eq(requirements.workspaceId, actor.workspaceId)));
     if (!row) throw new DomainError('not_found', 'Requirement not found.');
+    await assertJobVisible(tx, actor, row.snap.jobId).catch(() => {
+      throw new DomainError('not_found', 'Requirement not found.');
+    });
     return row;
   }
 
@@ -470,7 +508,7 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
   }
 
   async function createFromText(actor: Actor, input: z.input<typeof JobTextInput>) {
-    requireWrite(actor);
+    requireWriteOrAnyScope(actor, JOB_CREATE_SCOPES);
     const data = parse(JobTextInput, input);
     const normalized = normalizeJobText(data.text);
     if (!normalized) throw new DomainError('validation_failed', 'Paste the job posting text.');
@@ -572,7 +610,7 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
   }
 
   async function createFromUrl(actor: Actor, input: z.input<typeof JobUrlInput>) {
-    requireWrite(actor);
+    requireWriteOrAnyScope(actor, JOB_CREATE_SCOPES);
     const { url } = parse(JobUrlInput, input);
     let page: FetchedPage;
     try {
@@ -667,7 +705,13 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
         ),
       )
       .orderBy(asc(evidenceClaims.createdAt), asc(evidenceClaims.id));
-    const usableRows = claimRows.filter((c) => !hidden.has(c.id));
+    // The same role/fact can exist twice (Profile entry + imported resume): grade against one merged entry.
+    const twins = await loadTwinIndex(tx, app.candidateId, app.workspaceId);
+    const usableRows = claimRows.filter((c) => {
+      if (hidden.has(c.id)) return false;
+      const primary = twins.primaryOf.get(c.id);
+      return !primary || hidden.has(primary);
+    });
     const matchClaims: MatchClaim[] = usableRows.map((c) => ({
       id: c.id,
       predicate: c.predicate,
@@ -760,19 +804,27 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
     createFromUrl,
 
     async list(actor: Actor) {
-      return db
+      const rows = await db
         .select()
         .from(jobs)
         .where(eq(jobs.workspaceId, actor.workspaceId))
         .orderBy(desc(jobs.updatedAt));
+      const visible = await visibleJobIds(
+        db,
+        actor,
+        rows.map((r) => r.id),
+      );
+      return rows.filter((r) => visible.has(r.id));
     },
 
     /** A job with its current (or a chosen) immutable snapshot, requirements and company research. */
-    get: (actor: Actor, jobId: string, opts: { snapshotId?: string } = {}) =>
-      view(db, actor, jobId, opts.snapshotId),
+    get: async (actor: Actor, jobId: string, opts: { snapshotId?: string } = {}) => {
+      if (z.uuid().safeParse(jobId).success) await assertJobVisible(db, actor, jobId);
+      return view(db, actor, jobId, opts.snapshotId);
+    },
 
     async updateRequirement(actor: Actor, requirementId: string, input: z.input<typeof RequirementPatch>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const patch = parse(RequirementPatch, input);
       const { req } = await loadRequirement(db, actor, requirementId);
       const set: Partial<typeof requirements.$inferInsert> = {};
@@ -809,8 +861,9 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
     },
 
     async addRequirement(actor: Actor, jobId: string, input: z.input<typeof RequirementInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = parse(RequirementInput, input);
+      if (z.uuid().safeParse(jobId).success) await assertJobVisible(db, actor, jobId);
       const v = await view(db, actor, jobId);
       const idx = v.snapshot.normalizedText.indexOf(data.phrase);
       const position = v.requirements.reduce((m, r) => Math.max(m, r.position), -1) + 1;
@@ -837,7 +890,7 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
     },
 
     async deleteRequirement(actor: Actor, requirementId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const { req } = await loadRequirement(db, actor, requirementId);
       await db.transaction(async (tx) => {
         await tx.delete(requirements).where(eq(requirements.id, req.id));
@@ -850,8 +903,9 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
      * give, which is stored but never fetched).
      */
     async addCompanyNote(actor: Actor, jobId: string, input: z.input<typeof CompanyNoteInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = parse(CompanyNoteInput, input);
+      if (z.uuid().safeParse(jobId).success) await assertJobVisible(db, actor, jobId);
       const job = await loadJob(db, actor, jobId);
       let url = `note:${job.id}`;
       if (data.url) {
@@ -880,7 +934,7 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
     // ── applications ──
 
     async createApplication(actor: Actor, input: z.input<typeof CreateApplicationInput>) {
-      requireWrite(actor);
+      requireWriteOrAnyScope(actor, JOB_CREATE_SCOPES);
       const data = parse(CreateApplicationInput, input);
       await loadCandidate(db, actor, data.candidateId);
       const sources = [data.jobId, data.text?.trim() || undefined, data.url].filter(
@@ -908,8 +962,10 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
       }
 
       let jobView: JobView;
-      if (data.jobId) jobView = await view(db, actor, data.jobId);
-      else if (data.url) jobView = await createFromUrl(actor, { url: data.url });
+      if (data.jobId) {
+        await assertJobVisible(db, actor, data.jobId);
+        jobView = await view(db, actor, data.jobId);
+      } else if (data.url) jobView = await createFromUrl(actor, { url: data.url });
       else
         jobView = await createFromText(actor, {
           text: data.text!,
@@ -968,7 +1024,7 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
     getApplication: (actor: Actor, id: string) => loadApplication(db, actor, id),
 
     async setApplicationStatus(actor: Actor, id: string, input: z.input<typeof ApplicationStatusInput>) {
-      requireWrite(actor);
+      requireWriteOrAnyScope(actor, ['applications:write', 'approve']);
       const data = parse(ApplicationStatusInput, input);
       const cur = await loadApplication(db, actor, id);
       const [row] = await db
@@ -1001,7 +1057,7 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
       id: string,
       opts: { confirmedAbsentRequirementIds?: string[]; unconfirmAbsentRequirementIds?: string[] } = {},
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const app = await loadApplication(db, actor, id);
       const existing = await db.select().from(matches).where(eq(matches.applicationId, app.id));
       // A stored `missing` is a candidate-confirmed absence and survives re-runs unless explicitly withdrawn.

@@ -9,7 +9,6 @@
  */
 import {
   type AdapterOptions,
-  createModelAdapter,
   FollowUpDraftOutput,
   getOperationContract,
   InterviewPrepOutput,
@@ -24,6 +23,7 @@ import { type Actor, candidateInScope, requireWrite } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import type { JobService } from './jobs';
+import { operationKey } from './model-tasks';
 import type { ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
 
@@ -61,10 +61,7 @@ export interface CareerNoteView {
 export interface CareerDeps {
   db: Db;
   jobs: JobService;
-  providers: Pick<
-    ProviderService,
-    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
-  >;
+  providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -101,7 +98,7 @@ export function createCareerService(deps: CareerDeps) {
     const contract = getOperationContract(operation);
     if (!contract) throw new DomainError('internal', `Unknown operation ${operation}.`);
     // Throws `unavailable` ("No default AI provider is configured.") when no provider exists.
-    const provider = await deps.providers.resolveRuntime(actor.workspaceId);
+    const provider = await deps.providers.resolveForTask(actor.workspaceId, 'drafting');
     if (!provider.enabled) throw new DomainError('policy_blocked', 'The default AI provider is disabled.');
     if (!provider.dataConsent)
       throw new DomainError(
@@ -130,21 +127,20 @@ export function createCareerService(deps: CareerDeps) {
         })),
       },
     });
-    await deps.providers.assertModelBudget(actor.workspaceId);
-    const adapter = createModelAdapter(provider.config, {
-      ...deps.providers.adapterOptions(),
-      ...deps.adapterOptions,
+    const adapter = deps.providers.modelAdapterFor(provider, {
+      workspaceId: actor.workspaceId,
+      source: 'career',
+      adapterOptions: deps.adapterOptions,
     });
     try {
-      const r = await adapter.generateStructured({ system: prompt.system, prompt: prompt.prompt }, schema);
-      await deps.providers.recordModelUsage(actor.workspaceId, {
-        source: 'career',
-        provider: adapter.providerType,
-        model: adapter.model,
-        calls: r.calls,
-        inputTokens: r.usage.inputTokens,
-        outputTokens: r.usage.outputTokens,
-      });
+      const r = await adapter.generateStructured(
+        {
+          system: prompt.system,
+          prompt: prompt.prompt,
+          task: { contract: `${contract.operation}@${contract.version}`, purpose: contract.title },
+        },
+        schema,
+      );
       return { value: r.value, model: adapter.model, contract: `${contract.operation}@${contract.version}` };
     } catch (e) {
       if (e instanceof ProviderError)
@@ -216,77 +212,100 @@ export function createCareerService(deps: CareerDeps) {
   const jobLabel = (ctx: Ctx) =>
     `${ctx.view.job.title}${ctx.view.job.company ? ` at ${ctx.view.job.company}` : ''}`;
 
+  /** One replayable model operation per request (an external agent's output resumes the same method). */
+  async function asOperation<T>(
+    actor: Actor,
+    name: 'career.interview_prep' | 'career.follow_up',
+    applicationId: string,
+    data: unknown,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const app = await deps.jobs.getApplication(actor, applicationId);
+    return deps.providers.taskStore.runOperation(
+      {
+        actor,
+        candidateId: app.candidateId,
+        key: operationKey(name, [applicationId], data),
+        feature: name,
+        origin: { kind: 'operation', name, args: { applicationId, input: data } },
+      },
+      fn,
+    );
+  }
+
   return {
     // ───────────── interview preparation ─────────────
     async interviewPrep(actor: Actor, applicationId: string, input: z.input<typeof InterviewPrepInput> = {}) {
       requireWrite(actor);
       const data = InterviewPrepInput.parse(input);
-      const ctx = await context(actor, applicationId);
-      if (ctx.claims.length === 0)
-        throw new DomainError(
-          'policy_blocked',
-          'There is no confirmed evidence for this candidate yet. Confirm some facts first so the preparation can be grounded.',
-        );
-      const request = [
-        'Prepare the candidate for interviews for this role.',
-        data.focus ? `Candidate focus (their words): ${data.focus}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
-      const out = await callModel(actor, 'interview_prep', InterviewPrepOutput, request, ctx);
-      const known = new Set(ctx.claims.map((c) => c.id));
-      const reqIds = new Set(ctx.view.requirements.map((r) => r.id));
-      const src = sourcesFor(ctx, data.focus ? [data.focus] : []);
-      const findings: CopilotFinding[] = [];
-      let droppedPoints = 0;
-      const questions = out.value.questions.map((q, qi) => {
-        const kept: Array<{ text: string; claimIds: string[] }> = [];
-        for (const tp of q.talkingPoints) {
-          const ids = [...new Set(tp.claimIds.filter((id) => known.has(id)))];
-          if (ids.length === 0) {
-            droppedPoints++;
-            findings.push({
-              code: 'uncited_talking_point',
-              severity: 'warning',
-              subject: `Question ${qi + 1}`,
-              excerpt: tp.text.slice(0, 120),
-              message: 'A talking point was removed because it cited no confirmed claim of this candidate.',
-            });
-            continue;
+      return asOperation(actor, 'career.interview_prep', applicationId, data, async () => {
+        const ctx = await context(actor, applicationId);
+        if (ctx.claims.length === 0)
+          throw new DomainError(
+            'policy_blocked',
+            'There is no confirmed evidence for this candidate yet. Confirm some facts first so the preparation can be grounded.',
+          );
+        const request = [
+          'Prepare the candidate for interviews for this role.',
+          data.focus ? `Candidate focus (their words): ${data.focus}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        const out = await callModel(actor, 'interview_prep', InterviewPrepOutput, request, ctx);
+        const known = new Set(ctx.claims.map((c) => c.id));
+        const reqIds = new Set(ctx.view.requirements.map((r) => r.id));
+        const src = sourcesFor(ctx, data.focus ? [data.focus] : []);
+        const findings: CopilotFinding[] = [];
+        let droppedPoints = 0;
+        const questions = out.value.questions.map((q, qi) => {
+          const kept: Array<{ text: string; claimIds: string[] }> = [];
+          for (const tp of q.talkingPoints) {
+            const ids = [...new Set(tp.claimIds.filter((id) => known.has(id)))];
+            if (ids.length === 0) {
+              droppedPoints++;
+              findings.push({
+                code: 'uncited_talking_point',
+                severity: 'warning',
+                subject: `Question ${qi + 1}`,
+                excerpt: tp.text.slice(0, 120),
+                message: 'A talking point was removed because it cited no confirmed claim of this candidate.',
+              });
+              continue;
+            }
+            const f = groundingFindings(tp.text, src, { subject: `Question ${qi + 1}`, kind: 'answer' });
+            if (f.some((x) => x.severity === 'blocker')) {
+              droppedPoints++;
+              findings.push(...f.filter((x) => x.severity === 'blocker'));
+              continue;
+            }
+            findings.push(...f);
+            kept.push({ text: tp.text, claimIds: ids });
           }
-          const f = groundingFindings(tp.text, src, { subject: `Question ${qi + 1}`, kind: 'answer' });
-          if (f.some((x) => x.severity === 'blocker')) {
-            droppedPoints++;
-            findings.push(...f.filter((x) => x.severity === 'blocker'));
-            continue;
-          }
-          findings.push(...f);
-          kept.push({ text: tp.text, claimIds: ids });
-        }
-        const gapNote =
-          kept.length === 0 && !q.gapNote.trim()
-            ? 'No confirmed evidence covers this question yet. Add or confirm a fact before the interview.'
-            : q.gapNote;
-        return {
-          question: q.question,
-          category: q.category,
-          why: q.why,
-          requirementIds: q.requirementIds.filter((id) => reqIds.has(id)),
-          talkingPoints: kept,
-          starPrompt: q.starPrompt,
-          gapNote,
+          const gapNote =
+            kept.length === 0 && !q.gapNote.trim()
+              ? 'No confirmed evidence covers this question yet. Add or confirm a fact before the interview.'
+              : q.gapNote;
+          return {
+            question: q.question,
+            category: q.category,
+            why: q.why,
+            requirementIds: q.requirementIds.filter((id) => reqIds.has(id)),
+            talkingPoints: kept,
+            starPrompt: q.starPrompt,
+            gapNote,
+          };
+        });
+        const body = {
+          summary: out.value.summary,
+          questions,
+          gapsToPrepare: out.value.gapsToPrepare,
+          droppedTalkingPoints: droppedPoints,
         };
-      });
-      const body = {
-        summary: out.value.summary,
-        questions,
-        gapsToPrepare: out.value.gapsToPrepare,
-        droppedTalkingPoints: droppedPoints,
-      };
-      return store(actor, ctx, 'interview_prep', `Interview prep: ${jobLabel(ctx)}`, body, findings, {
-        contract: out.contract,
-        model: out.model,
-        claimsAvailable: ctx.claims.length,
+        return store(actor, ctx, 'interview_prep', `Interview prep: ${jobLabel(ctx)}`, body, findings, {
+          contract: out.contract,
+          model: out.model,
+          claimsAvailable: ctx.claims.length,
+        });
       });
     },
 
@@ -294,58 +313,60 @@ export function createCareerService(deps: CareerDeps) {
     async followUp(actor: Actor, applicationId: string, input: z.input<typeof FollowUpInput>) {
       requireWrite(actor);
       const data = FollowUpInput.parse(input);
-      const ctx = await context(actor, applicationId);
-      const label = {
-        thank_you: 'thank-you note',
-        follow_up: 'follow-up email',
-        recruiter_outreach: 'recruiter message',
-      }[data.kind];
-      const request = [
-        `Draft a ${label} for the candidate to send themselves.`,
-        data.details
-          ? `What the candidate says happened (their words, the only details you may use):\n${data.details}`
-          : 'The candidate gave no interview details.',
-        data.recipientName
-          ? `Recipient: ${data.recipientName}`
-          : 'No recipient name was supplied; do not name anyone.',
-      ].join('\n');
-      const out = await callModel(actor, 'follow_up_draft', FollowUpDraftOutput, request, ctx);
-      const known = new Set(ctx.claims.map((c) => c.id));
-      const userTexts = [data.details, data.recipientName].filter((x): x is string => !!x);
-      const src = sourcesFor(ctx, userTexts);
-      const findings: CopilotFinding[] = [];
-      const paragraphs = out.value.paragraphs.map((p, i) => {
-        const claimIds = [...new Set(p.claimIds.filter((id) => known.has(id)))];
-        findings.push(...groundingFindings(p.text, src, { subject: `Paragraph ${i + 1}`, kind: 'letter' }));
-        if (/\[[^\]]{1,60}\]|\{\{|<[a-z]/i.test(p.text))
-          findings.push({
-            code: 'placeholder_left',
-            severity: 'blocker',
-            subject: `Paragraph ${i + 1}`,
-            excerpt: p.text.slice(0, 80),
-            message: 'The draft contains a placeholder or markup. Regenerate it or fill it in yourself.',
-          });
-        return { text: p.text, claimIds };
-      });
-      const body = {
-        kind: data.kind,
-        subject: out.value.subject,
-        greeting: data.recipientName ? `Hello ${data.recipientName},` : GREETING_FALLBACK,
-        paragraphs,
-        closing: 'Best regards,',
-        signature: ctx.candidate.displayName,
-        openQuestions: out.value.openQuestions,
-        notSent: true,
-      };
-      const titleKind = {
-        thank_you: 'Thank-you',
-        follow_up: 'Follow-up',
-        recruiter_outreach: 'Recruiter message',
-      }[data.kind];
-      return store(actor, ctx, 'follow_up', `${titleKind}: ${jobLabel(ctx)}`, body, findings, {
-        contract: out.contract,
-        model: out.model,
-        followUpKind: data.kind,
+      return asOperation(actor, 'career.follow_up', applicationId, data, async () => {
+        const ctx = await context(actor, applicationId);
+        const label = {
+          thank_you: 'thank-you note',
+          follow_up: 'follow-up email',
+          recruiter_outreach: 'recruiter message',
+        }[data.kind];
+        const request = [
+          `Draft a ${label} for the candidate to send themselves.`,
+          data.details
+            ? `What the candidate says happened (their words, the only details you may use):\n${data.details}`
+            : 'The candidate gave no interview details.',
+          data.recipientName
+            ? `Recipient: ${data.recipientName}`
+            : 'No recipient name was supplied; do not name anyone.',
+        ].join('\n');
+        const out = await callModel(actor, 'follow_up_draft', FollowUpDraftOutput, request, ctx);
+        const known = new Set(ctx.claims.map((c) => c.id));
+        const userTexts = [data.details, data.recipientName].filter((x): x is string => !!x);
+        const src = sourcesFor(ctx, userTexts);
+        const findings: CopilotFinding[] = [];
+        const paragraphs = out.value.paragraphs.map((p, i) => {
+          const claimIds = [...new Set(p.claimIds.filter((id) => known.has(id)))];
+          findings.push(...groundingFindings(p.text, src, { subject: `Paragraph ${i + 1}`, kind: 'letter' }));
+          if (/\[[^\]]{1,60}\]|\{\{|<[a-z]/i.test(p.text))
+            findings.push({
+              code: 'placeholder_left',
+              severity: 'blocker',
+              subject: `Paragraph ${i + 1}`,
+              excerpt: p.text.slice(0, 80),
+              message: 'The draft contains a placeholder or markup. Regenerate it or fill it in yourself.',
+            });
+          return { text: p.text, claimIds };
+        });
+        const body = {
+          kind: data.kind,
+          subject: out.value.subject,
+          greeting: data.recipientName ? `Hello ${data.recipientName},` : GREETING_FALLBACK,
+          paragraphs,
+          closing: 'Best regards,',
+          signature: ctx.candidate.displayName,
+          openQuestions: out.value.openQuestions,
+          notSent: true,
+        };
+        const titleKind = {
+          thank_you: 'Thank-you',
+          follow_up: 'Follow-up',
+          recruiter_outreach: 'Recruiter message',
+        }[data.kind];
+        return store(actor, ctx, 'follow_up', `${titleKind}: ${jobLabel(ctx)}`, body, findings, {
+          contract: out.contract,
+          model: out.model,
+          followUpKind: data.kind,
+        });
       });
     },
 

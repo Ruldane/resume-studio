@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
 import { Atelier } from '@/ui/design/atelier';
 import { Crumbs } from '@/ui/shell/shell';
+import { ViewedCandidate } from '@/ui/shell/viewed-candidate';
 
 export const metadata: Metadata = { title: 'Design atelier' };
 
@@ -14,6 +15,7 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
   const candidate = await services.candidates.get(actor, doc.candidateId);
   return (
     <>
+      <ViewedCandidate candidateId={doc.candidateId} />
       <Crumbs
         items={[
           { label: candidate.displayName, href: `/candidates/${candidate.id}` },

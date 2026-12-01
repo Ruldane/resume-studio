@@ -6,5 +6,6 @@ export * from './prompts-career';
 export * from './prompts-interview';
 export * from './prompts-m6';
 export * from './prompts-spoken';
+export * from './prompts-wave2';
 export * from './transcriber';
 export * from './types';

@@ -24,6 +24,8 @@ export interface ClaimItem {
   value: Record<string, unknown>;
   conflictWith: string[];
   supports: SupportItem[];
+  /** Same fact found in another source, folded into this entry. */
+  twinIds?: string[];
 }
 
 export interface SourceItem {
@@ -70,5 +72,6 @@ export const SOURCE_KIND_LABEL: Record<string, string> = {
   linkedin_paste: 'LinkedIn paste',
   github_repository: 'GitHub repository',
   spoken_interview: 'Spoken interview',
+  context_document: 'Context document',
   manual_entry: 'Profile (self-declared)',
 };

@@ -4,6 +4,7 @@ import { Camera, ListPlus, LoaderCircle, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
 import { errorText } from './common';
 import type { QuestionView } from './types';
 
@@ -41,6 +42,17 @@ async function extractFromImage(applicationId: string, file: File, consent: bool
   }
   const text = await res.text();
   const json = text ? JSON.parse(text) : {};
+  if (res.status === 202 && json?.status === 'model_task_pending') {
+    throw new ApiError(
+      202,
+      'model_task_pending',
+      json.message ?? 'Waiting for your external agent.',
+      undefined,
+      {
+        taskIds: Array.isArray(json.taskIds) ? json.taskIds : [],
+      },
+    );
+  }
   if (!res.ok) {
     const e = json.error ?? {};
     throw new ApiError(res.status, e.code ?? 'error', e.message ?? `Request failed (${res.status}).`);
@@ -69,6 +81,7 @@ export function ScreenshotImport({
   const [problem, setProblem] = useState<string | null>(null);
   const [extracted, setExtracted] = useState<Extracted | null>(null);
   const [text, setText] = useState('');
+  const agent = useModelTaskWait();
 
   const reset = () => {
     setConsent(false);
@@ -99,6 +112,7 @@ export function ScreenshotImport({
       setExtracted(r);
       setText(r.text);
     } catch (e) {
+      if (agent.catchPending(e)) return;
       setProblem(errorText(e, 'The screenshot could not be read. Paste the questions as text instead.'));
     } finally {
       setBusy(null);
@@ -250,6 +264,20 @@ export function ScreenshotImport({
       )}
 
       <div aria-live="polite" className="mt-3 max-w-[70ch]">
+        {agent.waiting && (
+          <ModelTaskNotice
+            taskIds={agent.waiting}
+            onDone={(o) => {
+              agent.clear();
+              const r = o?.ok ? (o.result as Extracted | undefined) : undefined;
+              if (r && typeof r.text === 'string') {
+                setExtracted(r);
+                setText(r.text);
+              } else if (o && !o.ok) setProblem(o.message ?? 'The screenshot could not be read.');
+              else setProblem('The result is no longer available. Read the screenshot again.');
+            }}
+          />
+        )}
         {problem && <InlineError>{problem}</InlineError>}
       </div>
     </section>

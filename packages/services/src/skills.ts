@@ -50,7 +50,7 @@ import {
   validateSkill,
 } from '@resume-studio/skills';
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import { type Actor, candidateInScope, requireUserOrScope, requireWrite, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import { buildSkillMarkdown, diffLines, slugify } from './skills-text';
@@ -1026,7 +1026,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     source: ImportSource,
     opts: { select?: string[]; expectedArchiveSha256?: string } = {},
   ): Promise<ImportResult> {
-    requireWrite(actor);
+    requireWriteOrScope(actor, 'skills:write');
     const resolved = await resolveSource(source);
     if (opts.expectedArchiveSha256 && opts.expectedArchiveSha256 !== resolved.origin.archiveSha256)
       throw new DomainError(
@@ -1397,7 +1397,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
   // ───── status changes ─────
 
   async function setStatus(actor: Actor, id: string, next: 'enabled' | 'disabled') {
-    requireWrite(actor);
+    requireUserOrScope(actor, 'approve');
     const skill = await loadSkill(db, actor, id);
     if (skill.status === 'archived') throw new DomainError('conflict', 'This skill is archived.');
     const cur = await currentVersionOf(db, skill);
@@ -1481,7 +1481,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     input: { markdown: string; references?: Array<{ path: string; text: string }> },
     extra: { forkedFromVersionId?: string; carry?: StoredFile[] } = {},
   ) {
-    requireWrite(actor);
+    requireWriteOrScope(actor, 'skills:write');
     const pkg = buildCustomPackage(
       input.markdown,
       input.references ?? (extra.carry ? undefined : []),
@@ -1962,7 +1962,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
 
     /** Records that a human reviewed non-blocking findings (e.g. an unknown license); never lifts block findings. */
     async acknowledge(actor: Actor, id: string) {
-      requireWrite(actor);
+      requireUserOrScope(actor, 'approve');
       const skill = await loadSkill(db, actor, id);
       const cur = await currentVersionOf(db, skill);
       if (!cur || skill.status !== 'quarantined')
@@ -1995,7 +1995,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     },
 
     async archive(actor: Actor, id: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       const skill = await loadSkill(db, actor, id);
       await requireMandatoryFree(db, skill, 'archived');
       await db
@@ -2008,7 +2008,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     },
 
     async setPackEnabled(actor: Actor, packId: string, enabled: boolean) {
-      requireWrite(actor);
+      requireUserOrScope(actor, 'approve');
       if (!UUID.test(packId)) throw notFound('Pack');
       const [pack] = await db
         .select()
@@ -2075,7 +2075,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     },
 
     async pinVersion(actor: Actor, skillId: string, versionId: string) {
-      requireWrite(actor);
+      requireUserOrScope(actor, 'approve');
       const skill = await loadSkill(db, actor, skillId);
       const v = await loadVersion(db, actor, skill.id, versionId);
       if (readHost(v.host).state !== 'published')
@@ -2093,7 +2093,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
 
     /** Narrow the permissions granted to a version (never beyond what it requested or the read-only default). */
     async setGrants(actor: Actor, skillId: string, versionId: string, granted: string[]) {
-      requireWrite(actor);
+      requireUserOrScope(actor, 'approve');
       const skill = await loadSkill(db, actor, skillId);
       if (skill.origin === 'builtin')
         throw new DomainError('forbidden', 'Built-in skill permissions are managed by the host.');
@@ -2126,7 +2126,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
       skillId: string,
       input: { markdown: string; references?: Array<{ path: string; text: string }> },
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       const skill = await loadSkill(db, actor, skillId);
       if (skill.origin !== 'user')
         throw new DomainError(
@@ -2187,7 +2187,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     },
 
     async publish(actor: Actor, skillId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       const skill = await loadSkill(db, actor, skillId);
       if (skill.origin !== 'user')
         throw new DomainError('conflict', 'Only local skills have drafts to publish.');
@@ -2232,7 +2232,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
 
     /** Forks any skill into an editable local copy with attribution to the source version. */
     async fork(actor: Actor, skillId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       const skill = await loadSkill(db, actor, skillId);
       const src = (await currentVersionOf(db, skill)) ?? (await loadVersions(db, skill.id))[0];
       if (!src) throw new DomainError('conflict', 'This skill has no version to fork.');

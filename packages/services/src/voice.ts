@@ -17,7 +17,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   type AdapterOptions,
-  createModelAdapter,
   ProviderError,
   SPOKEN_FACTS_CONTRACT,
   SpokenFactsOutput,
@@ -38,11 +37,18 @@ import {
   voiceSegments,
   voiceSessions,
 } from '@resume-studio/db';
-import { ClaimPredicate, DomainError, SYSTEM_POLICY, untrustedBlock } from '@resume-studio/domain';
+import {
+  ClaimPredicate,
+  DomainError,
+  isModelTaskPending,
+  modelTaskPending,
+  SYSTEM_POLICY,
+  untrustedBlock,
+} from '@resume-studio/domain';
 import { scanForSecrets } from '@resume-studio/security';
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, requireWrite } from './actor';
+import { type Actor, requireWrite, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import { MAX_SNAPSHOT_CHARS, slugKey } from './evidence-extract';
@@ -124,7 +130,15 @@ export type VoiceSessionRow = typeof voiceSessions.$inferSelect;
 export type VoiceAudioRow = typeof voiceAudio.$inferSelect;
 export type VoiceSegmentRow = typeof voiceSegments.$inferSelect;
 
-export type ExtractionState = 'none' | 'queued' | 'running' | 'done' | 'unavailable' | 'failed';
+export type ExtractionState =
+  | 'none'
+  | 'queued'
+  | 'running'
+  /** Waiting for an external agent (Claude Code, Codex) to fulfil the extraction model tasks over MCP. */
+  | 'awaiting_agent'
+  | 'done'
+  | 'unavailable'
+  | 'failed';
 export interface ExtractionInfo {
   state: ExtractionState;
   message?: string;
@@ -171,10 +185,7 @@ export interface VoiceDeps {
   db: Db;
   storage: ObjectStorage;
   transcriber: Transcriber;
-  providers: Pick<
-    ProviderService,
-    'resolveRuntime' | 'adapterOptions' | 'assertModelBudget' | 'recordModelUsage'
-  >;
+  providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -267,7 +278,7 @@ export function createVoiceService(deps: VoiceDeps) {
     workspaceId: string,
   ): Promise<{ ok: true } | { ok: false; message: string }> {
     try {
-      const p = await deps.providers.resolveRuntime(workspaceId);
+      const p = await deps.providers.resolveForTask(workspaceId, 'extraction');
       if (!p.enabled) return { ok: false, message: 'The default AI provider is disabled.' };
       if (!p.dataConsent)
         return {
@@ -548,6 +559,35 @@ export function createVoiceService(deps: VoiceDeps) {
       return;
     }
     await setExtraction(db, session.id, { state: 'running' });
+    // One replayable operation: with an external agent each batch waits for its output, then the same gates apply.
+    try {
+      return await deps.providers.taskStore.runOperation(
+        {
+          actor: workerActorFor(session),
+          candidateId: session.candidateId,
+          key: `voice.extract:${session.id}`,
+          feature: 'voice.extract',
+          origin: { kind: 'operation', name: 'voice.extract', args: { sessionId: session.id } },
+        },
+        () => extractAndStore(session, segments, signal),
+      );
+    } catch (e) {
+      if (!isModelTaskPending(e)) throw e;
+      await setExtraction(db, session.id, {
+        state: 'awaiting_agent',
+        message:
+          'Waiting for your external agent: ask Claude Code or Codex to run the pending Resume Studio tasks.',
+      });
+      return;
+    }
+  }
+
+  async function extractAndStore(
+    session: VoiceSessionRow,
+    segments: SegmentForExtraction[],
+    signal?: AbortSignal,
+  ) {
+    const ws = session.workspaceId;
     const batches = batchSegments(segments);
     const used = batches.slice(0, MAX_EXTRACT_BATCHES);
     const truncated = batches.length > used.length;
@@ -556,14 +596,14 @@ export function createVoiceService(deps: VoiceDeps) {
     let dropped = 0;
     let model = '';
     try {
-      const provider = await deps.providers.resolveRuntime(ws);
-      const adapter = createModelAdapter(provider.config, {
-        ...deps.providers.adapterOptions(),
-        ...deps.adapterOptions,
+      const target = await deps.providers.resolveForTask(ws, 'extraction');
+      const adapter = deps.providers.modelAdapterFor(target, {
+        workspaceId: ws,
+        source: 'spoken_interview',
+        adapterOptions: deps.adapterOptions,
       });
       model = adapter.model;
       for (const batch of used) {
-        await deps.providers.assertModelBudget(ws);
         const system = [
           SYSTEM_POLICY,
           `Operation: ${SPOKEN_FACTS_CONTRACT.title} (${SPOKEN_FACTS_CONTRACT.operation} v${SPOKEN_FACTS_CONTRACT.version})\n${SPOKEN_FACTS_CONTRACT.instructions}`,
@@ -572,21 +612,25 @@ export function createVoiceService(deps: VoiceDeps) {
           `Task: extract career facts from this spoken interview. The speaker used ${session.language === 'fr' ? 'French' : 'English'}.`,
           untrustedBlock('spoken interview transcript', numberedTranscript(batch)),
         ].join('\n\n');
-        const r = await adapter.generateStructured({ system, prompt }, SpokenFactsOutput, signal);
-        await deps.providers.recordModelUsage(ws, {
-          source: 'spoken_interview',
-          provider: adapter.providerType,
-          model: adapter.model,
-          calls: r.calls,
-          inputTokens: r.usage.inputTokens,
-          outputTokens: r.usage.outputTokens,
-        });
+        const r = await adapter.generateStructured(
+          {
+            system,
+            prompt,
+            task: {
+              contract: `${SPOKEN_FACTS_CONTRACT.operation}@${SPOKEN_FACTS_CONTRACT.version}`,
+              purpose: SPOKEN_FACTS_CONTRACT.title,
+            },
+          },
+          SpokenFactsOutput,
+          signal,
+        );
         const gated = gateFacts(r.value, batch);
         kept.push(...gated.kept);
         skippedSensitive += gated.skippedSensitive;
         dropped += gated.dropped.length;
       }
     } catch (e) {
+      if (isModelTaskPending(e)) throw e;
       if (signal?.aborted) throw new LeaseLostError();
       const message =
         e instanceof ProviderError || e instanceof DomainError
@@ -684,7 +728,7 @@ export function createVoiceService(deps: VoiceDeps) {
     },
 
     async create(actor: Actor, candidateId: string, input: z.input<typeof VoiceCreateInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       await loadCandidate(db, actor, candidateId);
       if ((input as { consent?: unknown } | null)?.consent !== true)
         throw new DomainError(
@@ -904,7 +948,7 @@ export function createVoiceService(deps: VoiceDeps) {
 
     /** Typed or pasted transcript: the always-available path (no transcriber, no model). */
     async addTranscript(actor: Actor, sessionId: string, input: z.input<typeof VoiceTranscriptInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertConsent(s);
       assertCollecting(s);
@@ -952,7 +996,7 @@ export function createVoiceService(deps: VoiceDeps) {
       segmentId: string,
       input: z.input<typeof VoiceSegmentPatch>,
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertCollecting(s);
       const data = parse(VoiceSegmentPatch, input);
@@ -969,7 +1013,7 @@ export function createVoiceService(deps: VoiceDeps) {
     },
 
     async deleteSegment(actor: Actor, sessionId: string, segmentId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertCollecting(s);
       if (!z.uuid().safeParse(segmentId).success) throw new DomainError('not_found', 'Segment not found.');
@@ -983,7 +1027,7 @@ export function createVoiceService(deps: VoiceDeps) {
 
     /** Discards an interview that was never saved as evidence (audio objects included). */
     async deleteSession(actor: Actor, sessionId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertCollecting(s);
       const audio = await db
@@ -1011,7 +1055,7 @@ export function createVoiceService(deps: VoiceDeps) {
 
     /** Deletes the audio objects of an interview but keeps the transcript, the source and the claims. */
     async purgeAudio(actor: Actor, sessionId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       const audio = await db.select().from(voiceAudio).where(eq(voiceAudio.sessionId, s.id));
       if (audio.some((a) => a.status === 'queued' || a.status === 'transcribing'))
@@ -1041,7 +1085,7 @@ export function createVoiceService(deps: VoiceDeps) {
      * timestamps in the span path). Secrets are redacted first. Extraction is then queued when a model is usable.
      */
     async finalize(actor: Actor, sessionId: string, input: z.input<typeof VoiceFinalizeInput> = {}) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertConsent(s);
       assertCollecting(s);
@@ -1207,6 +1251,11 @@ export function createVoiceService(deps: VoiceDeps) {
       const cur = extractionOf(s);
       if (cur.state === 'queued' || cur.state === 'running')
         throw new DomainError('conflict', 'Fact extraction is already in progress.');
+      if (cur.state === 'awaiting_agent')
+        throw new DomainError(
+          'conflict',
+          'Fact extraction is waiting for your external agent. Ask Claude Code or Codex to run the pending Resume Studio tasks, or cancel the task in Settings > AI routing.',
+        );
       const ready = await extractionReadiness(s.workspaceId);
       if (!ready.ok) {
         await setExtraction(db, s.id, { state: 'unavailable', message: ready.message });
@@ -1228,9 +1277,62 @@ export function createVoiceService(deps: VoiceDeps) {
       return { state: 'queued' as const };
     },
 
+    /**
+     * Runs fact extraction now (MCP `extract_spoken_interview_facts`) instead of queueing it for the worker. With an
+     * external agent it stops at the first model task and reports it as pending.
+     */
+    async extractNow(actor: Actor, sessionId: string) {
+      requireWrite(actor);
+      const s = await loadSession(actor, sessionId);
+      if (s.status !== 'finalized')
+        throw new DomainError('conflict', 'Save the interview as evidence first.');
+      const cur = extractionOf(s);
+      if (cur.state === 'queued' || cur.state === 'running')
+        throw new DomainError('conflict', 'Fact extraction is already in progress.');
+      const ready = await extractionReadiness(s.workspaceId);
+      if (!ready.ok) {
+        await setExtraction(db, s.id, { state: 'unavailable', message: ready.message });
+        throw new DomainError('unavailable', ready.message);
+      }
+      await setSourceStatus(db, s.sourceId, 'extracting');
+      const stored = await performExtraction(s);
+      const [fresh] = await db.select().from(voiceSessions).where(eq(voiceSessions.id, s.id));
+      const extraction = extractionOf(fresh!);
+      if (extraction.state === 'awaiting_agent') {
+        const ids = await deps.providers.taskStore.openTaskIds(s.workspaceId, `voice.extract:${s.id}`);
+        throw modelTaskPending(ids);
+      }
+      return { sessionId: s.id, extraction, ...(stored && { claimIds: stored.claimIds }) };
+    },
+
+    /** Resumes an extraction that waited for an external agent (registered as `voice.extract`). */
+    async continueExtraction(actor: Actor, sessionId: string) {
+      const s = await loadSession(actor, sessionId);
+      if (s.status !== 'finalized')
+        throw new DomainError('conflict', 'This interview is not saved as evidence.');
+      const state = extractionOf(s).state;
+      if (state !== 'awaiting_agent' && state !== 'running')
+        throw new DomainError('conflict', 'This interview is not waiting for fact extraction.');
+      const stored = await performExtraction(s);
+      const [fresh] = await db.select().from(voiceSessions).where(eq(voiceSessions.id, s.id));
+      return {
+        sessionId: s.id,
+        extraction: extractionOf(fresh!),
+        ...(stored && { claimIds: stored.claimIds }),
+      };
+    },
+
+    /** The external-agent task behind an extraction was cancelled: record it, never leave it waiting. */
+    async cancelExtraction(actor: Actor, sessionId: string) {
+      const s = await loadSession(actor, sessionId);
+      if (extractionOf(s).state !== 'awaiting_agent') return;
+      await setExtraction(db, s.id, { state: 'failed', message: 'The external agent task was cancelled.' });
+      await setSourceStatus(db, s.sourceId, 'committed');
+    },
+
     /** A claim the candidate writes from a segment: stored as PROPOSED, attested, linked to that segment's span. */
     async createClaimFromSegment(actor: Actor, sessionId: string, input: z.input<typeof VoiceClaimInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       if (s.status !== 'finalized')
         throw new DomainError('conflict', 'Save the interview as evidence first.');

@@ -39,6 +39,7 @@ export default async function EvidencePage({
     value: (c.value ?? {}) as Record<string, unknown>,
     conflictWith: c.conflictWith,
     supports: c.supports,
+    twinIds: c.twinIds,
   }));
   const sourceItems: SourceItem[] = sources.map((s) => ({
     id: s.id,

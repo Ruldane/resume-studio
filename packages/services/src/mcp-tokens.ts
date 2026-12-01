@@ -26,6 +26,17 @@ export const MCP_SCOPES = [
   'render:draft',
   'candidates:write',
   'profile:write',
+  'workspace:read',
+  'applications:write',
+  'evidence:write',
+  'documents:write',
+  'radar:write',
+  'skills:write',
+  'approve',
+  'export:final',
+  'privacy',
+  'ai:run',
+  'model:work',
 ] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
@@ -38,10 +49,54 @@ export const MCP_SCOPE_LABELS: Record<McpScope, string> = {
   'candidates:write': 'Create candidates and edit their basics (name, headline, location, language)',
   'profile:write':
     'Read and edit the candidate profile (experience, skills, links...) and import evidence from GitHub or pasted text. Facts the agent adds are recorded as confirmed statements of the candidate',
+  'workspace:read': 'Read the model budget and usage, the skills registry and workflows (no candidate data)',
+  'applications:write':
+    'Import job postings, create and delete applications, change their status (including "applied", which only records what you did; nothing is ever sent to an employer), edit notes, requirements and application questions, and save answers (sensitive answers still need approval)',
+  'evidence:write':
+    'Import resumes and LinkedIn exports as evidence, edit or add claims, and record spoken interviews and their transcripts. New claims stay proposed until approved',
+  'documents:write':
+    'Create master and tailored resumes and letters, edit them directly, save or restore versions, change the design, and export DRAFT files',
+  'radar:write':
+    'Create and edit radar sets, import postings in bulk, and create an application from a radar job',
+  'skills:write':
+    'Import, create and edit skills (never runs scripts; imported skills stay disabled until approved)',
+  approve:
+    'APPROVE on your behalf: accept or reject document proposals, confirm or reject evidence claims, confirm sensitive answers, approve answers, resumes and letters, and enable skills',
+  'export:final':
+    'Export FINAL resumes and letters and build the employer packet from approved versions (blocked by the same checks as the app)',
+  privacy: 'Export all data of a candidate and permanently delete a candidate (two steps, typed name)',
+  'ai:run':
+    'Start AI features the same way the app does: tailoring runs, reviews, the offer advisor, cover letters, application answers, the interview simulator, interview prep, fact extraction and the skill builder. Results stay drafts and pending proposals',
+  'model:work':
+    'Act as the model: read pending model tasks (prompts include candidate data) and submit outputs. Resume Studio validates every output like an API answer; with this, Claude Code or Codex does the reasoning and no API budget is spent',
 };
 
+export type McpScopeGroup = 'read' | 'changes' | 'approval' | 'privacy';
+
+export const MCP_SCOPE_GROUP_LABELS: Record<McpScopeGroup, string> = {
+  read: 'Read only',
+  changes: 'Changes data',
+  approval: 'Approvals and final output',
+  privacy: 'Privacy',
+};
+
+const SCOPE_GROUPS: Partial<Record<McpScope, McpScopeGroup>> = {
+  'candidates:read': 'read',
+  'jobs:read': 'read',
+  'documents:read': 'read',
+  'workspace:read': 'read',
+  approve: 'approval',
+  'export:final': 'approval',
+  privacy: 'privacy',
+};
+
+/** Where a scope appears in the token manager. Anything not listed above changes data. */
+export const scopeGroup = (s: McpScope): McpScopeGroup => SCOPE_GROUPS[s] ?? 'changes';
+
 /** Scopes that change data. Shown with a warning in the token manager. */
-export const MCP_WRITE_SCOPES: readonly McpScope[] = ['candidates:write', 'profile:write'];
+export const MCP_WRITE_SCOPES: readonly McpScope[] = MCP_SCOPES.filter(
+  (s) => scopeGroup(s) !== 'read' && s !== 'proposals:write' && s !== 'render:draft',
+);
 
 export const MAX_MCP_TOKENS_PER_WORKSPACE = 50;
 const TOUCH_INTERVAL_MS = 30_000;

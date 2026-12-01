@@ -80,6 +80,8 @@ export const ApiErrorCode = z.enum([
   'budget_exceeded',
   'unavailable',
   'internal',
+  /** Not a failure: the work waits for an external agent (Claude Code, Codex) to fulfil a model task over MCP. */
+  'model_task_pending',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>;
 
@@ -111,4 +113,29 @@ export const HTTP_STATUS: Record<ApiErrorCode, number> = {
   budget_exceeded: 402,
   unavailable: 503,
   internal: 500,
+  model_task_pending: 202,
 };
+
+export const MODEL_TASK_PENDING_MESSAGE =
+  'Waiting for your external agent: ask Claude Code or Codex to run the pending Resume Studio tasks.';
+
+/**
+ * Thrown by a model call routed to an external agent when its output is not available yet. It is a DomainError (so
+ * every layer that maps domain errors keeps working) with the stable code `model_task_pending`; HTTP maps it to 202.
+ */
+export function modelTaskPending(taskIds: string[], message = MODEL_TASK_PENDING_MESSAGE): DomainError {
+  return new DomainError('model_task_pending', message, { taskIds: [...new Set(taskIds)] });
+}
+
+/** Duck-typed check (bundlers may load the domain package twice, so `instanceof` alone is not enough). */
+export function isModelTaskPending(e: unknown): e is DomainError & { details: { taskIds: string[] } } {
+  return (
+    e instanceof Error &&
+    (e as { code?: unknown }).code === 'model_task_pending' &&
+    Array.isArray((e as { details?: { taskIds?: unknown } }).details?.taskIds)
+  );
+}
+
+/** Task ids carried by a pending error ([] for anything else). */
+export const pendingTaskIds = (e: unknown): string[] =>
+  isModelTaskPending(e) ? (e.details.taskIds as string[]) : [];

@@ -16,7 +16,7 @@ import {
 } from '@resume-studio/renderer';
 import { desc, eq, max } from 'drizzle-orm';
 import type { Actor } from './actor';
-import { requireWrite } from './actor';
+import { requireWriteOrScope } from './actor';
 import { loadCandidate } from './candidates';
 import type { CopilotService } from './copilot';
 import type { DocumentService } from './documents';
@@ -177,7 +177,7 @@ export function createPacketExtrasService(deps: PacketExtrasDeps) {
      * same gates apply (exact approved hash, passing parse check). The merged file's text is the two parts' text.
      */
     async combinedPdf(actor: Actor, applicationId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'export:final');
       const { view, pre, resumeId, name } = await base(actor, applicationId, true);
       const letter = pre.items.find((i) => i.kind === 'letter' && i.documentId);
       if (!resumeId || !letter?.documentId)

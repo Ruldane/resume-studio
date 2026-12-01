@@ -18,6 +18,11 @@ Status: accepted (M5, extended in M6 and M7).
 Two write scopes (`candidates:write`, `profile:write`), ten more tools and an explicit all-candidates token choice were
 added; see ADR-0010. The token actor still has the read-only role; write services accept it only with the named scope.
 
+## Update 2026-12-01 (2)
+Approval, final export, privacy and every other non-model action are now available over MCP behind explicit scopes (`approve`,
+`export:final`, `privacy`, ...); the statement above that tokens "cannot approve, apply or export final artifacts" holds only for
+tokens without those scopes. See ADR-0012.
+
 ## Not done
 The local stdio bridge and sandboxed script runner (P1) are not implemented. No real external client or third-party MCP
 server has been connected; tests use the SDK client and a fake server in process. There is no MCP tool for application

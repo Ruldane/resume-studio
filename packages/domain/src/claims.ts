@@ -53,6 +53,8 @@ export const SourceKind = z.enum([
   'certificate',
   'interview_answer',
   'spoken_interview',
+  /** A course page, certificate, talk, article or other document added on the profile ("Documents & context"). */
+  'context_document',
   'manual_entry',
 ]);
 export type SourceKind = z.infer<typeof SourceKind>;

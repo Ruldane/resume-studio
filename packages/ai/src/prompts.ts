@@ -9,6 +9,7 @@ import { ADVISOR_CONTRACTS } from './prompts-advisor';
 import { CAREER_CONTRACTS } from './prompts-career';
 import { INTERVIEW_CONTRACTS } from './prompts-interview';
 import { M6_CONTRACTS } from './prompts-m6';
+import { WAVE2_CONTRACTS } from './prompts-wave2';
 
 export type ReadSource = 'claims' | 'job' | 'document';
 
@@ -726,6 +727,7 @@ export const OPERATION_CONTRACTS: Record<string, OperationContract> = {
   ...CAREER_CONTRACTS,
   ...ADVISOR_CONTRACTS,
   ...INTERVIEW_CONTRACTS,
+  ...WAVE2_CONTRACTS,
 };
 
 export function getOperationContract(operation: string): OperationContract | undefined {

@@ -26,6 +26,16 @@ export const PATH_LIMITS: ReadonlyArray<{ method: string; pattern: RegExp; polic
   { method: 'POST', pattern: /^\/api\/v1\/auth\/(login|setup|demo)$/, policy: 'auth' },
   { method: 'POST', pattern: /^\/api\/v1\/candidates\/[^/]+\/sources$/, policy: 'upload' },
   { method: 'POST', pattern: /^\/api\/v1\/questions\/import-image$/, policy: 'upload' },
+  // Profile documents: uploads, and a URL that is fetched on this explicit action.
+  { method: 'POST', pattern: /^\/api\/v1\/candidates\/[^/]+\/context-documents$/, policy: 'upload' },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/candidates\/[^/]+\/context-documents\/[^/]+\/extract$/,
+    policy: 'model_work',
+  },
+  { method: 'POST', pattern: /^\/api\/v1\/candidates\/[^/]+\/proof-projects$/, policy: 'model_work' },
+  { method: 'POST', pattern: /^\/api\/v1\/proof-projects\/[^/]+\/repository$/, policy: 'outbound_fetch' },
+  { method: 'POST', pattern: /^\/api\/v1\/applications\/[^/]+\/committee$/, policy: 'model_work' },
   { method: 'POST', pattern: /^\/api\/v1\/design\/reconstruct$/, policy: 'upload' },
   { method: 'POST', pattern: /^\/api\/v1\/jobs$/, policy: 'outbound_fetch' },
   { method: 'POST', pattern: /^\/api\/v1\/radar\/[^/]+\/import$/, policy: 'outbound_fetch' },

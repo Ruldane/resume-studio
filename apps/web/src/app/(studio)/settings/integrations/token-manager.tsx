@@ -24,15 +24,25 @@ interface Props {
   endpoint: string;
   tokens: TokenRow[];
   candidates: Array<{ id: string; name: string }>;
-  scopes: Array<{ id: string; label: string; write: boolean }>;
+  scopes: Array<{ id: string; label: string; write: boolean; group: ScopeGroup }>;
+  groups: Record<ScopeGroup, string>;
 }
+
+type ScopeGroup = 'read' | 'changes' | 'approval' | 'privacy';
+const GROUP_ORDER: ScopeGroup[] = ['read', 'changes', 'approval', 'privacy'];
+const GROUP_HINT: Record<ScopeGroup, string> = {
+  read: 'Cannot change anything.',
+  changes: 'Creates or edits data. Everything stays a draft or a proposal until someone approves it.',
+  approval: 'Acts as you: accepts proposals, confirms facts and answers, approves and exports final files.',
+  privacy: 'Exports every piece of data of a candidate, or permanently deletes it.',
+};
 
 const fmt = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : null;
 
 const STATUS_STAMP = { active: 'stamp-success', expired: 'stamp-warning', revoked: 'stamp-muted' } as const;
 
-function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 'scopes'>) {
+function CreateTokenDialog({ candidates, scopes, groups }: Pick<Props, 'candidates' | 'scopes' | 'groups'>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -145,9 +155,9 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
           ) : (
             <form action={submit} className="mt-4 grid gap-4" autoComplete="off">
               <Dialog.Description className="text-sm text-muted">
-                A token is limited to the permissions and candidates you choose. It can submit proposals,
-                never apply them. The two write permissions let an agent create candidates and fill in the
-                profile.
+                A token is limited to the permissions and candidates you choose. By default nothing here lets
+                an agent approve anything or export a final file: those are separate permissions under
+                "Approvals and final output". Nothing is ever sent to an employer.
               </Dialog.Description>
               <div>
                 <label className="label" htmlFor="tk-label">
@@ -164,25 +174,41 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
               </div>
               <fieldset>
                 <legend className="label">Permissions</legend>
-                <div className="grid gap-1.5">
-                  {scopes.map((s) => (
-                    <label key={s.id} className="flex items-start gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        name="scope"
-                        value={s.id}
-                        className="mt-1"
-                        defaultChecked={!s.write && s.id !== 'proposals:write' && s.id !== 'render:draft'}
-                      />
-                      <span>
-                        <span className="numeral font-semibold">{s.id}</span>
-                        {s.write && (
-                          <span className="stamp stamp-warning ml-2 align-middle">Changes data</span>
-                        )}
-                        <span className="block text-xs text-muted">{s.label}</span>
-                      </span>
-                    </label>
-                  ))}
+                <div className="grid gap-4">
+                  {GROUP_ORDER.map((g) => {
+                    const inGroup = scopes.filter((s) => s.group === g);
+                    if (inGroup.length === 0) return null;
+                    return (
+                      <div key={g} data-scope-group={g}>
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                          {groups[g]}
+                          {g !== 'read' && (
+                            <span className="stamp stamp-warning">
+                              {g === 'changes' ? 'Changes data' : 'Acts as you'}
+                            </span>
+                          )}
+                        </p>
+                        <p className="mb-1.5 text-xs text-muted">{GROUP_HINT[g]}</p>
+                        <div className="grid gap-1.5">
+                          {inGroup.map((s) => (
+                            <label key={s.id} className="flex items-start gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                name="scope"
+                                value={s.id}
+                                className="mt-1"
+                                defaultChecked={g === 'read'}
+                              />
+                              <span>
+                                <span className="numeral font-semibold">{s.id}</span>
+                                <span className="block text-xs text-muted">{s.label}</span>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </fieldset>
               <fieldset>
@@ -266,7 +292,7 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
   );
 }
 
-export function TokenManager({ endpoint, tokens, candidates, scopes }: Props) {
+export function TokenManager({ endpoint, tokens, candidates, scopes, groups }: Props) {
   const router = useRouter();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -296,7 +322,7 @@ export function TokenManager({ endpoint, tokens, candidates, scopes }: Props) {
             MCP server and tokens
           </h2>
         </div>
-        <CreateTokenDialog candidates={candidates} scopes={scopes} />
+        <CreateTokenDialog candidates={candidates} scopes={scopes} groups={groups} />
       </div>
 
       <div className="mt-4 grid gap-3 border-y hairline py-4 text-sm">
@@ -399,8 +425,9 @@ export function TokenManager({ endpoint, tokens, candidates, scopes }: Props) {
       )}
       <div className="mt-3">
         <Note tone="info" title="What a token can never do">
-          Approve or apply a proposal, export a final file, read contact details, or reach a candidate you did
-          not tick. Revoking takes effect on the next call.
+          Reach a candidate you did not tick, read contact details, or send anything to an employer.
+          Approving, confirming facts, exporting final files and deleting data need their own permissions.
+          Revoking takes effect on the next call.
         </Note>
       </div>
     </section>

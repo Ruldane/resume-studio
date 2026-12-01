@@ -3,6 +3,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStudioContext } from '@/server/context';
 import { EmptyState } from '@/ui/feedback';
+import {
+  ActivityPanel,
+  AttentionPanel,
+  CompaniesSection,
+  NotAppliedPanel,
+  PipelineSection,
+  ProfileCard,
+} from '@/ui/overview/overview-sections';
 import { Crumbs } from '@/ui/shell/shell';
 import { NewApplication } from '../applications/new-application';
 
@@ -32,11 +40,12 @@ export default async function DeskPage() {
       </EmptyState>
     );
   }
-  const [profiles, docs, apps, counts] = await Promise.all([
+  const [profiles, docs, apps, counts, overview] = await Promise.all([
     services.candidates.listProfiles(actor, current.id),
     services.documents.list(actor, { candidateId: current.id }),
     services.jobs.listApplications(actor, { candidateId: current.id }),
     services.evidence.statusCounts(actor, current.id),
+    services.overview.get(actor, current.id),
   ]);
   const toReview = counts.proposed ?? 0;
   const master = docs.find((d) => d.isMaster) ?? docs.find((d) => d.kind === 'resume');
@@ -45,6 +54,9 @@ export default async function DeskPage() {
   return (
     <div className="mx-auto max-w-[1180px] px-4 sm:px-8 py-8 sm:py-12">
       <Crumbs items={[{ label: 'Desk' }]} />
+      <div className="mb-10 rise">
+        <ProfileCard candidateId={current.id} profile={overview.profile} />
+      </div>
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="rise">
           <p className="eyebrow">
@@ -80,6 +92,14 @@ export default async function DeskPage() {
             <Link href={`/candidates/${current.id}`} className="btn btn-outline">
               <Layers3 size={16} aria-hidden /> Candidate atlas
             </Link>
+          </div>
+
+          <div className="mt-12">
+            <PipelineSection pipeline={overview.pipeline} />
+          </div>
+
+          <div className="mt-12">
+            <CompaniesSection companies={overview.companies} candidateId={current.id} />
           </div>
 
           <div className="mt-12">
@@ -155,6 +175,9 @@ export default async function DeskPage() {
         </section>
 
         <aside className="space-y-6 lg:pt-4" aria-label="Candidate context">
+          <AttentionPanel items={overview.attention} />
+          <NotAppliedPanel data={overview.notApplied} />
+          <ActivityPanel events={overview.activity} />
           <div className="sheet p-5">
             <p className="eyebrow">Career lenses</p>
             <p className="mt-1 text-sm text-muted">One factual history, several ways to position it.</p>

@@ -1,4 +1,10 @@
-import { MCP_SCOPE_LABELS, MCP_SCOPES, MCP_WRITE_SCOPES } from '@resume-studio/services';
+import {
+  MCP_SCOPE_GROUP_LABELS,
+  MCP_SCOPE_LABELS,
+  MCP_SCOPES,
+  MCP_WRITE_SCOPES,
+  scopeGroup,
+} from '@resume-studio/services';
 import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
@@ -81,7 +87,9 @@ export default async function IntegrationsPage() {
               id: s,
               label: MCP_SCOPE_LABELS[s],
               write: MCP_WRITE_SCOPES.includes(s),
+              group: scopeGroup(s),
             }))}
+            groups={MCP_SCOPE_GROUP_LABELS}
           />
           <ConnectionManager connections={connectionRows} />
         </>

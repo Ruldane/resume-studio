@@ -12,6 +12,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
@@ -23,6 +24,8 @@ import { QuestionsPanel } from '@/ui/copilot/questions-panel';
 import { ResumePanel } from '@/ui/copilot/resume-panel';
 import { InlineError, Note } from '@/ui/feedback';
 import { InterviewPanel } from '@/ui/interview/interview-panel';
+import { JuryPanel } from '@/ui/jury/jury-panel';
+import { ProofProjectButton } from '@/ui/proof/proof-projects';
 import { ClaimSourceSpan } from './claim-source-hook';
 import {
   ACTION_LABEL,
@@ -82,6 +85,8 @@ export interface WorkbenchProps {
     missingMustHaves: string[];
   };
   coverage: { display: string; explanation: string; source: string | null } | null;
+  /** Offer overview card, rendered between the header and the tabs. */
+  overview?: ReactNode;
 }
 
 export function GradeStamp({ grade }: { grade: Grade | null }) {
@@ -131,6 +136,7 @@ const TABS = [
   { id: 'packet', label: 'Packet' },
   { id: 'interview', label: 'Interview' },
   { id: 'advisor', label: 'Advisor' },
+  { id: 'jury', label: 'Jury' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -202,8 +208,18 @@ export function Workbench(p: WorkbenchProps) {
               {p.job.title || 'Untitled role'}
             </h1>
             <p className="mt-2 text-lg text-muted font-display italic">
-              {[p.job.company, p.job.location].filter(Boolean).join(' · ') ||
-                'Employer and location not stated'}
+              {p.job.company ? (
+                <Link
+                  href={`/companies/${encodeURIComponent(p.job.company)}?candidateId=${p.candidate.id}`}
+                  className="underline decoration-line-strong underline-offset-4 hover:text-ink"
+                  title="What was sent to this employer"
+                >
+                  {p.job.company}
+                </Link>
+              ) : null}
+              {p.job.company && p.job.location ? ' · ' : ''}
+              {p.job.location}
+              {!p.job.company && !p.job.location && 'Employer and location not stated'}
             </p>
           </div>
           <StatusControl app={p.application} canWrite={p.canWrite} onError={setError} />
@@ -233,6 +249,8 @@ export function Workbench(p: WorkbenchProps) {
         )}
       </header>
 
+      {p.overview}
+
       <PaperTabs
         tabs={TABS}
         active={tab}
@@ -247,6 +265,7 @@ export function Workbench(p: WorkbenchProps) {
         {tab === 'questions' && <QuestionsPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'packet' && <PacketPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'interview' && <InterviewPanel applicationId={p.application.id} canWrite={p.canWrite} />}
+        {tab === 'jury' && <JuryPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'advisor' && (
           <AdvisorPanel
             applicationId={p.application.id}
@@ -382,6 +401,20 @@ export function Workbench(p: WorkbenchProps) {
                       run={run}
                     />
                   )}
+                  {selected &&
+                    p.canWrite &&
+                    p.matches[selected.id] &&
+                    p.matches[selected.id]?.grade !== 'direct' && (
+                      <div className="mt-5">
+                        <ProofProjectButton
+                          key={selected.id}
+                          candidateId={p.candidate.id}
+                          applicationId={p.application.id}
+                          requirementId={selected.id}
+                          skill={selected.canonical}
+                        />
+                      </div>
+                    )}
                 </div>
               </aside>
 

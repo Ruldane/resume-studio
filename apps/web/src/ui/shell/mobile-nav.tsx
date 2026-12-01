@@ -19,7 +19,7 @@ export function MobileNav({ currentCandidateId = null }: { currentCandidateId?: 
   return (
     <nav
       aria-label="Primary"
-      className="sm:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-4 border-t hairline bg-surface pb-[env(safe-area-inset-bottom)]"
+      className="sm:hidden print:hidden! fixed bottom-0 inset-x-0 z-30 grid grid-cols-4 border-t hairline bg-surface pb-[env(safe-area-inset-bottom)]"
     >
       {primary.map((item) => {
         const Icon = item.icon;

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { errorText, useApiData } from '@/ui/copilot/common';
 import { EmptyState, InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
 
 interface AdvisorMessage {
   id: string;
@@ -157,6 +158,7 @@ export function AdvisorPanel({
   const [sending, setSending] = useState(false);
   const [sentText, setSentText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const agent = useModelTaskWait();
   const log = useRef<HTMLOListElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
 
@@ -167,7 +169,7 @@ export function AdvisorPanel({
   }, [count, sending]);
 
   const ready = !!data?.provider.ready;
-  const canSend = canWrite && ready && !sending && !data?.busy;
+  const canSend = canWrite && ready && !sending && !data?.busy && !agent.waiting;
 
   function fill(value: string) {
     setText(value);
@@ -194,7 +196,9 @@ export function AdvisorPanel({
       // Created drafts and proposals live in other tabs: refresh the canonical history.
       await reload();
     } catch (e) {
-      setError(errorText(e, 'The message could not be sent.'));
+      // Waiting for an external agent: the message is saved; the reply arrives when the agent answers.
+      if (agent.catchPending(e)) setText('');
+      else setError(errorText(e, 'The message could not be sent.'));
       await reload();
     } finally {
       setSending(false);
@@ -259,6 +263,19 @@ export function AdvisorPanel({
             {data.messages.map((m) => (
               <Message key={m.id} m={m} onNavigate={onNavigate} onFollowUp={fill} />
             ))}
+            {agent.waiting && (
+              <li className="thread-node py-3" data-active="true">
+                <p className="eyebrow">Advisor</p>
+                <ModelTaskNotice
+                  taskIds={agent.waiting}
+                  onDone={(o) => {
+                    agent.clear();
+                    if (o && !o.ok && o.message) setError(o.message);
+                    void reload();
+                  }}
+                />
+              </li>
+            )}
             {sending && sentText && (
               <li className="thread-node py-3" data-active="true">
                 <p className="eyebrow">Advisor</p>

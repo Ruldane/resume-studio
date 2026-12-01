@@ -4,6 +4,7 @@ import { BookmarkPlus, Check, ClipboardCopy, Library, LoaderCircle, Sparkles, Tr
 import { useEffect, useId, useState } from 'react';
 import { api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
 import { Chip, errorText, StateStamp } from './common';
 import type { QuestionView, SuggestionView } from './types';
 
@@ -86,6 +87,7 @@ export function QuestionCard({
   const [confirmAccurate, setConfirmAccurate] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const agent = useModelTaskWait();
   const [copied, setCopied] = useState(false);
   const [suggestions, setSuggestions] = useState<SuggestionView[] | null>(null);
   const [instruction, setInstruction] = useState('');
@@ -128,7 +130,7 @@ export function QuestionCard({
       onChanged(next);
       return next;
     } catch (e) {
-      setProblem(errorText(e));
+      if (!agent.catchPending(e)) setProblem(errorText(e));
       return null;
     } finally {
       setBusy(null);
@@ -384,6 +386,19 @@ export function QuestionCard({
       )}
 
       <div aria-live="polite" className="mt-2">
+        {agent.waiting && (
+          <ModelTaskNotice
+            compact
+            taskIds={agent.waiting}
+            onDone={(o) => {
+              agent.clear();
+              if (o && !o.ok && o.message) setProblem(o.message);
+              void api<QuestionView>(`/questions/${q.id}`)
+                .then(onChanged)
+                .catch(() => {});
+            }}
+          />
+        )}
         {problem && <InlineError>{problem}</InlineError>}
       </div>
 

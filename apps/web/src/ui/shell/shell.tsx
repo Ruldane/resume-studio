@@ -30,8 +30,17 @@ export function Crumbs({ items }: { items: Crumb[] }) {
   return null;
 }
 
-const ShellCtx = createContext<{ currentCandidateId: string | null; candidates: CandidateOption[] }>({
+const ShellCtx = createContext<{
+  /** The active candidate (cookie) as the server resolved it. */
+  currentCandidateId: string | null;
+  /** The candidate of the page being viewed, when the page belongs to one. */
+  viewedCandidateId: string | null;
+  setViewedCandidate: (id: string | null) => void;
+  candidates: CandidateOption[];
+}>({
   currentCandidateId: null,
+  viewedCandidateId: null,
+  setViewedCandidate: () => {},
   candidates: [],
 });
 export const useShell = () => useContext(ShellCtx);
@@ -49,10 +58,13 @@ export function Shell({
 }) {
   const pathname = usePathname();
   const [crumbs, setCrumbs] = useState<Crumb[]>([]);
-  const nav = resolveNav(enabledNav(), currentCandidateId);
+  const [viewedCandidateId, setViewedCandidate] = useState<string | null>(null);
+  // What the bar shows: the candidate of the open page, else the active one.
+  const shownCandidateId = viewedCandidateId ?? currentCandidateId;
+  const nav = resolveNav(enabledNav(), shownCandidateId);
 
   return (
-    <ShellCtx.Provider value={{ currentCandidateId, candidates }}>
+    <ShellCtx.Provider value={{ currentCandidateId, viewedCandidateId, setViewedCandidate, candidates }}>
       <CrumbCtx.Provider value={setCrumbs}>
         <a
           href="#main"
@@ -60,9 +72,9 @@ export function Shell({
         >
           Skip to content
         </a>
-        <div className="grid min-h-dvh grid-rows-[56px_1fr] sm:grid-cols-[72px_minmax(0,1fr)]">
+        <div className="grid min-h-dvh grid-rows-[56px_1fr] sm:grid-cols-[72px_minmax(0,1fr)] print:block">
           {/* ── top bar ── */}
-          <header className="sm:col-span-2 flex items-center gap-3 border-b hairline bg-surface/80 backdrop-blur-[2px] px-3 sm:px-4 sticky top-0 z-30">
+          <header className="print:hidden! sm:col-span-2 flex items-center gap-3 border-b hairline bg-surface/80 backdrop-blur-[2px] px-3 sm:px-4 sticky top-0 z-30">
             <Link
               href="/desk"
               className="flex items-center gap-2 text-ink shrink-0"
@@ -72,7 +84,11 @@ export function Shell({
               <Wordmark className="hidden md:inline" />
             </Link>
             <div className="hidden sm:block h-6 w-px bg-line mx-1" aria-hidden />
-            <CandidateSwitcher candidates={candidates} currentId={currentCandidateId} />
+            <CandidateSwitcher
+              candidates={candidates}
+              currentId={shownCandidateId}
+              viewedId={viewedCandidateId}
+            />
             {crumbs.length > 0 && (
               <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-2 text-sm min-w-0">
                 {crumbs.map((c, i) => (
@@ -105,7 +121,7 @@ export function Shell({
                   Demo · synthetic
                 </span>
               )}
-              <CommandPalette candidates={candidates} currentCandidateId={currentCandidateId} />
+              <CommandPalette candidates={candidates} currentCandidateId={shownCandidateId} />
               <ThemeToggle />
               <UserMenu name={user.name} isDemo={user.isDemo} />
             </div>
@@ -114,7 +130,7 @@ export function Shell({
           {/* ── app rail ── */}
           <nav
             aria-label="Primary"
-            className="hidden sm:flex flex-col items-center gap-1 border-r hairline py-3 bg-canvas"
+            className="hidden sm:flex print:hidden! sticky top-14 z-20 h-[calc(100dvh-56px)] min-h-0 flex-col items-center gap-1 self-start overflow-y-auto overflow-x-hidden overscroll-contain border-r hairline bg-canvas py-3 [scrollbar-width:thin]"
           >
             {nav.map((item) => {
               const active = navActive(item.href, pathname);
@@ -124,7 +140,7 @@ export function Shell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`group relative flex w-[60px] flex-col items-center gap-1 rounded-sm py-2 transition-colors ${
+                  className={`group relative flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-sm py-2 transition-colors ${
                     active ? 'text-ink' : 'text-muted hover:text-ink'
                   } ${item.href === '/settings' ? 'mt-auto' : ''}`}
                 >
@@ -143,7 +159,7 @@ export function Shell({
             {children}
           </main>
         </div>
-        <MobileNav currentCandidateId={currentCandidateId} />
+        <MobileNav currentCandidateId={shownCandidateId} />
       </CrumbCtx.Provider>
     </ShellCtx.Provider>
   );

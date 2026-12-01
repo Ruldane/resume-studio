@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useId, useState } from 'react';
 import { api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
+import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
 import { errorText, FindingList, StateStamp, useApiData } from './common';
 import type { LetterState } from './types';
 
@@ -29,6 +30,7 @@ export function LetterPanel({ applicationId, canWrite }: { applicationId: string
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<GenerateResult | null>(null);
+  const agent = useModelTaskWait();
 
   async function act(key: string, body: Record<string, unknown>, after?: (r: unknown) => void) {
     setBusy(key);
@@ -38,7 +40,7 @@ export function LetterPanel({ applicationId, canWrite }: { applicationId: string
       after?.(r);
       await reload();
     } catch (e) {
-      setProblem(errorText(e));
+      if (!agent.catchPending(e)) setProblem(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -79,6 +81,16 @@ export function LetterPanel({ applicationId, canWrite }: { applicationId: string
         )}
 
         <div aria-live="polite" className="mt-3 max-w-[70ch]">
+          {agent.waiting && (
+            <ModelTaskNotice
+              taskIds={agent.waiting}
+              onDone={(o) => {
+                agent.clear();
+                if (o && !o.ok && o.message) setProblem(o.message);
+                void reload();
+              }}
+            />
+          )}
           {problem && <InlineError>{problem}</InlineError>}
         </div>
 

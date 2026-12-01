@@ -9,10 +9,17 @@ import {
   sources,
 } from '@resume-studio/db';
 import { AssertionStatus, ClaimPredicate, DomainError } from '@resume-studio/domain';
-import { redactSecrets, safeFetch, scanForSecrets } from '@resume-studio/security';
+import {
+  assertSafeUrl,
+  htmlToReadableText,
+  redactSecrets,
+  SafeFetchError,
+  safeFetch,
+  scanForSecrets,
+} from '@resume-studio/security';
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, requireWrite, requireWriteOrScope } from './actor';
+import { type Actor, requireUserOrScope, requireWriteOrAnyScope, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import {
@@ -29,12 +36,16 @@ import {
   type UploadType,
 } from './evidence-extract';
 import { type FetchLike, readGithubRepository } from './evidence-github';
+import { loadTwinIndex } from './evidence-merge';
 import { type ObjectStorage, storageKeys } from './storage';
 
 export { MAX_UPLOAD_BYTES } from './evidence-extract';
 
 const sha256 = (v: string | Uint8Array) => createHash('sha256').update(v).digest('hex');
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** Importing sources is allowed with the profile scope (text, GitHub) or the evidence scope (also files). */
+const EVIDENCE_IMPORT_SCOPES = ['profile:write', 'evidence:write'] as const;
 
 export const ImportTextInput = z.object({
   kind: z.enum(['text_note', 'linkedin_paste']).default('text_note'),
@@ -50,6 +61,8 @@ export const ClaimQuery = z.object({
   sourceId: z.uuid().optional(),
   limit: z.number().int().min(1).max(500).default(300),
   offset: z.number().int().min(0).default(0),
+  /** Fold claims that restate the same role/fact from another source into one entry (default). */
+  merged: z.boolean().default(true),
 });
 
 export const ManualClaimInput = z.object({
@@ -88,7 +101,12 @@ export interface ClaimSupportView {
   path: string | null;
   excerpt: string;
 }
-export type ClaimView = ClaimRow & { conflictWith: string[]; supports: ClaimSupportView[] };
+export type ClaimView = ClaimRow & {
+  conflictWith: string[];
+  supports: ClaimSupportView[];
+  /** Claims from other sources that say the same thing (same role, dates, bullet or skill); merged into this one. */
+  twinIds: string[];
+};
 
 /** Predicates that hold one value per entity: differing values from different sources are a conflict (A02). */
 const SINGLE_VALUED = new Set(['employed_at', 'earned_degree', 'holds_certification']);
@@ -129,6 +147,15 @@ interface IngestInput {
   /** Re-reading a URL source: add a new snapshot to this source instead of creating one. */
   sourceId?: string;
 }
+
+/** What a context document is made from (Profile > Documents & context). */
+export type ContextImportInput =
+  | { origin: 'file'; filename: string; bytes: Uint8Array; title?: string }
+  | { origin: 'url'; url: string; title?: string }
+  | { origin: 'text'; title: string; text: string };
+
+export const CONTEXT_SOURCE_KIND = 'context_document';
+const CONTEXT_MAX_PAGE_BYTES = 2 * 1024 * 1024;
 
 export function createEvidenceService(db: Db, storage: ObjectStorage | null, deps: EvidenceDeps = {}) {
   const fetchImpl: FetchLike = deps.fetch ?? ((url, opts) => safeFetch(url, opts));
@@ -259,8 +286,135 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
 
   // ───────────── ingestion ─────────────
 
+  /**
+   * Stores an extraction's spans, claims and supports against an existing snapshot. Shared by every import path and by
+   * context documents whose model-extracted claims are attached after the snapshot exists. Re-imports never duplicate
+   * facts: an identical claim only gains a support, and a rejected claim is never proposed again.
+   */
+  async function storeExtraction(
+    tx: DbOrTx,
+    actor: Actor,
+    candidateId: string,
+    snapshotId: string,
+    text: string,
+    extraction: Extraction,
+  ) {
+    // Only spans referenced by a claim are stored.
+    const drafts = extraction.claims.filter((c) => {
+      const s = extraction.spans[c.span];
+      return s && s.start >= 0 && s.end > s.start && s.end <= text.length;
+    });
+    const spanIdByIndex = new Map<number, string>();
+    const spanRows: Array<typeof sourceSpans.$inferInsert> = [];
+    for (const c of drafts) {
+      if (spanIdByIndex.has(c.span)) continue;
+      const s = extraction.spans[c.span]!;
+      const slice = text.slice(s.start, s.end);
+      const pageBreaks = text.slice(0, s.start).split('\f').length - 1;
+      const id = randomUUID();
+      spanIdByIndex.set(c.span, id);
+      spanRows.push({
+        id,
+        workspaceId: actor.workspaceId,
+        candidateId,
+        snapshotId: snapshotId,
+        startOffset: s.start,
+        endOffset: s.end,
+        page: text.includes('\f') ? pageBreaks + 1 : null,
+        path: s.path ?? null,
+        lineStart: s.lineStart,
+        lineEnd: s.lineEnd,
+        commitSha: s.commitSha ?? null,
+        textHash: sha256(slice),
+        excerpt: slice.slice(0, 500),
+      });
+    }
+    for (let i = 0; i < spanRows.length; i += 200)
+      await tx.insert(sourceSpans).values(spanRows.slice(i, i + 200));
+
+    // Re-imports never duplicate facts: an identical claim only gains an extra support.
+    const existing = await tx
+      .select({
+        id: evidenceClaims.id,
+        entityKey: evidenceClaims.entityKey,
+        predicate: evidenceClaims.predicate,
+        valueText: evidenceClaims.valueText,
+        status: evidenceClaims.assertionStatus,
+      })
+      .from(evidenceClaims)
+      .where(eq(evidenceClaims.candidateId, candidateId));
+    const keyOf = (c: { entityKey: string; predicate: string; valueText: string }) =>
+      `${c.entityKey}|${c.predicate}|${collapse(c.valueText).toLowerCase()}`;
+    const byKey = new Map(existing.map((e) => [keyOf(e), e]));
+
+    const claimRows: Array<typeof evidenceClaims.$inferInsert> = [];
+    const supportRows: Array<typeof claimSupports.$inferInsert> = [];
+    let linked = 0;
+    let skippedRejected = 0;
+    const supportFor = (claimId: string, c: ClaimDraft) => {
+      const s = extraction.spans[c.span]!;
+      return {
+        workspaceId: actor.workspaceId,
+        candidateId,
+        claimId,
+        spanId: spanIdByIndex.get(c.span)!,
+        relation: 'supports',
+        excerpt: text.slice(s.start, s.end).slice(0, 500),
+        extractor: extraction.extractor,
+        extractorVersion: extraction.extractorVersion,
+      };
+    };
+    for (const c of drafts) {
+      const k = keyOf(c);
+      const prior = byKey.get(k);
+      if (prior) {
+        if (prior.status === 'rejected') skippedRejected++;
+        else {
+          supportRows.push(supportFor(prior.id, c));
+          linked++;
+        }
+        continue;
+      }
+      const id = randomUUID();
+      byKey.set(k, {
+        id,
+        entityKey: c.entityKey,
+        predicate: c.predicate,
+        valueText: c.valueText,
+        status: 'proposed',
+      });
+      claimRows.push({
+        id,
+        workspaceId: actor.workspaceId,
+        candidateId,
+        entityKey: c.entityKey,
+        entityLabel: c.entityLabel,
+        predicate: c.predicate,
+        value: c.value,
+        valueText: collapse(c.valueText),
+        assertionStatus: 'proposed',
+        verification: c.verification,
+        precision: c.precision ?? null,
+        confidenceHint: c.confidenceHint,
+      });
+      supportRows.push(supportFor(id, c));
+    }
+    for (let i = 0; i < claimRows.length; i += 200)
+      await tx.insert(evidenceClaims).values(claimRows.slice(i, i + 200));
+    for (let i = 0; i < supportRows.length; i += 200)
+      await tx.insert(claimSupports).values(supportRows.slice(i, i + 200));
+
+    return {
+      created: claimRows.length,
+      claimIds: claimRows.map((c) => c.id as string),
+      linked,
+      skippedRejected,
+      spans: spanRows.length,
+    };
+  }
+
   async function ingest(actor: Actor, candidateId: string, input: IngestInput) {
-    requireWriteOrScope(actor, 'profile:write');
+    requireWriteOrAnyScope(actor, EVIDENCE_IMPORT_SCOPES);
     await loadCandidate(db, actor, candidateId);
 
     const normalized = normalizeText(input.text);
@@ -368,123 +522,25 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
           })
           .returning();
 
-        // Only spans referenced by a claim are stored.
-        const drafts = extraction.claims.filter((c) => {
-          const s = extraction.spans[c.span];
-          return s && s.start >= 0 && s.end > s.start && s.end <= text.length;
-        });
-        const spanIdByIndex = new Map<number, string>();
-        const spanRows: Array<typeof sourceSpans.$inferInsert> = [];
-        for (const c of drafts) {
-          if (spanIdByIndex.has(c.span)) continue;
-          const s = extraction.spans[c.span]!;
-          const slice = text.slice(s.start, s.end);
-          const pageBreaks = text.slice(0, s.start).split('\f').length - 1;
-          const id = randomUUID();
-          spanIdByIndex.set(c.span, id);
-          spanRows.push({
-            id,
-            workspaceId: actor.workspaceId,
-            candidateId,
-            snapshotId: snap!.id,
-            startOffset: s.start,
-            endOffset: s.end,
-            page: text.includes('\f') ? pageBreaks + 1 : null,
-            path: s.path ?? null,
-            lineStart: s.lineStart,
-            lineEnd: s.lineEnd,
-            commitSha: s.commitSha ?? null,
-            textHash: sha256(slice),
-            excerpt: slice.slice(0, 500),
-          });
-        }
-        for (let i = 0; i < spanRows.length; i += 200)
-          await tx.insert(sourceSpans).values(spanRows.slice(i, i + 200));
-
-        // Re-imports never duplicate facts: an identical claim only gains an extra support.
-        const existing = await tx
-          .select({
-            id: evidenceClaims.id,
-            entityKey: evidenceClaims.entityKey,
-            predicate: evidenceClaims.predicate,
-            valueText: evidenceClaims.valueText,
-            status: evidenceClaims.assertionStatus,
-          })
-          .from(evidenceClaims)
-          .where(eq(evidenceClaims.candidateId, candidateId));
-        const keyOf = (c: { entityKey: string; predicate: string; valueText: string }) =>
-          `${c.entityKey}|${c.predicate}|${collapse(c.valueText).toLowerCase()}`;
-        const byKey = new Map(existing.map((e) => [keyOf(e), e]));
-
-        const claimRows: Array<typeof evidenceClaims.$inferInsert> = [];
-        const supportRows: Array<typeof claimSupports.$inferInsert> = [];
-        let linked = 0;
-        let skippedRejected = 0;
-        const supportFor = (claimId: string, c: ClaimDraft) => {
-          const s = extraction.spans[c.span]!;
-          return {
-            workspaceId: actor.workspaceId,
-            candidateId,
-            claimId,
-            spanId: spanIdByIndex.get(c.span)!,
-            relation: 'supports',
-            excerpt: text.slice(s.start, s.end).slice(0, 500),
-            extractor: extraction.extractor,
-            extractorVersion: extraction.extractorVersion,
-          };
-        };
-        for (const c of drafts) {
-          const k = keyOf(c);
-          const prior = byKey.get(k);
-          if (prior) {
-            if (prior.status === 'rejected') skippedRejected++;
-            else {
-              supportRows.push(supportFor(prior.id, c));
-              linked++;
-            }
-            continue;
-          }
-          const id = randomUUID();
-          byKey.set(k, {
-            id,
-            entityKey: c.entityKey,
-            predicate: c.predicate,
-            valueText: c.valueText,
-            status: 'proposed',
-          });
-          claimRows.push({
-            id,
-            workspaceId: actor.workspaceId,
-            candidateId,
-            entityKey: c.entityKey,
-            entityLabel: c.entityLabel,
-            predicate: c.predicate,
-            value: c.value,
-            valueText: collapse(c.valueText),
-            assertionStatus: 'proposed',
-            verification: c.verification,
-            precision: c.precision ?? null,
-            confidenceHint: c.confidenceHint,
-          });
-          supportRows.push(supportFor(id, c));
-        }
-        for (let i = 0; i < claimRows.length; i += 200)
-          await tx.insert(evidenceClaims).values(claimRows.slice(i, i + 200));
-        for (let i = 0; i < supportRows.length; i += 200)
-          await tx.insert(claimSupports).values(supportRows.slice(i, i + 200));
+        const stored = await storeExtraction(tx, actor, candidateId, snap!.id, text, extraction);
 
         await audit(tx, actor, 'source.import', { type: 'source', id: sourceId }, 'ok', {
           kind: input.kind,
-          claims: claimRows.length,
-          linked,
-          skippedRejected,
+          claims: stored.created,
+          linked: stored.linked,
+          skippedRejected: stored.skippedRejected,
           secretFindings,
         });
         return {
           source: source!,
           snapshotId: snap!.id as string | null,
           duplicate: false,
-          counts: { claims: claimRows.length, linked, skippedRejected, spans: spanRows.length },
+          counts: {
+            claims: stored.created,
+            linked: stored.linked,
+            skippedRejected: stored.skippedRejected,
+            spans: stored.spans,
+          },
         };
       });
     } catch (err) {
@@ -543,7 +599,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
     decision: ClaimDecision,
     opts: { revision?: number } = {},
   ) {
-    requireWrite(actor);
+    requireUserOrScope(actor, 'approve');
     const d = ClaimDecision.parse(decision);
     const cur = await loadClaim(actor, claimId);
     if (opts.revision !== undefined && opts.revision !== cur.revision) {
@@ -682,7 +738,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
       candidateId: string,
       input: { filename: string; bytes: Uint8Array; title?: string; origin?: 'linkedin' | 'resume' },
     ) {
-      requireWrite(actor);
+      requireWriteOrAnyScope(actor, EVIDENCE_IMPORT_SCOPES);
       await loadCandidate(db, actor, candidateId);
       const filename = input.filename.replace(/[\\/]/g, '_').slice(0, 200);
       const { type, mimeType } = detectUploadType(filename, input.bytes);
@@ -713,9 +769,164 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
       });
     },
 
+    /**
+     * Context document (course page, certificate, talk, article, pasted text) for the Profile page. The text becomes one
+     * source of kind `context_document` with NO automatic claims: facts are attached afterwards from the model's
+     * extraction (`attachExtraction`). A URL is fetched only here, on this explicit action, through the SSRF-safe
+     * fetcher; the page is untrusted text and nothing from it is executed or stored as markup.
+     */
+    async importContext(actor: Actor, candidateId: string, input: ContextImportInput) {
+      requireWriteOrAnyScope(actor, EVIDENCE_IMPORT_SCOPES);
+      await loadCandidate(db, actor, candidateId);
+      const noClaims: Extraction = {
+        method: 'heuristic',
+        extractor: 'context-document',
+        extractorVersion: EXTRACTOR_VERSION,
+        spans: [],
+        claims: [],
+      };
+      if (input.origin === 'text') {
+        const title = input.title.trim().slice(0, 200) || 'Pasted text';
+        return ingest(actor, candidateId, {
+          kind: CONTEXT_SOURCE_KIND,
+          title,
+          mimeType: 'text/plain',
+          raw: new TextEncoder().encode(input.text),
+          text: input.text,
+          parserVersion: `context-text/${EXTRACTOR_VERSION}`,
+          provenance: { importer: 'context_paste' },
+          extraction: noClaims,
+        });
+      }
+      if (input.origin === 'file') {
+        const filename = input.filename.replace(/[\\/]/g, '_').slice(0, 200);
+        const { type, mimeType } = detectUploadType(filename, input.bytes);
+        const { text, pages, links } = await extractUploadText(type, input.bytes);
+        if (!text.trim()) {
+          throw new DomainError(
+            'unsupported_media_type',
+            'No selectable text was found. Scanned images need OCR, which is not enabled; paste the text instead.',
+          );
+        }
+        return ingest(actor, candidateId, {
+          kind: CONTEXT_SOURCE_KIND,
+          title:
+            (input.title?.trim() || filename.replace(/\.[^.]+$/, '')).slice(0, 200) || 'Uploaded document',
+          originalFilename: filename,
+          mimeType,
+          raw: input.bytes,
+          text: withLinks(text, links),
+          parserVersion: `context-${type}/${EXTRACTOR_VERSION}`,
+          provenance: { importer: 'context_upload', fileType: type, ...(pages !== null && { pages }) },
+          extraction: noClaims,
+        });
+      }
+      let safeHref: string;
+      try {
+        safeHref = assertSafeUrl(input.url).href;
+      } catch (err) {
+        throw new DomainError(
+          'validation_failed',
+          err instanceof SafeFetchError ? err.message : 'Enter a public http(s) address.',
+        );
+      }
+      let res: Awaited<ReturnType<FetchLike>>;
+      try {
+        res = await fetchImpl(safeHref, {
+          accept: ['text/html', 'application/xhtml+xml', 'text/plain'],
+          maxBytes: CONTEXT_MAX_PAGE_BYTES,
+          timeoutMs: 15_000,
+          maxRedirects: 3,
+          userAgent: 'ResumeStudio/0.1 (context-page)',
+        });
+      } catch (err) {
+        if (err instanceof DomainError) throw err;
+        if (err instanceof SafeFetchError)
+          throw new DomainError('unavailable', err.message, undefined, err.code === 'timeout');
+        throw new DomainError('unavailable', 'The page could not be fetched. Paste its text instead.');
+      }
+      if (res.status < 200 || res.status >= 300)
+        throw new DomainError('unavailable', `The page returned HTTP ${res.status}. Paste its text instead.`);
+      const body = res.text();
+      const readable = /html/i.test(res.contentType)
+        ? htmlToReadableText(body)
+        : { title: undefined, text: body };
+      if (!readable.text.trim())
+        throw new DomainError(
+          'unavailable',
+          'No readable text was found on that page (it may need a login or run on scripts). Paste its text instead.',
+        );
+      const finalUrl = (res as { finalUrl?: string }).finalUrl ?? safeHref;
+      const host = new URL(safeHref).hostname;
+      return ingest(actor, candidateId, {
+        kind: CONTEXT_SOURCE_KIND,
+        title: (input.title?.trim() || readable.title?.trim() || host).slice(0, 200),
+        url: finalUrl.slice(0, 1000),
+        mimeType: res.contentType || 'text/html',
+        raw: new TextEncoder().encode(readable.text),
+        text: readable.text,
+        parserVersion: `context-url/${EXTRACTOR_VERSION}`,
+        provenance: { importer: 'context_url', requestedUrl: safeHref, contentType: res.contentType },
+        extraction: noClaims,
+      });
+    },
+
+    /** The latest snapshot text of a source (what extraction reads and what claim spans point into). */
+    async latestSnapshot(actor: Actor, candidateId: string, sourceId: string) {
+      await loadSource(actor, candidateId, sourceId);
+      const [snap] = await db
+        .select({ id: sourceSnapshots.id, text: sourceSnapshots.normalizedText })
+        .from(sourceSnapshots)
+        .where(and(eq(sourceSnapshots.sourceId, sourceId), eq(sourceSnapshots.candidateId, candidateId)))
+        .orderBy(desc(sourceSnapshots.createdAt))
+        .limit(1);
+      if (!snap) throw new DomainError('not_found', 'Snapshot not found.');
+      return snap;
+    },
+
+    /**
+     * Attaches an extraction (spans anchored to the snapshot text, PROPOSED claims) to an existing source. Used for
+     * model-extracted facts that must be verified against the snapshot before they get here. Idempotent: identical
+     * claims only gain a support and rejected claims are never proposed again.
+     */
+    async attachExtraction(actor: Actor, candidateId: string, sourceId: string, extraction: Extraction) {
+      requireWriteOrAnyScope(actor, EVIDENCE_IMPORT_SCOPES);
+      await loadCandidate(db, actor, candidateId);
+      await loadSource(actor, candidateId, sourceId);
+      const [snap] = await db
+        .select()
+        .from(sourceSnapshots)
+        .where(and(eq(sourceSnapshots.sourceId, sourceId), eq(sourceSnapshots.candidateId, candidateId)))
+        .orderBy(desc(sourceSnapshots.createdAt))
+        .limit(1);
+      if (!snap) throw new DomainError('not_found', 'Snapshot not found.');
+      return db.transaction(async (tx) => {
+        const stored = await storeExtraction(
+          tx,
+          actor,
+          candidateId,
+          snap.id,
+          snap.normalizedText,
+          extraction,
+        );
+        if (stored.created > 0)
+          await tx
+            .update(sources)
+            .set({ status: 'review', updatedAt: new Date() })
+            .where(and(eq(sources.id, sourceId), inArray(sources.status, ['review', 'committed'])));
+        await audit(tx, actor, 'source.attach_extraction', { type: 'source', id: sourceId }, 'ok', {
+          extractor: extraction.extractor,
+          claims: stored.created,
+          linked: stored.linked,
+          skippedRejected: stored.skippedRejected,
+        });
+        return { ...stored, snapshotId: snap.id };
+      });
+    },
+
     /** Public GitHub repository via the REST API only (no clone, no execution). A re-read adds a new snapshot. */
     async importGithub(actor: Actor, candidateId: string, input: z.input<typeof ImportGithubInput>) {
-      requireWriteOrScope(actor, 'profile:write');
+      requireWriteOrAnyScope(actor, EVIDENCE_IMPORT_SCOPES);
       await loadCandidate(db, actor, candidateId);
       const ref = parseGithubUrl(ImportGithubInput.parse(input).url);
       const read = await readGithubRepository(ref, fetchImpl);
@@ -789,18 +1000,38 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
         )
         .limit(q.limit)
         .offset(q.offset);
+      const twins = q.merged
+        ? await loadTwinIndex(db, candidateId, actor.workspaceId)
+        : { primaryOf: new Map<string, string>(), twinsOf: new Map<string, string[]>() };
+      // One representative per group: the primary when it is in this result, otherwise the first twin found.
+      const present = new Set(rows.map((r) => r.id));
+      const seen = new Set<string>();
+      const shown = rows.filter((r) => {
+        const primary = twins.primaryOf.get(r.id);
+        if (primary && present.has(primary)) return false;
+        const group = primary ?? r.id;
+        if (twins.twinsOf.has(group) && seen.has(group)) return false;
+        seen.add(group);
+        return true;
+      });
+      const groupOf = (id: string) => {
+        const primary = twins.primaryOf.get(id) ?? id;
+        return [primary, ...(twins.twinsOf.get(primary) ?? [])].filter((x) => x !== id);
+      };
       const [conflicts, supports] = await Promise.all([
         conflictMap(candidateId),
-        supportsFor(
-          candidateId,
-          rows.map((r) => r.id),
-        ),
+        supportsFor(candidateId, [...new Set(shown.flatMap((r) => [r.id, ...groupOf(r.id)]))]),
       ]);
-      const items: ClaimView[] = rows.map((r) => ({
-        ...r,
-        conflictWith: conflicts.get(r.id) ?? [],
-        supports: supports.get(r.id) ?? [],
-      }));
+      const items: ClaimView[] = shown.map((r) => {
+        const twinIds = groupOf(r.id);
+        const merged = [r.id, ...twinIds].flatMap((id) => supports.get(id) ?? []);
+        return {
+          ...r,
+          conflictWith: conflicts.get(r.id) ?? [],
+          supports: merged.slice(0, 8),
+          twinIds,
+        };
+      });
       return { items };
     },
 
@@ -814,6 +1045,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
         ...claim,
         conflictWith: conflicts.get(claim.id) ?? [],
         supports: supports.get(claim.id) ?? [],
+        twinIds: [],
       };
     },
 
@@ -853,7 +1085,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
 
     /** Candidate-attested claim typed by the candidate (no document support). */
     async createClaim(actor: Actor, candidateId: string, input: z.input<typeof ManualClaimInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       await loadCandidate(db, actor, candidateId);
       const data = ManualClaimInput.parse(input);
       const v = data.value ?? {};
@@ -910,7 +1142,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
      * source link is kept as context. Status is unchanged (editing is not approving).
      */
     async edit(actor: Actor, claimId: string, input: z.input<typeof EditClaimInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const data = EditClaimInput.parse(input);
       const cur = await loadClaim(actor, claimId);
       if (cur.assertionStatus === 'superseded')
@@ -950,7 +1182,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
 
     /** Keeps `claimId`, confirms it, and supersedes the other conflicting claims (history is retained). */
     async resolveConflict(actor: Actor, claimId: string) {
-      requireWrite(actor);
+      requireUserOrScope(actor, 'approve');
       const keep = await loadClaim(actor, claimId);
       const conflicts = (await conflictMap(keep.candidateId)).get(keep.id) ?? [];
       if (conflicts.length === 0) throw new DomainError('conflict', 'This claim has no unresolved conflict.');
@@ -980,6 +1212,32 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
       });
     },
 
+    /**
+     * The sources each claim was read from (title and kind), including the sources of claims folded into it as twins.
+     * Read-only; used by the offer card to say where a match comes from.
+     */
+    async claimSources(actor: Actor, candidateId: string, claimIds: string[]) {
+      await loadCandidate(db, actor, candidateId);
+      const twins = await loadTwinIndex(db, candidateId, actor.workspaceId);
+      const groupOf = (id: string) => [id, ...(twins.twinsOf.get(twins.primaryOf.get(id) ?? id) ?? [])];
+      const all = [...new Set(claimIds.flatMap((id) => [...groupOf(id), twins.primaryOf.get(id) ?? id]))];
+      const supports = await supportsFor(candidateId, all);
+      const out = new Map<string, Array<{ title: string; kind: string }>>();
+      for (const id of claimIds) {
+        const seen = new Set<string>();
+        const list: Array<{ title: string; kind: string }> = [];
+        for (const member of [...groupOf(id), twins.primaryOf.get(id) ?? id]) {
+          for (const sp of supports.get(member) ?? []) {
+            if (!sp.sourceId || seen.has(sp.sourceId)) continue;
+            seen.add(sp.sourceId);
+            list.push({ title: sp.sourceTitle ?? 'Source', kind: sp.sourceKind ?? '' });
+          }
+        }
+        out.set(id, list);
+      }
+      return out;
+    },
+
     /** Count of claims by status for the candidate (never crosses candidates). */
     async statusCounts(actor: Actor, candidateId: string) {
       await loadCandidate(db, actor, candidateId);
@@ -990,7 +1248,17 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
           and(eq(evidenceClaims.candidateId, candidateId), ne(evidenceClaims.assertionStatus, 'superseded')),
         )
         .groupBy(evidenceClaims.assertionStatus);
-      return Object.fromEntries(rows.map((r) => [r.status, r.n])) as Record<string, number>;
+      const counts = Object.fromEntries(rows.map((r) => [r.status, r.n])) as Record<string, number>;
+      // A claim folded into a twin from another source is shown once, so it is counted once.
+      const twins = await loadTwinIndex(db, candidateId, actor.workspaceId);
+      if (twins.primaryOf.size) {
+        const hidden = await db
+          .select({ status: evidenceClaims.assertionStatus })
+          .from(evidenceClaims)
+          .where(inArray(evidenceClaims.id, [...twins.primaryOf.keys()]));
+        for (const h of hidden) counts[h.status] = Math.max(0, (counts[h.status] ?? 0) - 1);
+      }
+      return counts;
     },
   };
 }

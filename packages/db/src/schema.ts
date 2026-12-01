@@ -1350,3 +1350,203 @@ export const voiceSegments = pgTable(
     index('voice_segments_session_idx').on(t.sessionId, t.part, t.idx),
   ],
 );
+
+// ───────────────────────────── external-agent model tasks ─────────────────────────────
+
+/**
+ * One model call routed to an external agent (Claude Code, Codex) instead of a provider API (ADR-0011). The host
+ * assembles the system prompt, prompt and output schema exactly as for a provider; the agent reads the task over MCP
+ * and submits an output, which the host validates and then replays into the originating operation, so every existing
+ * guard applies unchanged. `candidate_id` is null only for workspace-level work (skill builder/evaluation).
+ */
+export const modelTasks = pgTable(
+  'model_tasks',
+  {
+    id: id(),
+    workspaceId: ws().references(() => workspaces.id, { onDelete: 'cascade' }),
+    candidateId: uuid('candidate_id'),
+    /** Snapshot of the actor that started the operation (never a secret): resumes run as this actor. */
+    actor: jsonb('actor').notNull(),
+    taskClass: text('task_class').notNull(),
+    /** Feature label (`advisor`, `letter`, `run`...) and a human-readable purpose. */
+    feature: text('feature').notNull(),
+    purpose: text('purpose').notNull(),
+    contractId: text('contract_id'),
+    /** Stable key of the originating operation plus the positional index of this call inside it. */
+    operationKey: text('operation_key').notNull(),
+    callIndex: integer('call_index').notNull(),
+    requestHash: text('request_hash').notNull(),
+    system: text('system').notNull(),
+    prompt: text('prompt').notNull(),
+    /** Image inputs (base64) for vision tasks such as a screenshot of application questions. */
+    images: jsonb('images'),
+    outputMode: text('output_mode', { enum: ['text', 'json'] }).notNull(),
+    outputSchema: jsonb('output_schema'),
+    status: text('status', { enum: ['pending', 'submitted', 'consumed', 'expired', 'cancelled'] })
+      .notNull()
+      .default('pending'),
+    output: jsonb('output'),
+    validationErrors: jsonb('validation_errors'),
+    attempts: integer('attempts').notNull().default(0),
+    /** `{kind:'run', runId, nodeId, attempt}` or `{kind:'operation', name, args}` (what to resume on submit). */
+    origin: jsonb('origin').notNull(),
+    /** Set when the prompt changed between the pause and the replay (context drift); the output is still used. */
+    drift: jsonb('drift'),
+    /** Final outcome of the originating operation (ok, or the error code and message the user should see). */
+    outcome: jsonb('outcome'),
+    submittedBy: text('submitted_by'),
+    settledAt: ts('settled_at'),
+    submittedAt: ts('submitted_at'),
+    consumedAt: ts('consumed_at'),
+    expiresAt: ts('expires_at').notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    index('model_tasks_ws_status_idx').on(t.workspaceId, t.status),
+    index('model_tasks_op_idx').on(t.workspaceId, t.operationKey),
+    uniqueIndex('model_tasks_open_call_uq')
+      .on(t.workspaceId, t.operationKey, t.callIndex)
+      .where(sql`settled_at is null and status in ('pending', 'submitted', 'consumed')`),
+  ],
+);
+
+// ───────────────────────────── wave 2: context documents, proof projects, hiring committee ─────────────────────────────
+
+/**
+ * A learning or context document the candidate added on the Profile page (course page, certificate, talk, article,
+ * pasted text). Its text is one `sources` row (kind `context_document`); the skills it names become PROPOSED claims
+ * the candidate confirms in one place. `state` is the extraction state only: "N facts to review" and "done" are
+ * derived from the claims.
+ */
+export const profileDocuments = pgTable(
+  'profile_documents',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    title: text('title').notNull(),
+    origin: text('origin', { enum: ['file', 'url', 'text'] }).notNull(),
+    learningType: text('learning_type', {
+      enum: ['course', 'certificate', 'talk', 'article', 'portfolio', 'other'],
+    })
+      .notNull()
+      .default('other'),
+    url: text('url'),
+    filename: text('filename'),
+    sourceId: uuid('source_id').notNull(),
+    /** The candidate's own words ("I completed this course on ..."), stored once as a candidate-attested claim. */
+    statement: text('statement'),
+    completedOn: text('completed_on'),
+    statementClaimId: uuid('statement_claim_id'),
+    state: text('state', { enum: ['extracting', 'awaiting_agent', 'extracted', 'failed'] })
+      .notNull()
+      .default('extracting'),
+    /** Last extraction result: proposed, linked, dropped, model, message. */
+    extraction: jsonb('extraction').notNull().default({}),
+    /** Re-matching summary after the candidate confirmed facts from this document. */
+    impact: jsonb('impact'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.sourceId, t.candidateId],
+      foreignColumns: [sources.id, sources.candidateId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.statementClaimId, t.candidateId],
+      foreignColumns: [evidenceClaims.id, evidenceClaims.candidateId],
+    }),
+    unique('profile_documents_id_cand_uq').on(t.id, t.candidateId),
+    uniqueIndex('profile_documents_source_uq').on(t.sourceId),
+    index('profile_documents_cand_idx').on(t.candidateId, t.createdAt),
+  ],
+);
+
+/**
+ * A weekend mini-project plan that would give the candidate real evidence for a skill they lack. One per candidate and
+ * skill. It never credits the skill: that needs a linked repository with commits and the candidate's confirmation.
+ */
+export const proofProjects = pgTable(
+  'proof_projects',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    skillKey: text('skill_key').notNull(),
+    skillLabel: text('skill_label').notNull(),
+    /** Where the gap was found: { applicationId, requirementId, phrase, jobTitle, company }. */
+    origin: jsonb('origin').notNull().default({}),
+    plan: jsonb('plan').notNull(),
+    planVersion: text('plan_version').notNull(),
+    revision: integer('revision').notNull().default(1),
+    status: text('status', { enum: ['planned', 'repo_linked', 'evidenced', 'dropped'] })
+      .notNull()
+      .default('planned'),
+    repoUrl: text('repo_url'),
+    repoSourceId: uuid('repo_source_id'),
+    repoLinkedAt: ts('repo_linked_at'),
+    model: text('model'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.repoSourceId, t.candidateId],
+      foreignColumns: [sources.id, sources.candidateId],
+    }),
+    uniqueIndex('proof_projects_cand_skill_uq').on(t.candidateId, t.skillKey),
+    index('proof_projects_cand_idx').on(t.candidateId, t.updatedAt),
+  ],
+);
+
+/**
+ * One pass of the simulated hiring committee over one application's packet (three reviewers and a synthesis, at most
+ * four model calls). Advice only: nothing in a pass edits a document.
+ */
+export const committeePasses = pgTable(
+  'committee_passes',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    status: text('status', { enum: ['running', 'completed', 'failed'] })
+      .notNull()
+      .default('running'),
+    /** What was read: content hash, document ids and revisions, counts. Never the packet text itself. */
+    packet: jsonb('packet').notNull().default({}),
+    verdicts: jsonb('verdicts'),
+    synthesis: jsonb('synthesis'),
+    callsPlanned: integer('calls_planned').notNull().default(4),
+    model: text('model'),
+    error: text('error'),
+    createdAt: created(),
+    updatedAt: updated(),
+    completedAt: ts('completed_at'),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    index('committee_passes_app_idx').on(t.applicationId, t.createdAt),
+  ],
+);

@@ -2,6 +2,7 @@ import { type AdapterOptions, createTranscriberFromEnv, type Transcriber } from 
 import type { Db } from '@resume-studio/db';
 import type { SecretBox } from '@resume-studio/security';
 import { createAdvisorService } from './advisor';
+import { createApplicationInsightService } from './application-insight';
 import { createAuthService } from './auth';
 import { createBudgetService } from './budget';
 import { createCandidateService } from './candidates';
@@ -10,14 +11,20 @@ import { createConversationService } from './conversations';
 import { createCopilotService } from './copilot';
 import { createDesignService } from './design';
 import { createDocumentService } from './documents';
-import { createEvidenceService } from './evidence';
+import { createEvidenceService, type EvidenceDeps } from './evidence';
+import { createHiringCommitteeService } from './hiring-committee';
 import { createInterviewSessionService } from './interview-sessions';
 import { createJobService } from './jobs';
 import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connections';
 import { createMcpTokenService } from './mcp-tokens';
+import { registerModelTaskOperations } from './model-task-registry';
+import { createModelTaskService } from './model-tasks';
+import { createOverviewService } from './overview';
 import { createPacketExtrasService } from './packet-extras';
 import { createPrivacyService } from './privacy';
 import { createProfileService } from './profile';
+import { createProfileDocumentService } from './profile-documents';
+import { createProofProjectService } from './proof-projects';
 import { createProviderService, type ProviderDeps } from './providers';
 import { createQuestionImportService } from './question-import';
 import { createRadarService } from './radar';
@@ -35,30 +42,41 @@ export { safeErrorMessage } from '@resume-studio/security';
 export * from './actor';
 export * from './advisor';
 export * from './advisor-context';
+export * from './application-insight';
 export * from './audit';
 export * from './auth';
 export * from './budget';
 export * from './candidates';
 export * from './career';
+export * from './committee-guards';
+export * from './context-guards';
 export * from './conversations';
 export * from './copilot';
 export * from './copilot-support';
 export * from './design';
 export * from './documents';
 export * from './evidence';
+export * from './hiring-committee';
 export * from './interview-guards';
 export * from './interview-sessions';
 export * from './jobs';
 export * from './mcp-connections';
 export * from './mcp-tokens';
+export * from './model-routing';
+export * from './model-tasks';
+export * from './overview';
 export * from './packet-extras';
 export * from './privacy';
 export * from './profile';
+export * from './profile-documents';
 export * from './profile-facts';
+export * from './proof-guards';
+export * from './proof-projects';
 export * from './provider-fetch';
 export * from './providers';
 export * from './question-import';
 export * from './radar';
+export * from './rematch';
 export * from './review';
 export * from './review-core';
 export * from './run-tools';
@@ -102,6 +120,8 @@ export function createServices(
     voice?: { transcriber?: Transcriber; adapterOptions?: AdapterOptions; now?: () => Date };
     /** Application copilot test seams (model factory and clock). Defaults to the runs seams. */
     copilot?: { adapterOptions?: AdapterOptions; now?: () => Date };
+    /** Evidence test seams: the SSRF-safe fetcher used for GitHub and context-document URLs, and an extractor. */
+    evidence?: EvidenceDeps;
     /** Wires the skill registry into runs (default: no skills). */
     runs?: Partial<
       Pick<
@@ -119,7 +139,7 @@ export function createServices(
   } = {},
 ) {
   const documents = createDocumentService(db, storage);
-  const evidence = createEvidenceService(db, storage);
+  const evidence = createEvidenceService(db, storage, extra.evidence);
   const jobs = createJobService(db);
   const providers = createProviderService(db, {
     now: extra.runs?.now,
@@ -176,15 +196,22 @@ export function createServices(
   });
   const conversations = createConversationService(db, { runs });
   const adapterOptions = extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions;
-  return {
+  const profile = createProfileService(db);
+  const radar = createRadarService({ db, jobs });
+  const services = {
     db,
     storage,
     env,
     auth: createAuthService(db, env),
+    // External-agent execution (ADR-0011): routing settings and the model tasks agents fulfil over MCP.
+    modelRouting: providers.routing,
+    modelTasks: createModelTaskService({ db, store: providers.taskStore, runs }),
     budget: createBudgetService(db, { now: extra.runs?.now }),
     privacy: createPrivacyService({ db, storage, now: extra.runs?.now }),
     candidates: createCandidateService(db),
-    profile: createProfileService(db),
+    profile,
+    overview: createOverviewService({ db, profile, radar }),
+    applicationInsight: createApplicationInsightService({ db, jobs, evidence, profile }),
     conversations,
     mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),
     mcpConnections,
@@ -217,7 +244,7 @@ export function createServices(
       adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
       now: extra.copilot?.now ?? extra.runs?.now,
     }),
-    radar: createRadarService({ db, jobs }),
+    radar,
     interviewSessions: createInterviewSessionService({
       db,
       jobs,
@@ -238,6 +265,35 @@ export function createServices(
       now: extra.voice?.now ?? extra.runs?.now,
     }),
     packetExtras: createPacketExtrasService({ db, jobs, documents, copilot }),
+    profileDocuments: createProfileDocumentService({
+      db,
+      evidence,
+      jobs,
+      documents,
+      providers,
+      storage,
+      adapterOptions,
+      now: extra.runs?.now,
+    }),
+    proofProjects: createProofProjectService({
+      db,
+      jobs,
+      evidence,
+      documents,
+      providers,
+      adapterOptions,
+      now: extra.runs?.now,
+    }),
+    hiringCommittee: createHiringCommitteeService({
+      db,
+      jobs,
+      documents,
+      copilot,
+      providers,
+      budget: createBudgetService(db, { now: extra.runs?.now }),
+      adapterOptions,
+      now: extra.runs?.now,
+    }),
     questionImport: createQuestionImportService({
       db,
       jobs,
@@ -246,6 +302,8 @@ export function createServices(
       adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
     }),
   };
+  registerModelTaskOperations(services);
+  return services;
 }
 
 export type Services = ReturnType<typeof createServices>;
