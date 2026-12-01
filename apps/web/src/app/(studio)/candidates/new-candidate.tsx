@@ -34,7 +34,7 @@ export function NewCandidate({ defaultOpen = false }: { defaultOpen?: boolean })
       });
       setCandidateCookie(c.id);
       setOpen(false);
-      router.push(`/candidates/${c.id}`);
+      router.push(`/candidates/${c.id}/profile`);
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not create the candidate.');
@@ -65,7 +65,8 @@ export function NewCandidate({ defaultOpen = false }: { defaultOpen?: boolean })
             </Dialog.Close>
           </div>
           <Dialog.Description className="text-sm text-muted mt-2">
-            Start with the basics. You can import a resume and other sources afterwards.
+            Start with the basics. You will land on the candidate's Profile page to fill in experience and
+            skills, or import a resume and other sources.
           </Dialog.Description>
           <form action={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">

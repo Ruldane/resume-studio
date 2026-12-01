@@ -12,7 +12,7 @@ import { AssertionStatus, ClaimPredicate, DomainError } from '@resume-studio/dom
 import { redactSecrets, safeFetch, scanForSecrets } from '@resume-studio/security';
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, requireWrite } from './actor';
+import { type Actor, requireWrite, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import {
@@ -260,7 +260,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
   // ───────────── ingestion ─────────────
 
   async function ingest(actor: Actor, candidateId: string, input: IngestInput) {
-    requireWrite(actor);
+    requireWriteOrScope(actor, 'profile:write');
     await loadCandidate(db, actor, candidateId);
 
     const normalized = normalizeText(input.text);
@@ -715,7 +715,7 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
 
     /** Public GitHub repository via the REST API only (no clone, no execution). A re-read adds a new snapshot. */
     async importGithub(actor: Actor, candidateId: string, input: z.input<typeof ImportGithubInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'profile:write');
       await loadCandidate(db, actor, candidateId);
       const ref = parseGithubUrl(ImportGithubInput.parse(input).url);
       const read = await readGithubRepository(ref, fetchImpl);

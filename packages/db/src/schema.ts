@@ -137,6 +137,31 @@ export const careerProfiles = pgTable(
   ],
 );
 
+/**
+ * The candidate's own structured profile (header extras, links, experience, education, skills, certifications,
+ * projects, languages). One typed jsonb document per candidate with a revision for optimistic concurrency; the facts
+ * in it are mirrored into evidence claims by the profile service (docs/adr/0010).
+ */
+export const candidateSelfProfiles = pgTable(
+  'candidate_self_profiles',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    data: jsonb('data').notNull().default({}),
+    revision: integer('revision').notNull().default(1),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    unique('candidate_self_profiles_cand_uq').on(t.candidateId),
+  ],
+);
+
 // ───────────────────────────── sources & evidence ─────────────────────────────
 
 export const sources = pgTable(
@@ -1027,6 +1052,8 @@ export const mcpTokens = pgTable('mcp_tokens', {
   tokenPrefix: text('token_prefix').notNull(),
   scopes: text('scopes').array().notNull(),
   candidateIds: uuid('candidate_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  /** Explicit "all candidates in this workspace, including ones created later" (the actor gets candidateScope = null). */
+  allCandidates: boolean('all_candidates').notNull().default(false),
   expiresAt: ts('expires_at'),
   revokedAt: ts('revoked_at'),
   lastUsedAt: ts('last_used_at'),

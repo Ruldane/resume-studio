@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
 
-type Mode = 'paste' | 'upload' | 'linkedin' | 'github';
+export type Mode = 'paste' | 'upload' | 'linkedin' | 'github';
 
 const TABS: Array<{ id: Mode; label: string; Icon: typeof Upload }> = [
   { id: 'paste', label: 'Paste text', Icon: ClipboardPaste },
@@ -25,14 +25,19 @@ export function ImportDialog({
   open,
   onClose,
   onImported,
+  initialMode = 'paste',
+  initialGithubUrl = '',
 }: {
   candidateId: string;
   open: boolean;
   onClose: () => void;
   onImported: () => void;
+  /** Tab to show when the panel opens (the Profile page opens it on GitHub or LinkedIn). */
+  initialMode?: Mode;
+  initialGithubUrl?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [mode, setMode] = useState<Mode>('paste');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -41,9 +46,12 @@ export function ImportDialog({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      setMode(initialMode);
+      d.showModal();
+    }
     if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, initialMode]);
 
   async function submit(fn: () => Promise<ImportResult>) {
     setBusy(true);
@@ -323,6 +331,8 @@ export function ImportDialog({
                   type="url"
                   required
                   className="field"
+                  defaultValue={initialGithubUrl}
+                  key={initialGithubUrl}
                   placeholder="https://github.com/owner/repository"
                 />
               </div>

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
-import { enabledNav } from '@/lib/nav';
+import { enabledNav, navActive, resolveNav } from '@/lib/nav';
 import { BrandMark, Wordmark } from '@/ui/brand';
 import { ThemeToggle } from '@/ui/theme';
 import { type CandidateOption, CandidateSwitcher } from './candidate-switcher';
@@ -49,7 +49,7 @@ export function Shell({
 }) {
   const pathname = usePathname();
   const [crumbs, setCrumbs] = useState<Crumb[]>([]);
-  const nav = enabledNav();
+  const nav = resolveNav(enabledNav(), currentCandidateId);
 
   return (
     <ShellCtx.Provider value={{ currentCandidateId, candidates }}>
@@ -105,7 +105,7 @@ export function Shell({
                   Demo · synthetic
                 </span>
               )}
-              <CommandPalette candidates={candidates} />
+              <CommandPalette candidates={candidates} currentCandidateId={currentCandidateId} />
               <ThemeToggle />
               <UserMenu name={user.name} isDemo={user.isDemo} />
             </div>
@@ -117,7 +117,7 @@ export function Shell({
             className="hidden sm:flex flex-col items-center gap-1 border-r hairline py-3 bg-canvas"
           >
             {nav.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = navActive(item.href, pathname);
               const Icon = item.icon;
               return (
                 <Link
@@ -143,7 +143,7 @@ export function Shell({
             {children}
           </main>
         </div>
-        <MobileNav />
+        <MobileNav currentCandidateId={currentCandidateId} />
       </CrumbCtx.Provider>
     </ShellCtx.Provider>
   );

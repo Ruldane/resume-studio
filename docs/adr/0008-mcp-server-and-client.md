@@ -14,6 +14,10 @@ Status: accepted (M5, extended in M6 and M7).
   consent required per connection, write tools never invoked automatically, results treated as untrusted data.
 - AI providers and MCP are independent: an external agent can work with no built-in provider key.
 
+## Update 2026-12-01
+Two write scopes (`candidates:write`, `profile:write`), ten more tools and an explicit all-candidates token choice were
+added; see ADR-0010. The token actor still has the read-only role; write services accept it only with the named scope.
+
 ## Not done
 The local stdio bridge and sandboxed script runner (P1) are not implemented. No real external client or third-party MCP
 server has been connected; tests use the SDK client and a fake server in process. There is no MCP tool for application

@@ -2,7 +2,7 @@ import { candidates, careerProfiles, type Db, type DbOrTx } from '@resume-studio
 import { ContactFields, DomainError, Locale } from '@resume-studio/domain';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite } from './actor';
+import { type Actor, candidateInScope, requireWrite, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 
 export const CandidateInput = z.object({
@@ -58,7 +58,14 @@ export function createCandidateService(db: Db) {
     get: (actor: Actor, id: string) => loadCandidate(db, actor, id),
 
     async create(actor: Actor, input: z.input<typeof CandidateInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'candidates:write');
+      // A token limited to a fixed candidate list could never reach the new candidate, so it may not create one.
+      if (actor.candidateScope !== null) {
+        throw new DomainError(
+          'forbidden',
+          'This token is limited to specific candidates and cannot create new ones. Create a token for all candidates in the workspace.',
+        );
+      }
       const data = CandidateInput.parse(input);
       return db.transaction(async (tx) => {
         const [row] = await tx
@@ -84,7 +91,7 @@ export function createCandidateService(db: Db) {
     },
 
     async update(actor: Actor, id: string, input: z.input<typeof CandidatePatch>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'candidates:write');
       const data = CandidatePatch.parse(input);
       const cur = await loadCandidate(db, actor, id);
       const [row] = await db

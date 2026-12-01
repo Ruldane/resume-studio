@@ -15,10 +15,21 @@ export interface Actor {
   candidateScope: string[] | null;
   /** Fine-grained scopes for MCP tokens; users get ['*']. */
   scopes: string[];
+  /** MCP tokens: the token label, recorded in audit entries as "via MCP token <label>". */
+  label?: string;
 }
 
 export function requireWrite(actor: Actor) {
   if (actor.role === 'viewer') throw new DomainError('forbidden', 'This account has read-only access.');
+}
+
+/**
+ * Write gate for services that external agents may call. MCP token actors always carry the read-only role, so a tool
+ * that forgot a scope check can never write; these services accept a token only when it holds the named scope.
+ */
+export function requireWriteOrScope(actor: Actor, scope: string) {
+  if (actor.kind === 'mcp_token') return requireScope(actor, scope);
+  requireWrite(actor);
 }
 
 export function requireScope(actor: Actor, scope: string) {

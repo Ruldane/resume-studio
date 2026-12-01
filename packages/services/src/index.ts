@@ -17,6 +17,7 @@ import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connec
 import { createMcpTokenService } from './mcp-tokens';
 import { createPacketExtrasService } from './packet-extras';
 import { createPrivacyService } from './privacy';
+import { createProfileService } from './profile';
 import { createProviderService, type ProviderDeps } from './providers';
 import { createQuestionImportService } from './question-import';
 import { createRadarService } from './radar';
@@ -52,6 +53,8 @@ export * from './mcp-connections';
 export * from './mcp-tokens';
 export * from './packet-extras';
 export * from './privacy';
+export * from './profile';
+export * from './profile-facts';
 export * from './provider-fetch';
 export * from './providers';
 export * from './question-import';
@@ -181,6 +184,7 @@ export function createServices(
     budget: createBudgetService(db, { now: extra.runs?.now }),
     privacy: createPrivacyService({ db, storage, now: extra.runs?.now }),
     candidates: createCandidateService(db),
+    profile: createProfileService(db),
     conversations,
     mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),
     mcpConnections,

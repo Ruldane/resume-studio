@@ -13,6 +13,7 @@ export interface TokenRow {
   prefix: string;
   scopes: string[];
   candidateIds: string[];
+  allCandidates: boolean;
   status: 'active' | 'expired' | 'revoked';
   expiresAt: string | null;
   lastUsedAt: string | null;
@@ -23,7 +24,7 @@ interface Props {
   endpoint: string;
   tokens: TokenRow[];
   candidates: Array<{ id: string; name: string }>;
-  scopes: Array<{ id: string; label: string }>;
+  scopes: Array<{ id: string; label: string; write: boolean }>;
 }
 
 const fmt = (iso: string | null) =>
@@ -39,6 +40,8 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
   const [secret, setSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // An empty workspace has no candidate to tick, so the all-candidates choice is the default there.
+  const [mode, setMode] = useState<'all' | 'some'>(candidates.length === 0 ? 'all' : 'some');
 
   async function submit(form: FormData) {
     setBusy(true);
@@ -47,12 +50,14 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
       const chosenScopes = form.getAll('scope').map(String);
       const chosenCandidates = form.getAll('candidate').map(String);
       if (chosenScopes.length === 0) throw new Error('Choose at least one permission.');
-      if (chosenCandidates.length === 0) throw new Error('Choose at least one candidate.');
+      if (mode === 'some' && chosenCandidates.length === 0) {
+        throw new Error('Choose at least one candidate, or choose "All candidates in this workspace".');
+      }
       const res = await api<{ token: string }>('/mcp/tokens', {
         body: {
           label: String(form.get('label') ?? ''),
           scopes: chosenScopes,
-          candidateIds: chosenCandidates,
+          ...(mode === 'all' ? { allCandidates: true } : { candidateIds: chosenCandidates }),
           expiresInDays: Number(form.get('days') ?? 30),
         },
       });
@@ -81,6 +86,7 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
       setSecret(null);
       setCopied(false);
       setError(null);
+      setMode(candidates.length === 0 ? 'all' : 'some');
       router.refresh();
     }
   }
@@ -139,8 +145,9 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
           ) : (
             <form action={submit} className="mt-4 grid gap-4" autoComplete="off">
               <Dialog.Description className="text-sm text-muted">
-                A token is limited to the permissions and candidates you tick. It can submit proposals, never
-                apply them.
+                A token is limited to the permissions and candidates you choose. It can submit proposals,
+                never apply them. The two write permissions let an agent create candidates and fill in the
+                profile.
               </Dialog.Description>
               <div>
                 <label className="label" htmlFor="tk-label">
@@ -165,10 +172,13 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
                         name="scope"
                         value={s.id}
                         className="mt-1"
-                        defaultChecked={s.id !== 'proposals:write' && s.id !== 'render:draft'}
+                        defaultChecked={!s.write && s.id !== 'proposals:write' && s.id !== 'render:draft'}
                       />
                       <span>
                         <span className="numeral font-semibold">{s.id}</span>
+                        {s.write && (
+                          <span className="stamp stamp-warning ml-2 align-middle">Changes data</span>
+                        )}
                         <span className="block text-xs text-muted">{s.label}</span>
                       </span>
                     </label>
@@ -176,14 +186,55 @@ function CreateTokenDialog({ candidates, scopes }: Pick<Props, 'candidates' | 's
                 </div>
               </fieldset>
               <fieldset>
-                <legend className="label">Candidates this token may see</legend>
-                <div className="grid gap-1.5">
-                  {candidates.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="candidate" value={c.id} />
-                      {c.name}
-                    </label>
-                  ))}
+                <legend className="label">Candidates this token may access</legend>
+                <div className="grid gap-2">
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="candidate-mode"
+                      value="all"
+                      className="mt-1"
+                      checked={mode === 'all'}
+                      onChange={() => setMode('all')}
+                    />
+                    <span>
+                      <span className="font-semibold">
+                        All candidates in this workspace, including ones created later
+                      </span>
+                      <span className="block text-xs text-muted">
+                        Needed for an agent to create candidates. Works before any candidate exists.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="candidate-mode"
+                      value="some"
+                      className="mt-1"
+                      checked={mode === 'some'}
+                      disabled={candidates.length === 0}
+                      onChange={() => setMode('some')}
+                    />
+                    <span>
+                      <span className="font-semibold">Only the candidates I choose</span>
+                      {candidates.length === 0 && (
+                        <span className="block text-xs text-muted">
+                          No candidate exists yet. Create one, or use the all-candidates choice.
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                  {mode === 'some' && candidates.length > 0 && (
+                    <div className="ml-6 grid gap-1.5 border-l hairline pl-3">
+                      {candidates.map((c) => (
+                        <label key={c.id} className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" name="candidate" value={c.id} />
+                          {c.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </fieldset>
               <div>
@@ -277,8 +328,9 @@ export function TokenManager({ endpoint, tokens, candidates, scopes }: Props) {
 
       {tokens.length === 0 ? (
         <EmptyState eyebrow="No tokens" title="No external agent can connect yet">
-          Create a token to let an agent such as Claude Code or Codex read the candidates you choose and
-          submit proposals. Nothing is shared until you do.
+          Create a token to let an agent such as Claude Code or Codex read the candidates you choose, submit
+          proposals and, if you allow it, create candidates and fill in their profile. This works even before
+          you have created a candidate. Nothing is shared until you do.
         </EmptyState>
       ) : (
         <ul className="mt-4 divide-y divide-line border-y hairline">
@@ -292,7 +344,9 @@ export function TokenManager({ endpoint, tokens, candidates, scopes }: Props) {
                   <span className="numeral text-xs text-muted">{t.prefix}…</span>
                 </p>
                 <p className="mt-1 text-sm text-muted">
-                  {t.candidateIds.map((id) => names.get(id) ?? 'Unknown candidate').join(', ')}
+                  {t.allCandidates
+                    ? 'All candidates in this workspace, including ones created later'
+                    : t.candidateIds.map((id) => names.get(id) ?? 'Unknown candidate').join(', ')}
                 </p>
                 <p className="mt-1 flex flex-wrap gap-1.5">
                   {t.scopes.map((s) => (

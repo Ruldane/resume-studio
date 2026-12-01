@@ -84,3 +84,9 @@ interview simulator (English/French), spoken career interview (local transcripti
     confirmation, answer limits); audit log records "via MCP token <label>". Sensitive personal facts (work
     authorization, salary, etc.) need an explicit `confirm` argument restating the fact. Still no automated
     submission to employers (the app never sends anything to them).
+    **Progress (2026-12-01): candidates and profile are done over MCP** (full parity still pending): scopes
+    `candidates:write` and `profile:write`; tools `create_candidate`, `update_candidate`, `get_profile`,
+    `update_profile`, `add_profile_entry`, `update_profile_entry`, `delete_profile_entry`,
+    `reorder_profile_entries`, `import_github_evidence`, `import_text_evidence`; tokens can cover all candidates
+    (including future ones) and work in an empty workspace; audit rows say "via MCP token <label>". See
+    `docs/adr/0010-candidate-profile-and-mcp-write-scopes.md`. Everything else in this item remains to do.

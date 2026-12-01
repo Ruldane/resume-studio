@@ -19,6 +19,12 @@ Ordered by how likely they are to affect a real user. Security-specific open ite
 
 ## Product limits
 
+- **Profile and evidence duplicates.** The profile is mirrored into its own `manual_entry` source. A CV import that lists the
+  same job creates a second set of claims (different entity key), so the evidence vault can show a role twice; there is no
+  cross-source merge yet. The profile `about` text and links are deliberately not evidence.
+- **MCP `profile:write` asserts facts.** An agent with this scope writes confirmed, candidate-attested claims without a
+  per-fact human review (audited with the token label). Grant it only to agents you trust to write what you stated.
+- **Profile UI** was exercised by a manual browser smoke run, not by a committed E2E test, and has no screenshot set yet.
 - **Spoken interview** speech-to-text (a real Whisper server) and microphone recording in a real browser are untested live;
   automated tests cover only a fake transcriber and synthetic audio headers. See `docs/SPOKEN_INTERVIEW.md`.
 - **Reconstruction** of an uploaded resume layout was validated only on PDFs produced by this renderer. Third-party CVs

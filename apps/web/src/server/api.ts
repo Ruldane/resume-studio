@@ -154,3 +154,14 @@ export function ifMatchRevision(req: NextRequest): number | undefined {
   const n = v ? Number(v) : Number.NaN;
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
+
+/** Like {@link ifMatchRevision} but accepts 0 (an entity that has never been saved, e.g. a new profile). */
+export function ifMatchRevisionFrom(req: NextRequest, bodyRevision?: unknown): number {
+  const v = req.headers.get('if-match')?.replace(/"/g, '');
+  const n =
+    bodyRevision !== undefined ? Number(bodyRevision) : v !== undefined && v !== '' ? Number(v) : Number.NaN;
+  if (!Number.isInteger(n) || n < 0) {
+    throw new DomainError('bad_request', 'Send the revision you last read in the If-Match header.');
+  }
+  return n;
+}

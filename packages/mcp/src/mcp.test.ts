@@ -117,7 +117,12 @@ describe('MCP server (A20): provider-free external agent', () => {
 
     const readOnly = await connect((await issue(['candidates:read'])).token);
     const readNames = (await readOnly.listTools()).tools.map((t) => t.name);
-    expect(readNames).toEqual(['list_candidates', 'get_candidate_profile', 'search_career_evidence']);
+    expect(readNames).toEqual([
+      'list_candidates',
+      'get_candidate_profile',
+      'search_career_evidence',
+      'get_profile',
+    ]);
     const denied = await call(readOnly, 'propose_document_edit', {
       documentId: docId,
       baseRevision: 1,

@@ -17,6 +17,6 @@ export async function audit(
     targetType: target.type ?? null,
     targetId: target.id ?? null,
     result,
-    meta,
+    meta: actor.kind === 'mcp_token' && actor.label ? { via: `MCP token ${actor.label}`, ...meta } : meta,
   });
 }

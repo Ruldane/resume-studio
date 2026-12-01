@@ -20,6 +20,7 @@ import {
   artifacts,
   auditEvents,
   candidateAnswers,
+  candidateSelfProfiles,
   candidates,
   careerProfiles,
   claimSupports,
@@ -70,6 +71,7 @@ import { createZip } from './zip';
  */
 export const CANDIDATE_OWNED_TABLES = {
   career_profiles: careerProfiles,
+  candidate_self_profiles: candidateSelfProfiles,
   sources,
   source_snapshots: sourceSnapshots,
   source_spans: sourceSpans,

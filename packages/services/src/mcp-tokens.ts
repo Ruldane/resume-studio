@@ -24,6 +24,8 @@ export const MCP_SCOPES = [
   'documents:read',
   'proposals:write',
   'render:draft',
+  'candidates:write',
+  'profile:write',
 ] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
@@ -33,18 +35,34 @@ export const MCP_SCOPE_LABELS: Record<McpScope, string> = {
   'documents:read': 'Read resumes and letters (drafts)',
   'proposals:write': 'Submit pending proposals (never applied automatically)',
   'render:draft': 'Render watermarked draft previews',
+  'candidates:write': 'Create candidates and edit their basics (name, headline, location, language)',
+  'profile:write':
+    'Read and edit the candidate profile (experience, skills, links...) and import evidence from GitHub or pasted text. Facts the agent adds are recorded as confirmed statements of the candidate',
 };
+
+/** Scopes that change data. Shown with a warning in the token manager. */
+export const MCP_WRITE_SCOPES: readonly McpScope[] = ['candidates:write', 'profile:write'];
 
 export const MAX_MCP_TOKENS_PER_WORKSPACE = 50;
 const TOUCH_INTERVAL_MS = 30_000;
 
-export const McpTokenInput = z.object({
-  label: z.string().trim().min(1).max(80),
-  scopes: z.array(z.enum(MCP_SCOPES)).min(1).max(MCP_SCOPES.length),
-  /** Explicit candidate ids; a token never defaults to "all candidates". */
-  candidateIds: z.array(z.uuid()).min(1).max(50),
-  expiresInDays: z.number().int().min(1).max(365).default(30),
-});
+export const McpTokenInput = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    scopes: z.array(z.enum(MCP_SCOPES)).min(1).max(MCP_SCOPES.length),
+    /** Explicit candidate ids; a token never defaults to "all candidates". */
+    candidateIds: z.array(z.uuid()).max(50).default([]),
+    /**
+     * Explicit opt-in: every candidate of this workspace, including ones created later (the actor gets
+     * candidateScope = null). Required to let an agent create candidates. Works in a workspace with no candidate yet.
+     */
+    allCandidates: z.boolean().default(false),
+    expiresInDays: z.number().int().min(1).max(365).default(30),
+  })
+  .refine((v) => v.allCandidates || v.candidateIds.length > 0, {
+    path: ['candidateIds'],
+    message: 'Choose at least one candidate, or choose "All candidates in this workspace".',
+  });
 
 export interface McpTokenView {
   id: string;
@@ -53,6 +71,8 @@ export interface McpTokenView {
   prefix: string;
   scopes: string[];
   candidateIds: string[];
+  /** True when the token covers every candidate of the workspace, including future ones. */
+  allCandidates: boolean;
   expiresAt: Date | null;
   revokedAt: Date | null;
   lastUsedAt: Date | null;
@@ -79,6 +99,7 @@ export function createMcpTokenService(db: Db, opts: { now?: () => Date } = {}) {
       prefix: r.tokenPrefix,
       scopes: r.scopes,
       candidateIds: r.candidateIds,
+      allCandidates: r.allCandidates,
       expiresAt: r.expiresAt,
       revokedAt: r.revokedAt,
       lastUsedAt: r.lastUsedAt,
@@ -94,8 +115,9 @@ export function createMcpTokenService(db: Db, opts: { now?: () => Date } = {}) {
       workspaceId: r.workspaceId,
       // Read-only role: any service method that demands write access refuses this actor even if a tool called it by mistake.
       role: 'viewer',
-      candidateScope: r.candidateIds,
+      candidateScope: r.allCandidates ? null : r.candidateIds,
       scopes: r.scopes,
+      label: r.label,
     };
   }
 
@@ -103,7 +125,7 @@ export function createMcpTokenService(db: Db, opts: { now?: () => Date } = {}) {
     async create(actor: Actor, input: z.input<typeof McpTokenInput>) {
       requireOwner(actor);
       const data = McpTokenInput.parse(input);
-      const candidateIds = [...new Set(data.candidateIds)];
+      const candidateIds = data.allCandidates ? [] : [...new Set(data.candidateIds)];
       for (const id of candidateIds) await loadCandidate(db, actor, id); // 404s for foreign or out-of-scope ids
       const existing = await db
         .select({ id: mcpTokens.id })
@@ -125,12 +147,13 @@ export function createMcpTokenService(db: Db, opts: { now?: () => Date } = {}) {
           tokenPrefix: tokenPrefix(issued.token, MCP_TOKEN_PREFIX),
           scopes: [...new Set(data.scopes)],
           candidateIds,
+          allCandidates: data.allCandidates,
           expiresAt: new Date(now().getTime() + data.expiresInDays * 86_400_000),
         })
         .returning();
       await audit(db, actor, 'mcp_token.create', { type: 'mcp_token', id: row!.id }, 'ok', {
         scopes: row!.scopes,
-        candidates: candidateIds.length,
+        candidates: data.allCandidates ? 'all' : candidateIds.length,
       });
       // The plaintext leaves this function exactly once and is never stored.
       return { token: issued.token, view: toView(row!) };

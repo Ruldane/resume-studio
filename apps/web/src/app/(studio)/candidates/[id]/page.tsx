@@ -1,5 +1,5 @@
 import { AnyDocument, type PartialDate, type ResumeDocument } from '@resume-studio/domain';
-import { FileText, Mail, MapPin, Mic, Phone } from 'lucide-react';
+import { FileText, Mail, MapPin, Mic, Phone, UserRound } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -66,8 +66,11 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
           </ul>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href={`/candidates/${id}/profile`} className="btn btn-primary">
+            <UserRound size={16} aria-hidden /> Profile
+          </Link>
           {master ? (
-            <Link href={`/documents/${master.id}`} className="btn btn-primary">
+            <Link href={`/documents/${master.id}`} className="btn btn-outline">
               <FileText size={16} aria-hidden /> Open master resume
             </Link>
           ) : (

@@ -116,3 +116,22 @@ CSP, DNS-pinned provider connections. Details and reasons: [KNOWN_ISSUES.md](KNO
 | Evidence: one `spoken_interview` source, one span per segment, proposed `candidate_attested` claims, sensitive-topic and grounding gates | Done (scripted model only; no live provider run) | `voice-extract.ts`, `voice-extract.test.ts`, `packages/ai/src/prompts-spoken.ts` |
 | Privacy: candidate-owned tables registered, export (tables and audio files), deletion of audio objects and queued tasks | Done | `privacy.ts`, `privacy.test.ts`, `voice.test.ts` |
 | Docs, `.env.example` (`TRANSCRIBER_*`), commented-out Compose `transcriber` service | Done | `docs/SPOKEN_INTERVIEW.md` |
+
+## Post-M7 addition: candidate Profile page and MCP write scopes (2026-12-01)
+
+Design and data model: `docs/adr/0010-candidate-profile-and-mcp-write-scopes.md`. Migration `0007_tricky_squadron_supreme`
+(table `candidate_self_profiles`, column `mcp_tokens.all_candidates`; the SQL contains only these changes).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Structured profile per candidate (header, links, experience, education, skills, certifications, projects, languages): add, edit, delete, reorder, revision / If-Match | Done | `packages/domain/src/profile.ts`, `packages/services/src/profile.ts`, `profile.test.ts`; routes `/api/v1/candidates/{id}/profile[/{section}[/{entryId}]]` |
+| Mirror into evidence: `manual_entry` source with one span per entry, confirmed `candidate_attested` claims, update/supersede on edit, retire on delete, other sources untouched | Done | `profile-facts.ts`, `profile.test.ts` (including a profile skill "LangChain" graded `direct` by `matchApplication`) |
+| Profile page `/candidates/{id}/profile`, linked from the candidate header, candidate list, rail, mobile menu and command palette; new candidate lands on it; GitHub / LinkedIn import actions open the existing import panel (click only) | Done; browser smoke run by hand on 2026-12-01 (not a committed E2E test) | `apps/web/src/app/(studio)/candidates/[id]/profile/`, `evidence/import-dialog.tsx` |
+| Privacy: table in `CANDIDATE_OWNED_TABLES`, export and deletion covered | Done | `privacy.ts`, `privacy.test.ts`, `profile.test.ts` |
+| MCP tokens that cover all candidates (including future ones), usable in an empty workspace; token form defaults to it when no candidate exists | Done | `mcp-tokens.ts`, `token-manager.tsx`, `packages/mcp/src/profile-mcp.test.ts` |
+| MCP scopes `candidates:write`, `profile:write`; tools `create_candidate`, `update_candidate`, `get_profile`, `update_profile`, `add_profile_entry`, `update_profile_entry`, `delete_profile_entry`, `reorder_profile_entries`, `import_github_evidence`, `import_text_evidence`; fixed-list tokens cannot create candidates; audit says "via MCP token <label>" | Done in process with the official SDK client; no real external client; GitHub import tool tested only for its rejection path (no network in tests) | `packages/mcp/src/profile-tools.ts`, `profile-mcp.test.ts` |
+
+Browser smoke (local dev server on an empty file-backed PGlite database): empty workspace integrations page renders and the
+token form defaults to "All candidates"; token created; `create_candidate` and `update_profile` over MCP; profile page
+add/edit/delete, stale-revision banner and reload, GitHub import panel prefilled from the link, new candidate lands on its
+profile, no horizontal overflow at 390 px, keyboard focus enters the edit form. Screenshots were not added to the repo.

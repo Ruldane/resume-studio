@@ -6,7 +6,7 @@ import { FileText, Search, UserRound } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { enabledNav } from '@/lib/nav';
+import { enabledNav, resolveNav } from '@/lib/nav';
 import { type CandidateOption, setCandidateCookie } from './candidate-switcher';
 
 interface DocItem {
@@ -16,7 +16,13 @@ interface DocItem {
   candidateId: string;
 }
 
-export function CommandPalette({ candidates }: { candidates: CandidateOption[] }) {
+export function CommandPalette({
+  candidates,
+  currentCandidateId = null,
+}: {
+  candidates: CandidateOption[];
+  currentCandidateId?: string | null;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [docs, setDocs] = useState<DocItem[]>([]);
@@ -81,7 +87,7 @@ export function CommandPalette({ candidates }: { candidates: CandidateOption[] }
                 heading="Go to"
                 className="[&_[cmdk-group-heading]]:eyebrow [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5"
               >
-                {enabledNav().map((n) => {
+                {resolveNav(enabledNav(), currentCandidateId).map((n) => {
                   const Icon = n.icon;
                   return (
                     <Command.Item

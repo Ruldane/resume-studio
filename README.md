@@ -74,19 +74,45 @@ has no balance. OpenAI, Gemini, OpenRouter and Ollama are covered by mocked cont
 
 ## Connecting an external agent (MCP)
 
-Settings > Integrations shows the endpoint (`<APP_BASE_URL>/api/mcp`, Streamable HTTP). Create a token with an explicit
-candidate list, the scopes you want (`candidates:read`, `jobs:read`, `documents:read`, `proposals:write`,
-`render:draft`) and an expiry; copy it once. Configure your MCP client with the URL and
-`Authorization: Bearer <token>`. The agent can read what the token allows, submit **pending** document proposals and render
-draft previews. It cannot approve, apply or export a final document; you do that in the app. Revoking a token takes effect
-on its next call. Tested with the official SDK in process; no commercial MCP client has been connected yet.
+Settings > Integrations shows the endpoint (`<APP_BASE_URL>/api/mcp`, Streamable HTTP). Create a token with the scopes you
+want and an expiry; copy it once. Choose either specific candidates or **All candidates in this workspace, including ones
+created later** (the default in an empty workspace, so you can create a token before any candidate exists). Configure your MCP
+client with the URL and `Authorization: Bearer <token>`. Revoking a token takes effect on its next call.
+
+| Scope | Tools |
+|---|---|
+| `candidates:read` | `list_candidates`, `get_candidate_profile`, `search_career_evidence`, `get_profile` |
+| `jobs:read` | `list_applications`, `get_application_context` |
+| `documents:read` | `list_documents`, `get_document`, `list_proposals` |
+| `proposals:write` | `propose_document_edit` (a **pending** proposal; you accept it in the app) |
+| `render:draft` | `render_draft_preview` (watermarked draft) |
+| `candidates:write` | `create_candidate` (all-candidates tokens only), `update_candidate` |
+| `profile:write` | `get_profile`, `update_profile` (header and every section: add, update, delete, reorder in one atomic call), `add_profile_entry`, `update_profile_entry`, `delete_profile_entry`, `reorder_profile_entries`, `import_github_evidence`, `import_text_evidence` |
+
+The two write scopes are shown as "Changes data" in the token form. Profile entries are the candidate's own statements: they
+are saved as confirmed, candidate-attested evidence, so give `profile:write` only to an agent you trust to write facts you
+stated. Evidence imports (`import_*`) create **proposed** claims that you confirm in the app. Profile writes use the same
+validation, revisions (the `revision` argument is the value from `get_profile`) and audit as the Profile page; audit rows
+record the token label. The agent cannot approve, apply or export a final document or mark anything as applied; you do that
+in the app. Tested with the official SDK in process (including an empty workspace); no commercial MCP client has been
+connected yet.
+
+## Profile page
+
+`/candidates/{id}/profile` is where you maintain your own career data: header (name, headline, location, about), links
+(GitHub, LinkedIn, portfolio, website), experience, education, skills (free text, optional level, years and "where used"),
+certifications, projects and languages. Entries can be added, edited, deleted and reordered, and the page works for a brand
+new candidate. Everything you save is mirrored into the evidence vault as a "Profile (self-declared)" source with confirmed,
+candidate-attested claims, so tailoring, matching, the advisor, radar and the simulator use it. A GitHub link offers
+"Import from GitHub" and a LinkedIn link points to the LinkedIn export/paste import; nothing is fetched without a click.
+Career lenses, which only change emphasis, stay on the candidate page.
 
 ## Security model in brief
 
 - Private workspace, Argon2id passwords, hashed opaque sessions, `SameSite=Lax` cookies plus an Origin check, sign-in and
   expensive-route rate limits.
 - Authorization lives in services and the database (composite foreign keys), not in prompts: every service call takes an
-  actor with workspace, role and candidate scope; MCP tokens are read-only actors limited to listed candidates.
+  actor with workspace, role and candidate scope; MCP tokens are read-only actors limited to the candidates you chose (or all candidates when you explicitly choose that); only the two write scopes let specific services write.
 - Job pages, repositories, skills, tool output and model output are untrusted: SSRF-safe pinned fetching, bounded archive
   and upload handling, untrusted-data boundaries in prompts, schema-validated outputs, proposals instead of direct edits.
 - Credentials encrypted with AES-256-GCM; logs and errors redact secrets and ORM parameters; telemetry is off.

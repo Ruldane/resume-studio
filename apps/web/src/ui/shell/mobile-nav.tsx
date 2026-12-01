@@ -5,16 +5,16 @@ import { MoreHorizontal, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { enabledNav } from '@/lib/nav';
+import { enabledNav, navActive, resolveNav } from '@/lib/nav';
 
 /** Below 640px: compact bottom navigation (Desk, Jobs/Candidates, Docs, More). */
-export function MobileNav() {
+export function MobileNav({ currentCandidateId = null }: { currentCandidateId?: string | null }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const nav = enabledNav();
+  const nav = resolveNav(enabledNav(), currentCandidateId);
   const primary = nav.filter((n) => ['/desk', '/applications', '/documents'].includes(n.href)).slice(0, 3);
   const rest = nav.filter((n) => !primary.includes(n));
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string) => navActive(href, pathname);
 
   return (
     <nav

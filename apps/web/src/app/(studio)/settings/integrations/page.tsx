@@ -1,4 +1,4 @@
-import { MCP_SCOPE_LABELS, MCP_SCOPES } from '@resume-studio/services';
+import { MCP_SCOPE_LABELS, MCP_SCOPES, MCP_WRITE_SCOPES } from '@resume-studio/services';
 import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
@@ -26,6 +26,7 @@ export default async function IntegrationsPage() {
     prefix: t.prefix,
     scopes: t.scopes,
     candidateIds: t.candidateIds,
+    allCandidates: t.allCandidates,
     status: t.status,
     expiresAt: t.expiresAt?.toISOString() ?? null,
     lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
@@ -47,8 +48,9 @@ export default async function IntegrationsPage() {
         <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Integrations</h1>
         <p className="mt-2 max-w-[66ch] text-muted">
           Two independent directions, both separate from AI providers. External agents can read what you
-          authorize and submit proposals to this app; this app can read from external MCP servers you approve.
-          Neither direction can approve a document, export a final file or contact an employer.
+          authorize, submit proposals and, with the write permissions, create candidates and fill in their
+          profile; this app can read from external MCP servers you approve. Neither direction can approve a
+          document, export a final file or contact an employer.
         </p>
       </header>
       <div className="mt-5 grid gap-3">
@@ -75,7 +77,11 @@ export default async function IntegrationsPage() {
             endpoint={`${origin}/api/mcp`}
             tokens={tokenRows}
             candidates={candidates.map((c) => ({ id: c.id, name: c.displayName }))}
-            scopes={MCP_SCOPES.map((s) => ({ id: s, label: MCP_SCOPE_LABELS[s] }))}
+            scopes={MCP_SCOPES.map((s) => ({
+              id: s,
+              label: MCP_SCOPE_LABELS[s],
+              write: MCP_WRITE_SCOPES.includes(s),
+            }))}
           />
           <ConnectionManager connections={connectionRows} />
         </>

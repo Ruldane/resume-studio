@@ -51,6 +51,12 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
                 >
                   {c.displayName}
                 </Link>
+                <Link
+                  href={`/candidates/${c.id}/profile`}
+                  className="ml-3 text-sm text-muted underline underline-offset-4 hover:text-accent"
+                >
+                  Profile
+                </Link>
                 {c.id === current?.id && (
                   <span className="stamp stamp-accent ml-2 align-middle">Selected</span>
                 )}

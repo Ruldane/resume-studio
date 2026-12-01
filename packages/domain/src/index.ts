@@ -3,6 +3,7 @@ export * from './common';
 export * from './documents';
 export * from './jobs';
 export * from './policy';
+export * from './profile';
 export * from './proposals';
 export * from './questions';
 export * from './review';
