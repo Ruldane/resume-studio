@@ -28,6 +28,13 @@ export const PATH_LIMITS: ReadonlyArray<{ method: string; pattern: RegExp; polic
   { method: 'POST', pattern: /^\/api\/v1\/questions\/import-image$/, policy: 'upload' },
   { method: 'POST', pattern: /^\/api\/v1\/design\/reconstruct$/, policy: 'upload' },
   { method: 'POST', pattern: /^\/api\/v1\/jobs$/, policy: 'outbound_fetch' },
+  { method: 'POST', pattern: /^\/api\/v1\/radar\/[^/]+\/import$/, policy: 'outbound_fetch' },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/spoken-interviews\/[^/]+\/audio(\/[^/]+\/retry)?$/,
+    policy: 'transcription',
+  },
+  { method: 'POST', pattern: /^\/api\/v1\/spoken-interviews\/[^/]+\/extract$/, policy: 'model_work' },
   { method: 'POST', pattern: /^\/api\/v1\/skills\/import(\/preview)?$/, policy: 'outbound_fetch' },
   { method: 'POST', pattern: /^\/api\/v1\/skills\/packs\/[^/]+$/, policy: 'outbound_fetch' },
   { method: 'POST', pattern: /^\/api\/v1\/providers\/[^/]+\/test$/, policy: 'integration_test' },
@@ -44,8 +51,15 @@ export const PATH_LIMITS: ReadonlyArray<{ method: string; pattern: RegExp; polic
   },
   { method: 'POST', pattern: /^\/api\/v1\/questions\/[^/]+\/answer$/, policy: 'model_work' },
   { method: 'POST', pattern: /^\/api\/v1\/conversations\/[^/]+\/messages$/, policy: 'model_work' },
+  { method: 'POST', pattern: /^\/api\/v1\/applications\/[^/]+\/advisor$/, policy: 'model_work' },
   { method: 'POST', pattern: /^\/api\/v1\/skills\/(generate|[^/]+\/test)$/, policy: 'model_work' },
   { method: 'POST', pattern: /^\/api\/v1\/interview\/(prep|follow-up)$/, policy: 'model_work' },
+  {
+    method: 'POST',
+    pattern:
+      /^\/api\/v1\/(applications\/[^/]+\/interview-sessions|interview-sessions\/[^/]+\/(answer|next|end))$/,
+    policy: 'model_work',
+  },
 ];
 
 export function policyFor(method: string, pathname: string): RoutePolicyName | undefined {

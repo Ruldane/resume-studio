@@ -122,9 +122,27 @@ describe('provider configuration', () => {
       'validation_failed',
     );
     await rejectsWith(
-      svc.providers.create(owner, { ...input, label: 'glm', providerType: 'zai_glm', baseUrl: undefined }),
+      svc.providers.create(owner, {
+        ...input,
+        label: 'generic',
+        providerType: 'openai_compatible',
+        baseUrl: undefined,
+      }),
       'validation_failed',
     );
+  });
+
+  it('gives Z.AI GLM its documented default base URL when none is supplied', async () => {
+    const v = await svc.providers.create(owner, {
+      ...input,
+      label: 'glm default',
+      providerType: 'zai_glm',
+      baseUrl: undefined,
+    });
+    expect(v.providerType).toBe('zai_glm');
+    expect(v.baseUrl).toBeNull();
+    const rt = await svc.providers.resolveRuntime(owner.workspaceId, v.id);
+    expect(rt.config.providerType).toBe('zai_glm');
   });
 
   it('allows an administrator-allow-listed local endpoint without a key (Ollama-style)', async () => {

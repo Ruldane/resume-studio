@@ -1220,6 +1220,63 @@ export function createCopilotService(deps: CopilotDeps) {
       return qa.get(actor, questionId);
     },
 
+    /**
+     * Stores a draft produced in the offer advisor chat. Same guarantees as `draft`, applied after the fact: sensitive
+     * or material personal questions are refused (the user answers them), an answer the user already confirmed or
+     * approved is never overwritten, cited claims must be usable claims of this candidate, and the draft is stored as
+     * `needs_confirmation` (never approved). Over-limit drafts are kept and flagged `invalid`, never truncated.
+     */
+    async saveAdvisorDraft(
+      actor: Actor,
+      applicationId: string,
+      questionId: string,
+      input: { value: string; claimIds: string[] },
+    ) {
+      requireWrite(actor);
+      const q = await loadQuestion(actor, questionId);
+      if (q.applicationId !== applicationId) throw new DomainError('not_found', 'Question not found.');
+      const base = { questionId: q.id, position: q.position };
+      if (!classOf(q).modelDraftable) return { ...base, outcome: 'sensitive' as const };
+      const latest = (await latestAnswers([q.id])).get(q.id)?.latest;
+      if (latest && (latest.status === 'approved' || latest.status === 'ready') && latest.value)
+        return { ...base, outcome: 'kept_existing' as const };
+      const ctx = await questionContext(actor, q);
+      const claims = await usableClaims(actor, ctx.app.id);
+      const allowed = new Set(claims.map((x) => x.id));
+      const claimIds = [...new Set(input.claimIds.filter((id) => allowed.has(id)))];
+      const validation = validateValue(q, input.value);
+      const missingFacts: string[] = [];
+      if (claimIds.length === 0)
+        missingFacts.push(
+          'The draft cites no confirmed evidence; check every statement against your resume.',
+        );
+      const grounding = groundingFindings(input.value, groundingSources(ctx, claims, [], [q.originalText]), {
+        subject: `Answer ${q.position + 1}`,
+        kind: 'answer',
+      }).filter((f) => f.severity === 'blocker');
+      for (const f of grounding)
+        missingFacts.push(`Not in your evidence: ${f.excerpt ?? ''} - confirm or remove it.`);
+      const live = await liveContext(ctx, claimIds);
+      const status: AnswerStatus = validation.valid ? 'needs_confirmation' : 'invalid';
+      await insertRevision(q, {
+        value: input.value,
+        status,
+        origin: 'model',
+        claimIds,
+        rationale: 'Drafted in the offer advisor chat.',
+        missingFacts,
+        contextHash: live.hash,
+      });
+      await audit(db, actor, 'answer.advisor_draft', { type: 'question', id: q.id }, 'ok', { status });
+      return {
+        ...base,
+        outcome: 'saved' as const,
+        status,
+        valid: validation.valid,
+        errors: validation.valid ? [] : validation.errors.map((e) => e.message),
+      };
+    },
+
     /** The user confirms the current value is accurate (needed for sensitive facts and flagged model drafts). */
     async confirm(actor: Actor, questionId: string) {
       requireWrite(actor);

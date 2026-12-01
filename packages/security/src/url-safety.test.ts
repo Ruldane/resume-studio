@@ -7,6 +7,7 @@ import {
   assertSafeUrl,
   FetchLimitError,
   isAllowedLocalProviderEndpoint,
+  isLocalNetworkAddress,
   isPublicAddress,
   parseHostPortAllowlist,
   type ResolvedAddress,
@@ -508,4 +509,22 @@ describe('local provider allowlist', () => {
     expect(isAllowedLocalProviderEndpoint('http://localhost:11434/', '')).toBe(false);
     expect(isAllowedLocalProviderEndpoint('http://localhost:11434/', [])).toBe(false);
   });
+});
+
+describe('isLocalNetworkAddress', () => {
+  it.each(['127.0.0.1', '10.1.2.3', '172.16.0.9', '192.168.1.20', '::1', 'fd12:3456::1', '::ffff:127.0.0.1'])(
+    'accepts %s',
+    (a) => expect(isLocalNetworkAddress(a)).toBe(true),
+  );
+  it.each([
+    '8.8.8.8',
+    '169.254.169.254',
+    '100.64.0.1',
+    '0.0.0.0',
+    '2606:4700::1',
+    'fe80::1',
+    'localhost',
+    '',
+    '10.0.0.1%eth0',
+  ])('rejects %s', (a) => expect(isLocalNetworkAddress(a)).toBe(false));
 });

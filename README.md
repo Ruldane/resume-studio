@@ -110,6 +110,7 @@ demo workspace and must be off on any reachable server.
 | [Feature matrix](docs/FEATURE_MATRIX.md) | F01-F16 status |
 | [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md) | ADR index, records in `docs/adr/` |
 | [Skills registry](docs/SKILLS_REGISTRY.md) | import, audit, pin, select |
+| [Spoken interview](docs/SPOKEN_INTERVIEW.md) | consent, recording/upload/typed transcript, local Whisper setup, privacy |
 | [Deployment](docs/DEPLOYMENT.md) | Compose, TLS, backup, restore, rotation, troubleshooting |
 | [Security review](docs/SECURITY_REVIEW.md) | findings, fixes, open items |
 | [Known issues](docs/KNOWN_ISSUES.md), [Next steps](docs/NEXT_STEPS.md) | |

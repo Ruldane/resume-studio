@@ -302,14 +302,27 @@ describe('endpoint policy', () => {
     expect(log.headers[0]?.authorization).toBeUndefined();
   });
 
-  it('requires a base URL for GLM and generic compatible providers; OpenAI/Anthropic have a default host', () => {
-    expect(() => resolveEndpoint({ providerType: 'zai_glm', model: 'm', apiKey: 'k' })).toThrow(
+  it('requires a base URL for generic compatible providers; GLM, OpenAI and Anthropic have a default host', () => {
+    expect(() => resolveEndpoint({ providerType: 'openai_compatible', model: 'm', apiKey: 'k' })).toThrow(
       ProviderError,
     );
+    const glm = resolveEndpoint({ providerType: 'zai_glm', model: 'm', apiKey: 'k' });
+    expect(glm).toMatchObject({ baseUrl: 'https://api.z.ai/api/paas/v4', host: 'api.z.ai', local: false });
     expect(resolveEndpoint({ providerType: 'openai', model: 'm', apiKey: 'k' }).host).toBe('api.openai.com');
     expect(resolveEndpoint({ providerType: 'anthropic', model: 'm', apiKey: 'k' }).host).toBe(
       'api.anthropic.com',
     );
+  });
+
+  it('a GLM provider without a base URL calls the documented Z.AI endpoint', async () => {
+    const { fetch, log } = scriptedFetch([chatCompletion('pong')]);
+    const cfg: ProviderConfig = {
+      providerType: 'zai_glm',
+      model: 'glm-configured',
+      apiKey: 'glm-key-0000000000000',
+    };
+    await createModelAdapter(cfg, { fetch }).generateText({ prompt: 'x' });
+    expect(log.urls[0]).toBe('https://api.z.ai/api/paas/v4/chat/completions');
   });
 
   it('a GLM provider is just a configured OpenAI-compatible endpoint (base URL and model from config)', async () => {

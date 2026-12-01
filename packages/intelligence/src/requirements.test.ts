@@ -188,4 +188,19 @@ describe('extractRequirementsHeuristic field rules', () => {
     expect(r.fields.employer?.value).toBe('Contoso Synthetic');
     expect(r.fields.title?.value).toBe('Data Analyst');
   });
+
+  it('finds the title on an early line when the posting starts with a banner line', () => {
+    const r = extractRequirementsHeuristic(
+      'SYNTHETIC DEMO POSTING\nPlatform Engineer\nCompany: Fabrikam Freight (fictional)\n\nRequirements\n- Go',
+    );
+    expect(r.fields.title?.value).toBe('Platform Engineer');
+    expect(r.fields.employer?.value).toBe('Fabrikam Freight (fictional)');
+  });
+
+  it('does not take a title from a sentence further down the posting', () => {
+    const r = extractRequirementsHeuristic(
+      'Acme Careers\nWe are hiring.\nJoin us\nOur engineer team ships daily\n\nRequirements\n- Go',
+    );
+    expect(r.fields.title ?? null).toBeNull();
+  });
 });

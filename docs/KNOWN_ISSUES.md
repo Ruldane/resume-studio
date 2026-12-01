@@ -19,6 +19,8 @@ Ordered by how likely they are to affect a real user. Security-specific open ite
 
 ## Product limits
 
+- **Spoken interview** speech-to-text (a real Whisper server) and microphone recording in a real browser are untested live;
+  automated tests cover only a fake transcriber and synthetic audio headers. See `docs/SPOKEN_INTERVIEW.md`.
 - **Reconstruction** of an uploaded resume layout was validated only on PDFs produced by this renderer. Third-party CVs
   (scans, designer templates, multi-column PDFs) are not proven; the report states its uncertainty.
 - **No ATS claims.** Checks measure whether the exact exported file parses into the expected text and critical fields with

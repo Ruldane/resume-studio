@@ -19,6 +19,9 @@ import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { EmptyState, InlineError } from '@/ui/feedback';
 
+/** Documented Z.AI GLM endpoint (same value the server falls back to when no base URL is stored). */
+const ZAI_BASE_URL = 'https://api.z.ai/api/paas/v4';
+
 type ProviderType =
   | 'openai'
   | 'anthropic'
@@ -157,7 +160,8 @@ function ProviderDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<ProviderType>(provider?.providerType ?? 'openai_compatible');
-  const needsUrl = type === 'zai_glm' || type === 'openai_compatible';
+  const needsUrl = type === 'openai_compatible';
+  const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? '');
   const isLocal = type === 'ollama';
 
   async function submit(form: FormData) {
@@ -254,7 +258,14 @@ function ProviderDialog({
                 id="pv-type"
                 className="field"
                 value={type}
-                onChange={(e) => setType(e.target.value as ProviderType)}
+                onChange={(e) => {
+                  const next = e.target.value as ProviderType;
+                  setType(next);
+                  // Prefill the vendor-documented endpoint; leave a URL the user typed alone.
+                  setBaseUrl((cur) =>
+                    next === 'zai_glm' && !cur.trim() ? ZAI_BASE_URL : cur === ZAI_BASE_URL ? '' : cur,
+                  );
+                }}
                 disabled={mode === 'edit'}
               >
                 {types.map((t) => (
@@ -293,7 +304,8 @@ function ProviderDialog({
                 required={needsUrl}
                 maxLength={500}
                 className="field numeral"
-                defaultValue={provider?.baseUrl ?? ''}
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
                 placeholder={needsUrl ? 'https://…/v1' : 'Leave empty for the official endpoint'}
               />
               <p className="mt-1 text-xs text-muted">

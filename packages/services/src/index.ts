@@ -1,6 +1,7 @@
-import type { AdapterOptions } from '@resume-studio/ai';
+import { type AdapterOptions, createTranscriberFromEnv, type Transcriber } from '@resume-studio/ai';
 import type { Db } from '@resume-studio/db';
 import type { SecretBox } from '@resume-studio/security';
+import { createAdvisorService } from './advisor';
 import { createAuthService } from './auth';
 import { createBudgetService } from './budget';
 import { createCandidateService } from './candidates';
@@ -10,6 +11,7 @@ import { createCopilotService } from './copilot';
 import { createDesignService } from './design';
 import { createDocumentService } from './documents';
 import { createEvidenceService } from './evidence';
+import { createInterviewSessionService } from './interview-sessions';
 import { createJobService } from './jobs';
 import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connections';
 import { createMcpTokenService } from './mcp-tokens';
@@ -17,17 +19,21 @@ import { createPacketExtrasService } from './packet-extras';
 import { createPrivacyService } from './privacy';
 import { createProviderService, type ProviderDeps } from './providers';
 import { createQuestionImportService } from './question-import';
+import { createRadarService } from './radar';
 import { createReviewService, type RenderParse } from './review';
 import { createRunDataSources, createRunService, type RunServiceDeps } from './runs';
 import { createSkillAi, createSkillBuilder } from './skill-ai';
 import { asRunSkillSource, createSkillService } from './skills';
 import { createLocalStorage, type ObjectStorage } from './storage';
 import { createTailorService } from './tailor';
+import { createVoiceService } from './voice';
 import { createWorkflowService } from './workflows';
 
 // Log-safe error text for apps that do not depend on the security package directly (worker).
 export { safeErrorMessage } from '@resume-studio/security';
 export * from './actor';
+export * from './advisor';
+export * from './advisor-context';
 export * from './audit';
 export * from './auth';
 export * from './budget';
@@ -39,6 +45,8 @@ export * from './copilot-support';
 export * from './design';
 export * from './documents';
 export * from './evidence';
+export * from './interview-guards';
+export * from './interview-sessions';
 export * from './jobs';
 export * from './mcp-connections';
 export * from './mcp-tokens';
@@ -47,6 +55,7 @@ export * from './privacy';
 export * from './provider-fetch';
 export * from './providers';
 export * from './question-import';
+export * from './radar';
 export * from './review';
 export * from './review-core';
 export * from './run-tools';
@@ -56,6 +65,7 @@ export * from './skill-ai';
 export * from './skills';
 export * from './storage';
 export * from './tailor';
+export * from './voice';
 export * from './workflows';
 export * from './zip';
 
@@ -85,6 +95,8 @@ export function createServices(
     mcp?: Pick<McpConnectionDeps, 'client' | 'allowLocalHosts'> & { now?: () => Date };
     /** Test seam for the review's parse check (default: render the real PDF and verify its text). */
     renderParse?: RenderParse;
+    /** Spoken interview: speech-to-text adapter (default from TRANSCRIBER_* env) and model test seam. */
+    voice?: { transcriber?: Transcriber; adapterOptions?: AdapterOptions; now?: () => Date };
     /** Application copilot test seams (model factory and clock). Defaults to the runs seams. */
     copilot?: { adapterOptions?: AdapterOptions; now?: () => Date };
     /** Wires the skill registry into runs (default: no skills). */
@@ -159,6 +171,8 @@ export function createServices(
     adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
     now: extra.copilot?.now ?? extra.runs?.now,
   });
+  const conversations = createConversationService(db, { runs });
+  const adapterOptions = extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions;
   return {
     db,
     storage,
@@ -167,7 +181,7 @@ export function createServices(
     budget: createBudgetService(db, { now: extra.runs?.now }),
     privacy: createPrivacyService({ db, storage, now: extra.runs?.now }),
     candidates: createCandidateService(db),
-    conversations: createConversationService(db, { runs }),
+    conversations,
     mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),
     mcpConnections,
     documents,
@@ -182,12 +196,42 @@ export function createServices(
     tailor: createTailorService({ db, documents, jobs, runs, workflows }),
     copilot,
     design: createDesignService({ db, storage, documents }),
+    advisor: createAdvisorService({
+      db,
+      conversations,
+      jobs,
+      evidence,
+      documents,
+      copilot,
+      providers,
+      adapterOptions,
+    }),
     career: createCareerService({
       db,
       jobs,
       providers,
       adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
       now: extra.copilot?.now ?? extra.runs?.now,
+    }),
+    radar: createRadarService({ db, jobs }),
+    interviewSessions: createInterviewSessionService({
+      db,
+      jobs,
+      evidence,
+      documents,
+      copilot,
+      providers,
+      adapterOptions,
+      now: extra.copilot?.now ?? extra.runs?.now,
+    }),
+    voice: createVoiceService({
+      db,
+      storage,
+      transcriber: extra.voice?.transcriber ?? createTranscriberFromEnv(),
+      providers,
+      adapterOptions:
+        extra.voice?.adapterOptions ?? extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,
+      now: extra.voice?.now ?? extra.runs?.now,
     }),
     packetExtras: createPacketExtrasService({ db, jobs, documents, copilot }),
     questionImport: createQuestionImportService({

@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
 import { Crumbs } from '@/ui/shell/shell';
+import { SettingsNav } from '../settings-nav';
 import { ProviderManager, type ProviderRow } from './provider-manager';
 
 export const metadata: Metadata = { title: 'AI providers' };
@@ -19,7 +20,8 @@ export default async function ProvidersPage() {
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
       <Crumbs items={[{ label: 'Settings' }, { label: 'AI providers' }]} />
-      <header className="border-b hairline pb-6">
+      <SettingsNav />
+      <header className="border-b hairline pb-6 pt-6">
         <p className="eyebrow">Connections</p>
         <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">AI providers</h1>
         <p className="mt-2 max-w-[62ch] text-muted">

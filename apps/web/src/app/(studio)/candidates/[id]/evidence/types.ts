@@ -69,4 +69,5 @@ export const SOURCE_KIND_LABEL: Record<string, string> = {
   linkedin_export: 'LinkedIn export',
   linkedin_paste: 'LinkedIn paste',
   github_repository: 'GitHub repository',
+  spoken_interview: 'Spoken interview',
 };

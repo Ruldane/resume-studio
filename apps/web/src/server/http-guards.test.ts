@@ -71,6 +71,9 @@ describe('rate-limit policy table', () => {
     ['POST', '/api/v1/runs', 'model_work'],
     ['POST', '/api/v1/applications/abc/letter', 'model_work'],
     ['POST', '/api/v1/skills/generate', 'model_work'],
+    ['POST', '/api/v1/spoken-interviews/abc/audio', 'transcription'],
+    ['POST', '/api/v1/spoken-interviews/abc/audio/def/retry', 'transcription'],
+    ['POST', '/api/v1/spoken-interviews/abc/extract', 'model_work'],
   ] as const)('%s %s -> %s', (method, path, policy) => {
     expect(policyFor(method, path)).toBe(policy);
   });
@@ -79,6 +82,7 @@ describe('rate-limit policy table', () => {
     expect(policyFor('GET', '/api/v1/runs')).toBeUndefined();
     expect(policyFor('GET', '/api/v1/jobs')).toBeUndefined();
     expect(policyFor('POST', '/api/v1/candidates')).toBeUndefined();
+    expect(policyFor('POST', '/api/v1/spoken-interviews/abc/transcript')).toBeUndefined();
     expect(PATH_LIMITS.every((l) => l.method === 'POST')).toBe(true);
   });
 });

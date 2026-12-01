@@ -252,7 +252,7 @@ const cleanTitle = (s: string) => s.replace(/^#+\s*/, '').trim();
 
 const YEARS = /(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b/i;
 
-function entityKindFromKey(key: string): EntityKind | undefined {
+export function entityKindFromKey(key: string): EntityKind | undefined {
   const prefix = key.split(':')[0]?.toLowerCase() ?? '';
   switch (prefix) {
     case 'exp':

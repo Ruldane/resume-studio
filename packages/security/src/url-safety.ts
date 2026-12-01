@@ -88,6 +88,35 @@ export function isPublicAddress(address: string): boolean {
   return (parsed as ipaddr.IPv4).range() === 'unicast';
 }
 
+/**
+ * True for loopback and private-network addresses only (127/8, ::1, RFC1918, unique-local fc00::/7). Link-local
+ * (cloud metadata 169.254.169.254), CGNAT, public, reserved and invalid addresses are false. This is the inverse
+ * trust direction of `isPublicAddress`, used for services that must stay on the machine or LAN (e.g. a local
+ * speech-to-text server). IPv4-mapped IPv6 is judged by its embedded IPv4 address.
+ */
+export function isLocalNetworkAddress(address: string): boolean {
+  if (typeof address !== 'string' || address.includes('%')) return false;
+  const bare = address.startsWith('[') && address.endsWith(']') ? address.slice(1, -1) : address;
+  if (isIP(bare) === 0) return false;
+  let parsed: ipaddr.IPv4 | ipaddr.IPv6;
+  try {
+    parsed = ipaddr.parse(bare);
+  } catch {
+    return false;
+  }
+  if (parsed.kind() === 'ipv6') {
+    const v6 = parsed as ipaddr.IPv6;
+    if (v6.isIPv4MappedAddress()) {
+      const r = v6.toIPv4Address().range();
+      return r === 'loopback' || r === 'private';
+    }
+    const r = v6.range();
+    return r === 'loopback' || r === 'uniqueLocal';
+  }
+  const r = (parsed as ipaddr.IPv4).range();
+  return r === 'loopback' || r === 'private';
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // URL validation
 

@@ -14,6 +14,7 @@ import { buildDemoResume, DEMO_CANDIDATE_B_ID, DEMO_CANDIDATE_ID } from '@resume
 import { eq } from 'drizzle-orm';
 import { seedDemoEvidence } from './seed-evidence';
 import { seedDemoJobs } from './seed-jobs';
+import { seedDemoRadar } from './seed-radar';
 import { seedSkills } from './seed-skills';
 
 export const DEMO_WORKSPACE_SLUG = 'demo';
@@ -191,6 +192,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean; extras?: boolean
     await seedSkills(db, result.workspaceId);
     await seedDemoEvidence(db, result.workspaceId);
     await seedDemoJobs(db, result.workspaceId);
+    await seedDemoRadar(db, result.workspaceId);
   }
   return result;
 }

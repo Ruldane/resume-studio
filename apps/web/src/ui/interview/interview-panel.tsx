@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { errorText, type Finding, FindingList, useApiData } from '@/ui/copilot/common';
 import { InlineError, Note } from '@/ui/feedback';
+import { PracticeInterview } from './practice-interview';
 
 interface Question {
   question: string;
@@ -291,135 +292,140 @@ export function InterviewPanel({ applicationId, canWrite }: { applicationId: str
   const follows = items.filter((n) => n.kind === 'follow_up');
 
   return (
-    <section
-      aria-labelledby={`${uid}-h`}
-      className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]"
-    >
-      <div className="min-w-0 space-y-8">
-        <div>
-          <p className="eyebrow">Interview</p>
-          <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
-            Prepare with what you can truthfully say
-          </h2>
-          <p className="mt-1 max-w-[70ch] text-sm text-muted">
-            Likely questions come from this posting. Talking points appear only where your confirmed evidence
-            supports them; everything else is a gap to prepare or a story prompt for you. Nothing is written
-            for you to claim.
-          </p>
-        </div>
-        {error && (
-          <div aria-live="polite">
-            {error.noProvider ? (
-              <Note tone="warning" title="No AI provider is connected">
-                Preparation and follow-up drafts need a model.{' '}
-                <Link className="underline" href="/settings/providers">
-                  Connect a provider
-                </Link>{' '}
-                or use an external agent through an integration; the rest of the application works without
-                one.
-              </Note>
-            ) : (
-              <InlineError>{error.message}</InlineError>
-            )}
+    <div className="space-y-10">
+      <PracticeInterview applicationId={applicationId} canWrite={canWrite} />
+      <section
+        aria-labelledby={`${uid}-h`}
+        className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]"
+      >
+        <div className="min-w-0 space-y-8">
+          <div>
+            <p className="eyebrow">Interview</p>
+            <h2 id={`${uid}-h`} className="text-[24px] font-semibold">
+              Prepare with what you can truthfully say
+            </h2>
+            <p className="mt-1 max-w-[70ch] text-sm text-muted">
+              Likely questions come from this posting. Talking points appear only where your confirmed
+              evidence supports them; everything else is a gap to prepare or a story prompt for you. Nothing
+              is written for you to claim.
+            </p>
           </div>
-        )}
-        {notes.error && <InlineError>{notes.error}</InlineError>}
-        {preps.map((n) => (
-          <PrepView key={n.id} note={n} canWrite={canWrite} onDelete={() => void remove(n.id)} />
-        ))}
-        {preps.length === 0 && !notes.loading && (
-          <p className="border-t hairline pt-3 text-sm text-muted">
-            No preparation yet. Generate one from the panel to see questions and grounded talking points.
-          </p>
-        )}
-        {follows.length > 0 && <h3 className="eyebrow">Follow-up drafts</h3>}
-        {follows.map((n) => (
-          <FollowView key={n.id} note={n} canWrite={canWrite} onDelete={() => void remove(n.id)} />
-        ))}
-      </div>
+          {error && (
+            <div aria-live="polite">
+              {error.noProvider ? (
+                <Note tone="warning" title="No AI provider is connected">
+                  Preparation and follow-up drafts need a model.{' '}
+                  <Link className="underline" href="/settings/providers">
+                    Connect a provider
+                  </Link>{' '}
+                  or use an external agent through an integration; the rest of the application works without
+                  one.
+                </Note>
+              ) : (
+                <InlineError>{error.message}</InlineError>
+              )}
+            </div>
+          )}
+          {notes.error && <InlineError>{notes.error}</InlineError>}
+          {preps.map((n) => (
+            <PrepView key={n.id} note={n} canWrite={canWrite} onDelete={() => void remove(n.id)} />
+          ))}
+          {preps.length === 0 && !notes.loading && (
+            <p className="border-t hairline pt-3 text-sm text-muted">
+              No preparation yet. Generate one from the panel to see questions and grounded talking points.
+            </p>
+          )}
+          {follows.length > 0 && <h3 className="eyebrow">Follow-up drafts</h3>}
+          {follows.map((n) => (
+            <FollowView key={n.id} note={n} canWrite={canWrite} onDelete={() => void remove(n.id)} />
+          ))}
+        </div>
 
-      <aside aria-label="Generate drafts" className="min-w-0 space-y-6 lg:sticky lg:top-4 lg:self-start">
-        <div className="sheet space-y-3 p-4">
-          <p className="eyebrow">Interview preparation</p>
-          <label className="label" htmlFor={`${uid}-focus`}>
-            Anything to focus on (optional)
-          </label>
-          <textarea
-            id={`${uid}-focus`}
-            className="field min-h-[72px]"
-            maxLength={600}
-            value={focus}
-            onChange={(e) => setFocus(e.target.value)}
-            placeholder="For example: a panel with the engineering lead"
-          />
-          <button
-            type="button"
-            className="btn btn-primary w-full justify-center"
-            disabled={!canWrite || busy !== null}
-            onClick={() => void generate('prep')}
-          >
-            {busy === 'prep' ? (
-              <LoaderCircle size={16} className="animate-spin" aria-hidden />
-            ) : (
-              <MessageSquareQuote size={16} aria-hidden />
-            )}
-            Generate preparation
-          </button>
-        </div>
-        <div className="sheet space-y-3 p-4">
-          <p className="eyebrow">Follow-up or thank-you</p>
-          <div>
-            <label className="label" htmlFor={`${uid}-kind`}>
-              Type
-            </label>
-            <select
-              id={`${uid}-kind`}
-              className="field"
-              value={kind}
-              onChange={(e) => setKind(e.target.value as typeof kind)}
-            >
-              <option value="thank_you">Thank-you after an interview</option>
-              <option value="follow_up">Follow-up on my application</option>
-              <option value="recruiter_outreach">Message to a recruiter</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor={`${uid}-rcpt`}>
-              Recipient name (optional, as you know it)
-            </label>
-            <input
-              id={`${uid}-rcpt`}
-              className="field"
-              maxLength={120}
-              value={recipient}
-              onChange={(e) => setRecipient(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="label" htmlFor={`${uid}-det`}>
-              What happened (optional)
+        <aside aria-label="Generate drafts" className="min-w-0 space-y-6 lg:sticky lg:top-4 lg:self-start">
+          <div className="sheet space-y-3 p-4">
+            <p className="eyebrow">Interview preparation</p>
+            <label className="label" htmlFor={`${uid}-focus`}>
+              Anything to focus on (optional)
             </label>
             <textarea
-              id={`${uid}-det`}
-              className="field min-h-[96px]"
-              maxLength={2000}
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              placeholder="Topics you discussed, anything you promised. Only this is used."
+              id={`${uid}-focus`}
+              className="field min-h-[72px]"
+              maxLength={600}
+              value={focus}
+              onChange={(e) => setFocus(e.target.value)}
+              placeholder="For example: a panel with the engineering lead"
             />
+            <button
+              type="button"
+              className="btn btn-primary w-full justify-center"
+              disabled={!canWrite || busy !== null}
+              onClick={() => void generate('prep')}
+            >
+              {busy === 'prep' ? (
+                <LoaderCircle size={16} className="animate-spin" aria-hidden />
+              ) : (
+                <MessageSquareQuote size={16} aria-hidden />
+              )}
+              Generate preparation
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn btn-outline w-full justify-center"
-            disabled={!canWrite || busy !== null}
-            onClick={() => void generate('follow')}
-          >
-            {busy === 'follow' && <LoaderCircle size={16} className="animate-spin" aria-hidden />}
-            Draft message
-          </button>
-          <p className="text-xs text-muted">Drafts are for you to copy and send yourself. Nothing is sent.</p>
-        </div>
-      </aside>
-    </section>
+          <div className="sheet space-y-3 p-4">
+            <p className="eyebrow">Follow-up or thank-you</p>
+            <div>
+              <label className="label" htmlFor={`${uid}-kind`}>
+                Type
+              </label>
+              <select
+                id={`${uid}-kind`}
+                className="field"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as typeof kind)}
+              >
+                <option value="thank_you">Thank-you after an interview</option>
+                <option value="follow_up">Follow-up on my application</option>
+                <option value="recruiter_outreach">Message to a recruiter</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor={`${uid}-rcpt`}>
+                Recipient name (optional, as you know it)
+              </label>
+              <input
+                id={`${uid}-rcpt`}
+                className="field"
+                maxLength={120}
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor={`${uid}-det`}>
+                What happened (optional)
+              </label>
+              <textarea
+                id={`${uid}-det`}
+                className="field min-h-[96px]"
+                maxLength={2000}
+                value={details}
+                onChange={(e) => setDetails(e.target.value)}
+                placeholder="Topics you discussed, anything you promised. Only this is used."
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline w-full justify-center"
+              disabled={!canWrite || busy !== null}
+              onClick={() => void generate('follow')}
+            >
+              {busy === 'follow' && <LoaderCircle size={16} className="animate-spin" aria-hidden />}
+              Draft message
+            </button>
+            <p className="text-xs text-muted">
+              Drafts are for you to copy and send yourself. Nothing is sent.
+            </p>
+          </div>
+        </aside>
+      </section>
+    </div>
   );
 }

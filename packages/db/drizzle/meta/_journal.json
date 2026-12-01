@@ -29,6 +29,27 @@
       "when": 1796051870573,
       "tag": "0003_old_puma",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796062748910,
+      "tag": "0004_flawless_brother_voodoo",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796063303188,
+      "tag": "0005_jazzy_nova",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796100248978,
+      "tag": "0006_lonely_thanos",
+      "breakpoints": true
     }
   ]
 }

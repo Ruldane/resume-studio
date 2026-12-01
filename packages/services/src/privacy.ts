@@ -31,6 +31,8 @@ import {
   documentVersions,
   evaluations,
   evidenceClaims,
+  interviewSessions,
+  interviewTurns,
   jobSnapshots,
   jobs,
   matches,
@@ -38,6 +40,8 @@ import {
   messages,
   proposals,
   questions,
+  radarSetJobs,
+  radarSets,
   requirements,
   runEvents,
   runSteps,
@@ -47,6 +51,9 @@ import {
   sourceSpans,
   sources,
   tasks,
+  voiceAudio,
+  voiceSegments,
+  voiceSessions,
 } from '@resume-studio/db';
 import { DomainError } from '@resume-studio/domain';
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
@@ -85,6 +92,13 @@ export const CANDIDATE_OWNED_TABLES = {
   run_steps: runSteps,
   run_events: runEvents,
   evaluations,
+  radar_set_jobs: radarSetJobs,
+  radar_sets: radarSets,
+  interview_sessions: interviewSessions,
+  interview_turns: interviewTurns,
+  voice_sessions: voiceSessions,
+  voice_audio: voiceAudio,
+  voice_segments: voiceSegments,
 } as const;
 
 type OwnedName = keyof typeof CANDIDATE_OWNED_TABLES;
@@ -148,20 +162,22 @@ export function createPrivacyService(deps: PrivacyDeps) {
   }
 
   async function storageKeysOf(candidateId: string): Promise<string[]> {
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, d] = await Promise.all([
       db.select({ k: sources.storageKey }).from(sources).where(eq(sources.candidateId, candidateId)),
       db.select({ k: artifacts.storageKey }).from(artifacts).where(eq(artifacts.candidateId, candidateId)),
       db
         .select({ k: applicationPackets.storageKey })
         .from(applicationPackets)
         .where(eq(applicationPackets.candidateId, candidateId)),
+      db.select({ k: voiceAudio.storageKey }).from(voiceAudio).where(eq(voiceAudio.candidateId, candidateId)),
     ]);
-    return [...new Set([...a, ...b, ...c].map((r) => r.k).filter((k): k is string => !!k))];
+    return [...new Set([...a, ...b, ...c, ...d].map((r) => r.k).filter((k): k is string => !!k))];
   }
 
   async function referencedJobs(candidateId: string, workspaceId: string) {
     const apps = (await rowsOf('applications', candidateId)) as Array<{ jobId: string }>;
-    const jobIds = [...new Set(apps.map((a) => a.jobId))];
+    const radar = (await rowsOf('radar_set_jobs', candidateId)) as Array<{ jobId: string }>;
+    const jobIds = [...new Set([...apps, ...radar].map((a) => a.jobId))];
     if (jobIds.length === 0) return { jobIds, jobRows: [], snapshots: [], reqs: [], research: [] };
     const jobRows = await db
       .select()
@@ -201,6 +217,10 @@ export function createPrivacyService(deps: PrivacyDeps) {
     }
     for (const p of data.application_packets as Array<{ id: string; storageKey: string }>) {
       files.push({ key: p.storageKey, entry: `files/packets/${p.id}.zip` });
+    }
+    // Spoken interview audio: the transcript is in the tables; the recordings are exported as files.
+    for (const a of data.voice_audio as Array<{ id: string; storageKey: string; mimeType: string }>) {
+      files.push({ key: a.storageKey, entry: `files/voice/${a.id}.${a.mimeType.split('/')[1] ?? 'bin'}` });
     }
     const bundle = {
       schemaVersion: EXPORT_SCHEMA_VERSION,
@@ -343,6 +363,7 @@ export function createPrivacyService(deps: PrivacyDeps) {
           'evidence_claims',
           'career_profiles',
           'artifacts',
+          'voice_sessions',
         ] as const) {
           const t = CANDIDATE_OWNED_TABLES[name] as unknown as { id: never; candidateId: never };
           const rows = (await tx
@@ -384,6 +405,16 @@ export function createPrivacyService(deps: PrivacyDeps) {
               and(eq(tasks.workspaceId, actor.workspaceId), inArray(sql`${tasks.payload}->>'runId'`, runIds)),
             );
         }
+        // Queued spoken-interview tasks (transcription / extraction) reference the candidate only in their payload.
+        await tx
+          .delete(tasks)
+          .where(
+            and(
+              eq(tasks.workspaceId, actor.workspaceId),
+              inArray(tasks.kind, ['voice.transcribe', 'voice.extract']),
+              sql`${tasks.payload}->>'candidateId' = ${candidateId}`,
+            ),
+          );
         const tokens = await tx
           .select()
           .from(mcpTokens)
@@ -426,7 +457,12 @@ export function createPrivacyService(deps: PrivacyDeps) {
             .from(applications)
             .where(eq(applications.jobId, jobId))
             .limit(1);
-          if (!still)
+          const [inRadar] = await tx
+            .select({ id: radarSetJobs.id })
+            .from(radarSetJobs)
+            .where(eq(radarSetJobs.jobId, jobId))
+            .limit(1);
+          if (!still && !inRadar)
             await tx.delete(jobs).where(and(eq(jobs.id, jobId), eq(jobs.workspaceId, actor.workspaceId)));
         }
         await audit(tx, actor, 'candidate.delete', { type: 'candidate', id: candidateId }, 'ok', { counts });

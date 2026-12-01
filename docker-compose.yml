@@ -29,6 +29,10 @@ x-app-env: &appenv
   ALLOW_LOCAL_PROVIDER_HOSTS: ${ALLOW_LOCAL_PROVIDER_HOSTS:-}
   RENDERER_CONCURRENCY: ${RENDERER_CONCURRENCY:-2}
   RENDERER_TIMEOUT_MS: ${RENDERER_TIMEOUT_MS:-45000}
+  # Spoken interview speech-to-text (empty = typed or pasted transcripts only). See docs/SPOKEN_INTERVIEW.md.
+  TRANSCRIBER_URL: ${TRANSCRIBER_URL:-}
+  TRANSCRIBER_MODEL: ${TRANSCRIBER_MODEL:-}
+  TRANSCRIBER_ALLOW_REMOTE: ${TRANSCRIBER_ALLOW_REMOTE:-false}
 
 services:
   postgres:
@@ -120,6 +124,20 @@ services:
       - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
+
+  # OPTIONAL local speech-to-text server for the spoken interview. Deliberately commented out: no image is pulled or
+  # run by default. Before enabling it, audit the image (source, license, model download behaviour, network access) and
+  # pin it by digest. Then uncomment, set TRANSCRIBER_URL=http://transcriber:8000 in .env and start with
+  # `docker compose --profile app --profile transcriber up`. Details: docs/SPOKEN_INTERVIEW.md.
+  #
+  # transcriber:
+  #   profiles: ["transcriber"]
+  #   image: REPLACE_WITH_AN_AUDITED_IMAGE@sha256:REPLACE_WITH_ITS_DIGEST   # OpenAI-compatible /v1/audio/transcriptions
+  #   expose: ["8000"]                    # reachable by web/worker on the compose network only; no published port
+  #   volumes:
+  #     - whisper-models:/root/.cache       # model cache; models are downloaded by the server, not by this project
+  #   restart: unless-stopped
+  # (when enabling it, also declare `whisper-models:` under the top-level `volumes:`.)
 
 volumes:
   pgdata:

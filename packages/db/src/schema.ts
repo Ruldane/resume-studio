@@ -1088,3 +1088,238 @@ export const deletionJobs = pgTable('deletion_jobs', {
   createdAt: created(),
   finishedAt: ts('finished_at'),
 });
+
+// ───────────────────────────── market radar ─────────────────────────────
+
+/**
+ * Market radar: a named set of job postings owned by one candidate (optionally scoped to one career lens).
+ * Jobs in a radar set are NOT applications; an application is created explicitly from a job.
+ */
+export const radarSets = pgTable(
+  'radar_sets',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    profileId: uuid('profile_id'),
+    name: text('name').notNull(),
+    revision: integer('revision').notNull().default(1),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.profileId, t.candidateId],
+      foreignColumns: [careerProfiles.id, careerProfiles.candidateId],
+    }),
+    unique('radar_sets_id_cand_uq').on(t.id, t.candidateId),
+    index('radar_sets_cand_idx').on(t.candidateId),
+  ],
+);
+
+export const radarSetJobs = pgTable(
+  'radar_set_jobs',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    setId: uuid('set_id').notNull(),
+    jobId: uuid('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    /** The immutable snapshot analysed (jobs can gain newer snapshots later). */
+    jobSnapshotId: uuid('job_snapshot_id').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.setId, t.candidateId],
+      foreignColumns: [radarSets.id, radarSets.candidateId],
+    }).onDelete('cascade'),
+    unique('radar_set_jobs_set_job_uq').on(t.setId, t.jobId),
+    index('radar_set_jobs_set_idx').on(t.setId),
+  ],
+);
+
+// ───────────────────────────── interview simulator ─────────────────────────────
+
+/**
+ * One practice interview for one application. `plan` holds the deterministic probe plan (targets with host-only claim
+ * ids and skipped sensitive topics); `debrief` is filled when the session ends.
+ */
+export const interviewSessions = pgTable(
+  'interview_sessions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    language: text('language', { enum: ['en', 'fr'] }).notNull(),
+    focus: text('focus', { enum: ['mixed', 'weak_points', 'technical', 'behavioural'] })
+      .notNull()
+      .default('mixed'),
+    plannedLength: integer('planned_length').notNull(),
+    status: text('status', { enum: ['active', 'completed', 'abandoned'] })
+      .notNull()
+      .default('active'),
+    plan: jsonb('plan').notNull(),
+    debrief: jsonb('debrief'),
+    provider: text('provider'),
+    createdAt: created(),
+    updatedAt: updated(),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    unique('interview_sessions_id_cand_uq').on(t.id, t.candidateId),
+    index('interview_sessions_app_idx').on(t.applicationId, t.createdAt),
+  ],
+);
+
+export const interviewTurns = pgTable(
+  'interview_turns',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    sessionId: uuid('session_id').notNull(),
+    position: integer('position').notNull(),
+    targetKey: text('target_key').notNull(),
+    targetType: text('target_type').notNull(),
+    targetLabel: text('target_label').notNull(),
+    question: text('question').notNull(),
+    answer: text('answer'),
+    /** Host-validated evaluation (claim ids verified, STAR rewrite grounding-checked); null until answered. */
+    evaluation: jsonb('evaluation'),
+    createdAt: created(),
+    answeredAt: ts('answered_at'),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.sessionId, t.candidateId],
+      foreignColumns: [interviewSessions.id, interviewSessions.candidateId],
+    }).onDelete('cascade'),
+    uniqueIndex('interview_turns_session_pos_uq').on(t.sessionId, t.position),
+  ],
+);
+
+// ───────────────────────────── spoken career interview ─────────────────────────────
+
+/**
+ * A spoken career interview: the candidate talks, the app keeps audio (optional), a transcript and, once finalized,
+ * one source whose spans are the transcript segments. Consent is explicit and stored with its timestamp.
+ */
+export const voiceSessions = pgTable(
+  'voice_sessions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    title: text('title').notNull(),
+    language: text('language', { enum: ['en', 'fr'] }).notNull(),
+    consentAt: ts('consent_at').notNull(),
+    consentVersion: text('consent_version').notNull(),
+    status: text('status', { enum: ['collecting', 'finalized'] })
+      .notNull()
+      .default('collecting'),
+    /** The evidence source created at finalization. */
+    sourceId: uuid('source_id'),
+    /** Fact extraction state: { state, message?, proposed?, skipped?, dropped?, model? }. */
+    extraction: jsonb('extraction').notNull().default({}),
+    createdAt: created(),
+    updatedAt: updated(),
+    finalizedAt: ts('finalized_at'),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.sourceId, t.candidateId],
+      foreignColumns: [sources.id, sources.candidateId],
+    }),
+    unique('voice_sessions_id_cand_uq').on(t.id, t.candidateId),
+    index('voice_sessions_cand_idx').on(t.candidateId, t.createdAt),
+  ],
+);
+
+/** One recorded or uploaded audio part. The bytes live in object storage under `storage_key`. */
+export const voiceAudio = pgTable(
+  'voice_audio',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    sessionId: uuid('session_id').notNull(),
+    /** Order of this part within the session timeline (audio parts and pasted text share one counter). */
+    part: integer('part').notNull(),
+    storageKey: text('storage_key').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    origin: text('origin', { enum: ['recording', 'upload'] }).notNull(),
+    /** Start of this part on the session timeline, reported by the browser or derived from earlier parts. */
+    offsetMs: integer('offset_ms').notNull().default(0),
+    durationMs: integer('duration_ms'),
+    status: text('status', { enum: ['queued', 'transcribing', 'transcribed', 'failed'] })
+      .notNull()
+      .default('queued'),
+    error: text('error'),
+    attempts: integer('attempts').notNull().default(0),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.sessionId, t.candidateId],
+      foreignColumns: [voiceSessions.id, voiceSessions.candidateId],
+    }).onDelete('cascade'),
+    unique('voice_audio_id_cand_uq').on(t.id, t.candidateId),
+    index('voice_audio_session_idx').on(t.sessionId, t.part),
+  ],
+);
+
+/** A timestamped transcript segment. At finalization each one gets a source span (`span_id`). */
+export const voiceSegments = pgTable(
+  'voice_segments',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    sessionId: uuid('session_id').notNull(),
+    audioId: uuid('audio_id'),
+    part: integer('part').notNull(),
+    idx: integer('idx').notNull(),
+    startMs: integer('start_ms'),
+    endMs: integer('end_ms'),
+    text: text('text').notNull(),
+    origin: text('origin', { enum: ['transcriber', 'manual'] }).notNull(),
+    edited: boolean('edited').notNull().default(false),
+    spanId: uuid('span_id'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.sessionId, t.candidateId],
+      foreignColumns: [voiceSessions.id, voiceSessions.candidateId],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.audioId, t.candidateId],
+      foreignColumns: [voiceAudio.id, voiceAudio.candidateId],
+    }),
+    foreignKey({
+      columns: [t.spanId, t.candidateId],
+      foreignColumns: [sourceSpans.id, sourceSpans.candidateId],
+    }),
+    index('voice_segments_session_idx').on(t.sessionId, t.part, t.idx),
+  ],
+);

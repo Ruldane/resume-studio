@@ -36,6 +36,7 @@ const DEFAULT_HOSTS = {
  * These are constants, not user input; a user-supplied override still goes through the SSRF policy below.
  */
 const COMPAT_DEFAULTS = {
+  zai_glm: 'https://api.z.ai/api/paas/v4',
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
   openrouter: 'https://openrouter.ai/api/v1',
   ollama: 'http://localhost:11434/v1',
@@ -59,7 +60,11 @@ export function resolveEndpoint(config: ProviderConfig, allowLocalHosts?: string
     if (config.providerType === 'openai' || config.providerType === 'anthropic') {
       return { baseUrl: undefined, host: DEFAULT_HOSTS[config.providerType], local: false };
     }
-    if (config.providerType === 'gemini' || config.providerType === 'openrouter') {
+    if (
+      config.providerType === 'gemini' ||
+      config.providerType === 'openrouter' ||
+      config.providerType === 'zai_glm'
+    ) {
       const def = COMPAT_DEFAULTS[config.providerType];
       return { baseUrl: def, host: new URL(def).host, local: false };
     }

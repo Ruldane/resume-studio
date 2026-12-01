@@ -1,11 +1,12 @@
 import { AnyDocument, type PartialDate, type ResumeDocument } from '@resume-studio/domain';
-import { FileText, Mail, MapPin, Phone } from 'lucide-react';
+import { FileText, Mail, MapPin, Mic, Phone } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getStudioContext } from '@/server/context';
 import { Crumbs } from '@/ui/shell/shell';
 import { CreateMasterButton } from './create-master';
+import { PrivacyPanel } from './privacy-panel';
 import { ProfilesPanel } from './profiles-panel';
 
 export const metadata: Metadata = { title: 'Candidate atlas' };
@@ -64,7 +65,7 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
             )}
           </ul>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {master ? (
             <Link href={`/documents/${master.id}`} className="btn btn-primary">
               <FileText size={16} aria-hidden /> Open master resume
@@ -74,6 +75,9 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
           )}
           <Link href={`/candidates/${id}/evidence`} className="btn btn-outline">
             Evidence vault
+          </Link>
+          <Link href={`/candidates/${id}/spoken`} className="btn btn-outline">
+            <Mic size={16} aria-hidden /> Spoken interview
           </Link>
         </div>
       </header>
@@ -143,6 +147,12 @@ export default async function CandidateAtlas({ params }: { params: Promise<{ id:
           />
         </section>
       </div>
+      <PrivacyPanel
+        candidateId={id}
+        candidateName={candidate.displayName}
+        isDemo={candidate.isDemo}
+        canDelete={actor.kind === 'user' && actor.role === 'owner'}
+      />
     </div>
   );
 }

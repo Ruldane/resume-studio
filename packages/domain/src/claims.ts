@@ -52,6 +52,7 @@ export const SourceKind = z.enum([
   'portfolio_page',
   'certificate',
   'interview_answer',
+  'spoken_interview',
   'manual_entry',
 ]);
 export type SourceKind = z.infer<typeof SourceKind>;

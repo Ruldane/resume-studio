@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { getStudioContext } from '@/server/context';
 import { Note } from '@/ui/feedback';
 import { Crumbs } from '@/ui/shell/shell';
+import { SettingsNav } from '../settings-nav';
 import { ConnectionManager, type ConnectionRow } from './connection-manager';
 import { TokenManager, type TokenRow } from './token-manager';
 
@@ -40,7 +41,8 @@ export default async function IntegrationsPage() {
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-12">
       <Crumbs items={[{ label: 'Settings' }, { label: 'Integrations' }]} />
-      <header className="border-b hairline pb-6">
+      <SettingsNav />
+      <header className="border-b hairline pb-6 pt-6">
         <p className="eyebrow">Connections</p>
         <h1 className="mt-2 text-[40px] font-semibold leading-[1.05]">Integrations</h1>
         <p className="mt-2 max-w-[66ch] text-muted">

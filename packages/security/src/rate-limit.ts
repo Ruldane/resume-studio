@@ -115,6 +115,8 @@ export const ROUTE_LIMIT_POLICIES = {
   integration_test: { capacity: 10, perMinute: 4 },
   /** Starting model runs, copilot drafts and skill generation (cost). */
   model_work: { capacity: 40, perMinute: 20 },
+  /** Spoken-interview audio uploads and retries (they queue CPU-heavy transcription work). */
+  transcription: { capacity: 12, perMinute: 6 },
   /** Failed MCP bearer authentication, keyed by client address. */
   mcp_auth_failure: { capacity: 20, perMinute: 6 },
 } as const;

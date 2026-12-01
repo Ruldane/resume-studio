@@ -1,0 +1,37 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+const ITEMS = [
+  { href: '/settings/providers', label: 'AI providers' },
+  { href: '/settings/integrations', label: 'Integrations' },
+  { href: '/settings/budget', label: 'Budget' },
+] as const;
+
+/** Section switcher shared by the settings pages. */
+export function SettingsNav() {
+  const path = usePathname();
+  return (
+    <nav aria-label="Settings sections" className="mt-4">
+      <ul className="flex flex-wrap gap-x-1 gap-y-1 border-b hairline">
+        {ITEMS.map((i) => {
+          const current = path === i.href;
+          return (
+            <li key={i.href}>
+              <Link
+                href={i.href}
+                aria-current={current ? 'page' : undefined}
+                className={`block px-3 py-2 text-sm hover:bg-surface ${
+                  current ? 'border-b-2 border-accent font-semibold' : 'text-muted'
+                }`}
+              >
+                {i.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

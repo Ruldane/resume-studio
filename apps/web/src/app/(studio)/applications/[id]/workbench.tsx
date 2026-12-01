@@ -15,6 +15,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { AdvisorPanel } from '@/ui/advisor/advisor-panel';
 import { PaperTabs } from '@/ui/copilot/common';
 import { LetterPanel } from '@/ui/copilot/letter-panel';
 import { PacketPanel } from '@/ui/copilot/packet-panel';
@@ -129,6 +130,7 @@ const TABS = [
   { id: 'questions', label: 'Questions' },
   { id: 'packet', label: 'Packet' },
   { id: 'interview', label: 'Interview' },
+  { id: 'advisor', label: 'Advisor' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -245,6 +247,19 @@ export function Workbench(p: WorkbenchProps) {
         {tab === 'questions' && <QuestionsPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'packet' && <PacketPanel applicationId={p.application.id} canWrite={p.canWrite} />}
         {tab === 'interview' && <InterviewPanel applicationId={p.application.id} canWrite={p.canWrite} />}
+        {tab === 'advisor' && (
+          <AdvisorPanel
+            applicationId={p.application.id}
+            candidateName={p.candidate.name}
+            canWrite={p.canWrite}
+            onNavigate={(id) => {
+              const found = TABS.find((t) => t.id === id);
+              if (!found) return;
+              setTab(found.id);
+              window.history.replaceState(null, '', `#${found.id}`);
+            }}
+          />
+        )}
         {tab === 'brief' && (
           <>
             {p.canWrite && <TailorPanel applicationId={p.application.id} ran={p.ran} />}

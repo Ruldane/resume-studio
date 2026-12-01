@@ -455,27 +455,38 @@ function extractJobFields(text: string, lines: Line[], sections: JobSection[]): 
   let title = labelled(lines, /^\s*(job title|title|position|role)\s*:\s*(.+)$/i);
   let employer = labelled(lines, /^\s*(company|employer|organi[sz]ation)\s*:\s*(.+)$/i);
 
-  const firstLine = lines.find((l) => l.text.trim());
-  if (
-    firstLine &&
-    !classifyHeading(firstLine.text) &&
-    !LABEL_LINE.test(firstLine.text) &&
-    !BULLET.test(firstLine.text)
-  ) {
+  // The title is usually the first line, but postings often open with a banner or site name: look at the first
+  // three non-empty lines and stop at the first section heading.
+  const head: Line[] = [];
+  for (const l of lines) {
+    if (!l.text.trim()) continue;
+    const heading = classifyHeading(l.text);
+    if ((heading && heading.kind !== 'other') || head.length >= 3) break;
+    if (!heading) head.push(l);
+  }
+  const firstLine = head.find((l) => {
+    const t = l.text.trim();
+    return (
+      !LABEL_LINE.test(l.text) &&
+      !BULLET.test(l.text) &&
+      t.length <= 100 &&
+      ROLE_NOUN.test(t) &&
+      !/[.!?]$/.test(t)
+    );
+  });
+  if (firstLine) {
     const trimmed = firstLine.text.trim();
     const lead = firstLine.text.indexOf(trimmed);
-    if (trimmed.length <= 100 && ROLE_NOUN.test(trimmed) && !/[.!?]$/.test(trimmed)) {
-      const at = /^(.+?)\s+(?:at|@)\s+(.+)$/.exec(trimmed);
-      const titleText = (at ? at[1]! : trimmed).trim();
-      if (!title && ROLE_NOUN.test(titleText)) {
-        const s = firstLine.start + lead;
-        title = { value: titleText, span: { start: s, end: s + titleText.length } };
-      }
-      if (at && !employer) {
-        const emp = at[2]!.trim();
-        const s = firstLine.start + lead + trimmed.lastIndexOf(emp);
-        employer = { value: emp, span: { start: s, end: s + emp.length } };
-      }
+    const at = /^(.+?)\s+(?:at|@)\s+(.+)$/.exec(trimmed);
+    const titleText = (at ? at[1]! : trimmed).trim();
+    if (!title && ROLE_NOUN.test(titleText)) {
+      const s = firstLine.start + lead;
+      title = { value: titleText, span: { start: s, end: s + titleText.length } };
+    }
+    if (at && !employer) {
+      const emp = at[2]!.trim();
+      const s = firstLine.start + lead + trimmed.lastIndexOf(emp);
+      employer = { value: emp, span: { start: s, end: s + emp.length } };
     }
   }
   if (!employer) {

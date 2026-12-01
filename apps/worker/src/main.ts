@@ -51,6 +51,16 @@ async function main() {
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
 
+  // Workflow steps and spoken-interview tasks (transcription, fact extraction) share the durable queue. The order
+  // alternates so neither kind starves the other; each claim only takes tasks of its own kinds.
+  let turn = 0;
+  const processAny = async (slot: string, opts: { signal: AbortSignal }) => {
+    const voiceFirst = turn++ % 2 === 1;
+    const first = voiceFirst ? services.voice : services.runs;
+    const second = voiceFirst ? services.runs : services.voice;
+    return (await first.processOne(slot, opts)) ?? (await second.processOne(slot, opts));
+  };
+
   log('worker.started', { workerId, concurrency, pollMs });
   try {
     await runWorkerLoop({
@@ -58,7 +68,7 @@ async function main() {
       concurrency,
       pollMs,
       signal: ctl.signal,
-      processOne: (slot, opts) => services.runs.processOne(slot, opts),
+      processOne: processAny,
       log,
     });
   } finally {

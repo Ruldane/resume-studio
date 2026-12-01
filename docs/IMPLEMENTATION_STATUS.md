@@ -96,3 +96,23 @@ Sandboxed local stdio MCP bridge and skill script execution (disabled by design)
 and OCR, telemetry, calendar/CSV export, multi-user invitations, password reset, UI for budget/export/deletion, nonce-based
 CSP, DNS-pinned provider connections. Details and reasons: [KNOWN_ISSUES.md](KNOWN_ISSUES.md), plan:
 [NEXT_STEPS.md](NEXT_STEPS.md).
+
+## Post-M7 additions: offer advisor, admin screens, GLM default endpoint
+
+| Item | Status | Evidence |
+|---|---|---|
+| Offer advisor (Advisor tab in the application workbench) | Done (mock-model tested; no live provider run) | `packages/ai/src/prompts-advisor.ts` (`application_advice`), `packages/services/src/advisor.ts`, `advisor-context.ts`, `advisor.test.ts`; `GET/POST /api/v1/applications/{id}/advisor`; `apps/web/src/ui/advisor/advisor-panel.tsx` |
+| Settings > Budget page (owner edit, usage meters) | Done | `apps/web/src/app/(studio)/settings/budget/`, uses `GET/PUT /api/v1/budget` |
+| Candidate "Data and privacy" section (export JSON/ZIP, two-step deletion) | Done (UI over existing service/API) | `apps/web/src/app/(studio)/candidates/[id]/privacy-panel.tsx` |
+| `zai_glm` default base URL (`https://api.z.ai/api/paas/v4`) | Done | `packages/ai/src/adapter.ts`, `adapter.test.ts`, `providers.test.ts` |
+
+## Post-M7 addition: spoken career interview
+
+| Item | Status | Evidence |
+|---|---|---|
+| Consent, capture (browser recording in parts, audio upload, typed/pasted transcript), segment editing | Done (UI and service; browser recording not verified in a real browser) | `packages/services/src/voice.ts`, `voice.test.ts`; `apps/web/src/ui/spoken/`; `/candidates/{id}/spoken` |
+| Transcriber adapter (`none`, local-only OpenAI-compatible `http`, fake) | Done against fakes; no real Whisper server was run | `packages/ai/src/transcriber.ts`, `transcriber.test.ts`, `packages/security/src/url-safety.ts` (`isLocalNetworkAddress`) |
+| Background transcription and extraction on the durable task queue | Done (the worker alternates run steps and voice tasks) | `voice.ts` (`voice.transcribe`, `voice.extract`), `apps/worker/src/main.ts` |
+| Evidence: one `spoken_interview` source, one span per segment, proposed `candidate_attested` claims, sensitive-topic and grounding gates | Done (scripted model only; no live provider run) | `voice-extract.ts`, `voice-extract.test.ts`, `packages/ai/src/prompts-spoken.ts` |
+| Privacy: candidate-owned tables registered, export (tables and audio files), deletion of audio objects and queued tasks | Done | `privacy.ts`, `privacy.test.ts`, `voice.test.ts` |
+| Docs, `.env.example` (`TRANSCRIBER_*`), commented-out Compose `transcriber` service | Done | `docs/SPOKEN_INTERVIEW.md` |
