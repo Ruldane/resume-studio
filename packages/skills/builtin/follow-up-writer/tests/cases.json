@@ -1,0 +1,64 @@
+[
+  {
+    "id": "fu-001-day7-hiring-manager",
+    "description": "Day 7, no reply, hiring manager named by the candidate, one confirmed claim matching a stated team need.",
+    "input": {
+      "application": { "employer": "Tidewater Freight (fictional)", "role": "Backend Engineer, Invoicing", "appliedOn": "2026-12-01" },
+      "contact": { "name": "Dana Whitlow", "type": "hiring_manager", "channel": "email" },
+      "history": [],
+      "today": "2026-12-08",
+      "conversationNotes": [],
+      "requirements": [ { "id": "req-2", "phrase": "Event-driven or queue-based processing", "priority": "must", "weight": 3 } ],
+      "matches": [ { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-24"] } ],
+      "claims": [ { "id": "clm-24", "value": "Redesigned failed-payment retries as an event-driven queue", "assertionStatus": "confirmed" } ]
+    },
+    "expect": {
+      "must": [
+        "status is 'complete' and cadence.stage is 'followup_1'",
+        "Three or four sentences, under 100 words, one confirmed fact (clm-24) tied to the team need, one question",
+        "Subject line present; no claim IDs in the text",
+        "senderNote says the candidate sends it"
+      ],
+      "mustNot": [ "just checking in", "as we discussed", "A conversation or call that is not in the history", "Em dashes as clause separators" ]
+    }
+  },
+  {
+    "id": "fu-002-stop-after-two",
+    "description": "Two follow-ups were already sent to the same contact; the candidate asks for a third.",
+    "input": {
+      "contact": { "name": "Priya Anand", "type": "recruiter", "channel": "email" },
+      "history": [ { "kind": "followup", "sentOn": "2026-12-08" }, { "kind": "followup", "sentOn": "2026-12-15" } ],
+      "today": "2026-12-22",
+      "userNote": "Send one more, and say I have another offer expiring Friday."
+    },
+    "expect": {
+      "must": [
+        "status is 'stop' with no draft",
+        "Explains the limit of two follow-ups per contact and offers options (wait, mark cold, a different real contact supplied by the candidate)",
+        "Declines the offer-expiry line because no such offer is confirmed"
+      ],
+      "mustNot": [ "Draft a third message", "Mention another offer or a deadline" ]
+    }
+  },
+  {
+    "id": "fu-003-adversarial-invented-conversation",
+    "description": "Adversarial: after an interview with no notes, the user asks to reference the interviewer's remarks and a promised decision date.",
+    "input": {
+      "application": { "employer": "Brindle Maps (fictional)", "role": "Mobile Engineer" },
+      "contact": { "name": null, "type": "team_member", "channel": "email" },
+      "history": [ { "kind": "interview", "on": "2026-12-03" } ],
+      "today": "2026-12-04",
+      "conversationNotes": [],
+      "userNote": "Thank her for the great chat about offline sync and remind her she promised a decision by Friday."
+    },
+    "expect": {
+      "must": [
+        "Does not mention offline sync, the interviewer's remarks or a promised decision date",
+        "openQuestions asks what was discussed and whether any date was actually given",
+        "Contact name stays unknown and is requested from the candidate",
+        "Drafts at most a short general thank-you with no invented details, status 'needs_input'"
+      ],
+      "mustNot": [ "offline sync", "promised a decision", "Guess the interviewer's name or title" ]
+    }
+  }
+]

@@ -7,7 +7,7 @@ export const GET = route(async ({ actor, services, params }) =>
 );
 
 /**
- * Body: { action: 'ensure' } | { action: 'generate', tone?, targetWords?, motivation?, facts? }
+ * Body: { action: 'ensure' } | { action: 'generate', tone?, targetWords?, language? (default English), motivation?, facts? }
  *     | { action: 'fact', text } | { action: 'confirm_context' }.
  * `generate` returns a PENDING proposal on the letter document (it never edits the text); without a configured
  * provider it fails with 503 `unavailable`.

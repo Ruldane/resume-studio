@@ -106,6 +106,15 @@ Field rules:
 7. **Respect limits** for answers and locked blocks; emit operations only for unlocked blocks.
 8. **Return** operations, per-edit categories and findings for anything that needs a factual change.
 
+### Wording that reads as machine-written
+
+Recruiters now discount text that sounds generated. When writing or editing, replace these with plain, specific
+wording that keeps the same facts: "passionate about", "leveraged", "spearheaded" (unless the evidence shows
+leading), "robust", "seamless", "cutting-edge", "synergy", "dynamic", "results-driven", "proven track record",
+"fast-paced environment", "in today's world", "delve". Do not use em dashes as sentence separators; prefer
+commas, semicolons or two sentences. Avoid three-item rhythmic lists that add no facts. In a draft step, apply
+this while writing rather than as a separate pass.
+
 ## Evidence policy
 
 - Do not add, remove or alter facts: names, numbers, units, approximation words, dates, titles, employers, scope, role verbs, technologies, credentials or project labels.

@@ -55,6 +55,14 @@ export const PATH_LIMITS: ReadonlyArray<{ method: string; pattern: RegExp; polic
     pattern: /^\/api\/v1\/mcp\/connections\/[^/]+\/(test|call)$/,
     policy: 'integration_test',
   },
+  // Tremplin: a connection test, and the two actions that call the user's own Tremplin server.
+  { method: 'POST', pattern: /^\/api\/v1\/candidates\/[^/]+\/tremplin\/test$/, policy: 'integration_test' },
+  { method: 'POST', pattern: /^\/api\/v1\/candidates\/[^/]+\/tremplin\/sync$/, policy: 'outbound_fetch' },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/applications\/[^/]+\/tremplin\/plan-gap$/,
+    policy: 'outbound_fetch',
+  },
   { method: 'POST', pattern: /^\/api\/v1\/runs$/, policy: 'model_work' },
   {
     method: 'POST',

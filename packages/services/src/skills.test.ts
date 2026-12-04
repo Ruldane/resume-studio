@@ -664,4 +664,46 @@ describe('A12 workflows', () => {
       .where(and(eq(skillVersions.workspaceId, workspaceId)));
     expect(check.length).toBeGreaterThan(0);
   });
+
+  it('wires the writing, keyword and editing skills into the strategy and draft steps', async () => {
+    const builtin = await svc.skills.list(actor, { origin: 'builtin' });
+    const slugOf = new Map(builtin.map((s) => [s.version?.id, s.slug]));
+    const v1 = (await svc.workflows.get(actor, workflowId)).versions.find((v) => v.version === 1)!;
+    const step = (id: string) =>
+      v1.nodes
+        .find((n) => n.id === id)!
+        .skillVersionIds.map((v) => slugOf.get(v))
+        .sort();
+    expect(step('strategy')).toEqual(
+      ['candidate-evidence-matcher', 'career-narrative-strategist', 'keyword-intelligence'].sort(),
+    );
+    expect(step('draft')).toEqual(
+      [
+        'achievement-optimizer',
+        'comprehensive-resume-writer',
+        'keyword-intelligence',
+        'professional-english-editor',
+      ].sort(),
+    );
+    expect(step('technical_review')).toEqual(['critical-resume-reviewer', 'senior-technical-recruiter']);
+    expect(step('completeness_review')).toEqual(['resume-completeness-auditor']);
+  });
+
+  it('upgrades an unedited default workflow whose pinned skills are stale, never an edited one', async () => {
+    // The active version (2) has an edited label: it is the user's and stays as is.
+    const edited = await svc.workflows.ensureDefaultWorkflow(workspaceId);
+    expect((await svc.workflows.get(actor, workflowId)).active?.id).toBe(edited.versionId);
+
+    // An unedited default from an earlier release: same steps, older or missing skill pins.
+    const v1 = (await svc.workflows.get(actor, workflowId)).versions.find((v) => v.version === 1)!;
+    const stale = v1.nodes.map((n) => ({ ...n, skillVersionIds: [] }));
+    const saved = await svc.workflows.saveVersion(actor, workflowId, { nodes: stale });
+    await svc.workflows.activate(actor, workflowId, saved.id);
+    const upgraded = await svc.workflows.ensureDefaultWorkflow(workspaceId);
+    expect(upgraded.versionId).not.toBe(saved.id);
+    const active = (await svc.workflows.get(actor, workflowId)).active!;
+    expect(active.nodes).toEqual(v1.nodes);
+    // Up to date now: nothing more to do.
+    expect((await svc.workflows.ensureDefaultWorkflow(workspaceId)).versionId).toBe(active.id);
+  });
 });

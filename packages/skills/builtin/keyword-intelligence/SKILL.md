@@ -86,6 +86,19 @@ never the number of clusters or the weight. `documentState` is present only when
 8. **Report document state** if text is provided: exact phrase match first, then accepted alias, then related term (`semantic`), else `absent`. Match whole words and terms; do not count substrings ("Java" inside "JavaScript" is not a match).
 9. **Return** with warnings for overly broad terms and ambiguous acronyms.
 
+### Guidance for the strategy and draft steps
+
+When this skill is loaded in a strategy or draft step, there is no separate cluster output: apply the
+clustering in your head and use it to place terms.
+
+- Pick the 15 to 20 job terms that matter most (must-haves first, then the most repeated nice-to-haves) and keep
+  only those the evidence grades `direct` or `partial`.
+- Place each supported must-have term in the summary or skills section and in the first or second bullet of
+  the role or project that proves it. Use the employer's exact phrase where the evidence fits it; an accepted alias
+  otherwise.
+- No term more than three times in the whole resume. Never add a term the evidence does not support, even when it
+  is a must-have; name the gap in the strategy risks instead.
+
 ## Evidence policy
 
 - Keyword state is wording, not competency. Never upgrade a match grade because a keyword is present.

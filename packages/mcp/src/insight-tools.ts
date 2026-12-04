@@ -29,6 +29,16 @@ export const INSIGHT_TOOLS = [
       services.applicationInsight.employerLedger(actor, a.candidateId, a.company),
   }),
   def({
+    name: 'get_application_results',
+    title: 'Read application results',
+    description:
+      'Results for one candidate, read from the application status history: applications sent, answers (any move to interviewing, offer or rejected after sending), interviews, offers, rejections, response, interview and offer rates (null when nothing was sent), median days to the first answer, the same counts by month sent and by career lens, and follow-ups due (still "applied" after 7 days: follow_up, 14 days: second_follow_up, 30 days: likely_closed). Counts only, no prediction.',
+    scope: 'jobs:read',
+    readOnly: true,
+    input: { candidateId: z.uuid() },
+    run: ({ actor, services }, a) => services.results.get(actor, a.candidateId),
+  }),
+  def({
     name: 'add_skill_for_requirement',
     title: 'Add a skill the candidate really has',
     description:

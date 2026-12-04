@@ -41,10 +41,13 @@ All example people, employers, schools and products in this pack are fictional a
 | resume-design-analyzer | design | P0 | Derive confidence-tagged design tokens from a source layout | design_suggestion |
 | resume-design-generator | design | P0 | Propose supported template and style options within safe ranges | design_suggestion |
 | cover-letter-strategist | application | P0 | Thesis and argument plan for a letter from role, research and confirmed motivation | letter_strategy |
-| cover-letter-writer | application | P0 | Tailored letter blocks with internal sources, 250–400 words by default | letter_draft, repair_proposal |
+| cover-letter-writer | application | P0 | Tailored letter blocks with internal sources, 250–400 words in 3–4 paragraphs by default | letter_draft, repair_proposal |
 | screening-question-classifier | application | P0 | Classify employer questions: type, options, limits, sensitivity, confirmation needs | question_classify |
 | application-answer-writer | application | P0 | Answer proposals within exact limits and options; sensitive facts need confirmation | answer_draft, repair_proposal |
 | application-consistency-auditor | review | P0 | Cross-check resume, letter and answers for contradictions and missing confirmations | consistency_review |
+| offer-triage | intelligence | P1 | Legitimacy signals, knock-out pre-scan and a reasoned 1–5 fit judgment with an apply gate and the two requirements to prove first | fit_review, application_advice |
+| interview-story-bank | application | P1 | 8–10 STAR story outlines from confirmed claims with time budgets and 2 min, 60 s and 15 s lengths; gaps asked, not invented | interview_prep |
+| follow-up-writer | application | P1 | Day 7 and day 14 follow-ups (max two per contact) by contact type, 3–4 sentences, one confirmed fact and one question | follow_up_draft |
 | professional-english-editor | writing | P0 | Precise, natural professional English without adding or changing facts | repair_proposal |
 | critical-resume-reviewer | review | P0 | Independent final review merging prior findings into a release recommendation | hr_review, technical_review |
 | skill-builder | meta | P1 | Generate a complete proposed skill package from a described expertise | skill_generate |

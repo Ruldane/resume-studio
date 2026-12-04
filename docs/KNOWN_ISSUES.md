@@ -17,6 +17,20 @@ Ordered by how likely they are to affect a real user. Security-specific open ite
   against a throwaway database. `docker compose --profile app up --build` as documented and the GitHub Actions workflow
   have not been executed end to end.
 
+- **Tremplin.** Verified live on 2026-12-02 through the UI against a local Tremplin: link, test connection (24 tools with a
+  scoped token), sync (6 proposed facts from 2 quizzes, 1 study session and 3 programmes; 251 CV-derived proofs skipped), posting
+  write and gap read. The plan call itself was refused live with `replan_open` because a replanning was already waiting in
+  Tremplin, so a successful `gap_plan_missing_skills` proposal has only been seen in tests. Tremplin plans only skills that its
+  own gap analysis lists as "to add" or "out of scope", under its own names: the gaps are matched to those names (case and
+  accents ignored), and when none match, Tremplin's own missing skills are sent instead and the message says so. While its
+  analysis is `pending` the answer is `gap_pending`: call it again after a minute. Tremplin refuses a mandatory requirement that
+  names no skill, so experience, degree or language lines are sent as non-mandatory text. Tremplin labels and skill names are
+  often French and are kept verbatim inside the proposed English claims (nothing is translated). A programme claim states
+  learning in progress and its wording includes the skill list, so a programme that gains skills proposes one more claim next to
+  the earlier one. Quiz rows are worded "Completed the Tremplin assessment ... with a score of N%" (no pass/fail is asserted, since
+  Tremplin's pass threshold is not part of the proof); review each proposed claim before confirming it. The posting language
+  sent to Tremplin is a small French/English guess, not a language detector.
+
 ## Product limits
 
 - **Profile and evidence duplicates.** The profile is mirrored into its own `manual_entry` source. A CV import that lists the

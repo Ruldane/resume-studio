@@ -24,6 +24,7 @@ export function LetterPanel({ applicationId, canWrite }: { applicationId: string
   const { data, error, loading, reload } = useApiData<LetterState>(`/applications/${applicationId}/letter`);
   const [tone, setTone] = useState<'direct' | 'warm' | 'formal' | 'concise'>('direct');
   const [words, setWords] = useState('');
+  const [language, setLanguage] = useState('English');
   const [motivation, setMotivation] = useState('');
   const [facts, setFacts] = useState('');
   const [fact, setFact] = useState('');
@@ -104,6 +105,7 @@ export function LetterPanel({ applicationId, canWrite }: { applicationId: string
                 {
                   action: 'generate',
                   tone,
+                  language,
                   ...(words ? { targetWords: Number(words) } : {}),
                   ...(motivation.trim() ? { motivation: motivation.trim() } : {}),
                   ...(facts.trim() ? { facts: facts.trim() } : {}),
@@ -112,7 +114,23 @@ export function LetterPanel({ applicationId, canWrite }: { applicationId: string
               );
             }}
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="label" htmlFor={`${uid}-lang`}>
+                  Language
+                </label>
+                <select
+                  id={`${uid}-lang`}
+                  className="field"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                >
+                  <option value="English">English</option>
+                  <option value="French">French</option>
+                  <option value="German">German</option>
+                  <option value="Spanish">Spanish</option>
+                </select>
+              </div>
               <div>
                 <label className="label" htmlFor={`${uid}-tone`}>
                   Tone

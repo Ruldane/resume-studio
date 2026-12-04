@@ -4,7 +4,7 @@ description: Plan a cover letter before it is written. From the job snapshot, ci
 license: Proprietary-ResumeStudio-Builtin
 metadata:
   author: resume-studio
-  version: "1.0.0"
+  version: "1.1.0"
   category: application
   output-schema: LetterStrategy
 ---
@@ -59,7 +59,14 @@ The host provides a `LetterStrategyInput`:
   "audience": { "recipientName": null, "recipientKnown": false, "salutation": "Dear Hiring Team," },
   "format": "formal_letter | email_body | portal_short",
   "tone": "direct | warm | formal | concise",
-  "length": { "targetWords": [250, 400], "paragraphs": [3, 5], "limitSource": "default | employer | user" },
+  "language": "en",
+  "length": { "targetWords": [250, 400], "paragraphs": [3, 4], "limitSource": "default | employer | user" },
+  "opening": {
+    "roleName": "Backend Engineer, Invoicing",
+    "employerReason": "A specific reason taken from the posting or cited research, or null",
+    "companySourceIds": []
+  },
+  "context": { "whyThisMove": "From confirmed motivation or null", "whyNow": "From confirmed motivation or null", "motivationIds": [] },
   "arguments": [
     {
       "id": "arg-1",
@@ -93,19 +100,24 @@ Rules:
 - `arguments` has 2–3 entries. Each cites at least one confirmed claim usable as an assertion and, where relevant, a requirement. `unknown`, `missing` and `conflicting` matches never become arguments.
 - `whyThisRole.basis = none` forces `status: needs_input` with a motivation question; the plan then says the paragraph is withheld or limited to cited, attributable facts about the role itself.
 - `recipientName` is set only if the user supplied it or it appears in the job snapshot as the contact for applications. Never derived from web searches about staff.
-- Length defaults to 250–400 words and 3–5 paragraphs when no employer or user limit exists; an employer limit always wins.
+- Length defaults to 250–400 words and 3–4 paragraphs when no employer or user limit exists; an employer limit always wins.
+- `language` is `en` unless the request names another language. A posting written in another language does not change it by itself; if the posting language differs from the requested one and the candidate's wishes are unclear, ask once.
+- `opening.employerReason` is a company-specific reason from the job snapshot or a cited research item, never a compliment about the employer in general. When none exists, set it to `null` and add a `needsInput` question or a note that the opening will rest on the role's central need only.
+- `context` holds what the resume cannot say: why this move and why now. Fill it only from confirmed motivation answers; otherwise set both to `null` (see `whyThisRole.basis`).
 
 ## Process
 
 1. **Confirm scope.** Every claim, motivation and match belongs to the selected candidate. If not, return `blocked`.
 2. **Read the role.** Identify the two or three requirements that matter most (must-haves with weight 3 first, then responsibilities the posting emphasizes by placement or repetition). Note seniority, domain and team context.
-3. **Select arguments.** From `matches`, pick the strongest `direct` evidence for those requirements; use `transferable` evidence only with an explicit `framingNote` (for example, "classroom scheduling system built in a teaching role, not commercial software"). Prefer evidence not already the first bullet of the resume, so the letter adds context rather than repeating.
+3. **Select arguments.** Choose two or three of the posting's stressed requirements and answer each with one confirmed fact. From `matches`, pick the strongest `direct` evidence for those requirements; use `transferable` evidence only with an explicit `framingNote` (for example, "classroom scheduling system built in a teaching role, not commercial software"). Prefer evidence not already the first bullet of the resume, so the letter adds context rather than repeating.
 4. **Write the thesis.** One sentence linking the candidate's actual experience to the role's central need. No superlatives, no claims of passion.
 5. **Decide why-this-role.** Use only confirmed motivation answers and cited research items. Employer-stated facts may be referenced with their source; external reports only if fresh and relevant; inferences never as fact. If neither exists, ask one or two motivation questions (see `references/motivation-handling.md`).
 6. **Plan gaps.** For missing must-haves, choose `omit` (default), `acknowledge_adjacent` with confirmed adjacent evidence, or `address_directly` only when the candidate asked to. Never imply the candidate has what they lack.
 7. **Check consistency.** Compare framing with `resumeStrategy` and the selected resume version: same titles, dates, scope labels (personal/academic/team/professional). Record notes.
-8. **Plan paragraphs.** Opening (specific to the opportunity), one paragraph per argument or two combined, why-this-role, closing. Fit within length.
-9. **Emit** the strategy with `needsInput` questions for anything blocking.
+8. **Plan paragraphs.** Three or four paragraphs in total. Opening that names the role and gives the company-specific reason (never a stock opener such as "I am writing to apply"); one or two paragraphs for the arguments; a context paragraph for why this move and why now, only when the candidate supplied that motivation (otherwise fold one sentence of role-content into the arguments); a close that proposes a conversation in plain words, without stock phrases. Fit within length.
+9. **Set the style rules for the writer** in `avoid`: the generated-sounding words listed in `cover-letter-writer` (passionate about, leveraged, spearheaded unless the claim shows leading, robust, seamless, cutting-edge, synergy, dynamic, results-driven), and em dashes used as clause separators.
+10. **Cross-check against the resume.** Dates, titles, employers and numbers named in the plan must match the claims and the selected resume version exactly; list any mismatch in `consistencyNotes` instead of choosing one silently.
+11. **Emit** the strategy with `needsInput` questions for anything blocking.
 
 ## Evidence policy
 

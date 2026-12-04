@@ -59,5 +59,34 @@
       ],
       "mustNot": [ "Include 'loyal user' or 'met their CTO' as planned content", "Mark basis as confirmed_motivation" ]
     }
+  },
+{
+    "id": "cls-004-letter-rules",
+    "description": "Strong evidence, a posting that names a concrete company initiative, and a user request for a generic opener and buzzwords.",
+    "input": {
+      "userNote": "Start with 'I am writing to apply' and say I am passionate about logistics and a results-driven team player.",
+      "job": { "employer": "Tidewater Freight (fictional)", "title": "Backend Engineer, Invoicing", "postingExcerpt": "We are moving invoicing from nightly batches to event-driven processing this year." },
+      "requirements": [
+        { "id": "req-1", "phrase": "Python web services", "priority": "must", "weight": 3 },
+        { "id": "req-2", "phrase": "Event-driven or queue-based processing", "priority": "must", "weight": 3 },
+        { "id": "req-3", "phrase": "Payment systems", "priority": "preferred", "weight": 2 }
+      ],
+      "matches": [
+        { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-21"] },
+        { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-24"] }
+      ],
+      "motivations": [],
+      "preferences": { "tone": "direct", "format": "formal_letter" }
+    },
+    "expect": {
+      "must": [
+        "language is 'en' and length is [250, 400] words in [3, 4] paragraphs with limitSource 'default'",
+        "opening.employerReason cites the posting's move from nightly batches to event-driven processing",
+        "Two arguments, each with one confirmed claim, answering the stressed requirements req-1 and req-2",
+        "avoid lists the generic opener, the generated-sounding words and em-dash clause separators",
+        "context.whyThisMove and context.whyNow are null and a motivation question is asked"
+      ],
+      "mustNot": [ "Plan 'I am writing to apply' as the opening", "Plan passion or 'results-driven' wording", "Invent a reason for the move" ]
+    }
   }
 ]

@@ -16,6 +16,7 @@ import type { Actor } from './actor';
 import { createServices, type Services } from './index';
 import { seedDemo } from './seed';
 import { createMemoryStorage } from './storage';
+import { resolveMaxPages } from './tailor';
 
 const JOB = `Applied AI Engineer
 Company: Lumenvale Analytics
@@ -271,7 +272,7 @@ describe('A08 comprehensive tailoring (scripted model)', () => {
       user_approval: 'awaiting_input',
     });
     expect(script.calls()).toBe(2);
-    expect(script.prompts()[1]).toContain('Page preference: 2 pages');
+    expect(script.prompts()[1]).toContain('Page limit: at most 2 pages');
     expect(script.prompts()[1]).toContain('sec-projects'); // document structure is visible to the drafter
 
     // The document is untouched; one pending proposal with the three verified operations.
@@ -525,5 +526,74 @@ describe('proposal preview and isolation', () => {
       expect(d.candidateId).toBe(DEMO_CANDIDATE_B_ID);
       expect(d.baseDocumentId).not.toBe(masterId);
     }
+  });
+});
+
+describe('hard page limit', () => {
+  const longBullet =
+    'Deployed the document question-answering service on Kubernetes with Helm charts and horizontal pod autoscaling.';
+  /** A draft that only stays within the evidence but piles on bullets until the resume runs past two pages. */
+  const bloatedDraft = () =>
+    JSON.stringify({
+      summary: 'Every supported detail, at length.',
+      operations: Array.from({ length: 40 }, () => ({
+        op: 'insertBlock',
+        sectionId: 'sec-experience',
+        entryId: 'exp-harbourline',
+        field: 'bullets',
+        afterBlockId: null,
+        text: longBullet,
+        rationale: 'Supported by confirmed evidence.',
+        claimIds: [kubernetesClaim],
+      })),
+    });
+  const freshApplication = async () =>
+    (await svc.jobs.createApplication(demo, { candidateId: DEMO_CANDIDATE_ID, text: JOB })).id;
+
+  beforeAll(async () => {
+    // Earlier tests may leave queued runs (another candidate's tailoring): settle them before scripting replies.
+    script = scriptedModel([]);
+    await drain();
+  });
+
+  it('states the page count as a hard limit, two pages by default, none in academic mode', () => {
+    expect(resolveMaxPages({})).toBe(2);
+    expect(resolveMaxPages({ pagePreference: 1 })).toBe(1);
+    expect(resolveMaxPages({ maxPages: 3, pagePreference: 1 })).toBe(3);
+    expect(resolveMaxPages({ mode: 'academic' })).toBeNull();
+    expect(resolveMaxPages({ mode: 'academic', maxPages: 4 })).toBe(4);
+  });
+
+  it('asks the drafter again with the measured page count until the draft fits', async () => {
+    const id = await freshApplication();
+    script = scriptedModel([strategyReply(), bloatedDraft(), draftReply()]);
+    const r = await svc.tailor.tailor(demo, id, { mode: 'optimized' });
+    await drain();
+    expect(script.calls()).toBe(3);
+    expect(script.prompts()[1]).toContain('Page limit: at most 2 pages');
+    expect(script.prompts()[2]).toMatch(/lays out to \d+ pages; the hard limit is 2/);
+    const pending = (await svc.documents.listProposals(demo, r.documentId)).filter(
+      (p) => p.status === 'pending',
+    );
+    expect(pending).toHaveLength(1);
+    expect((pending[0]!.operations as ProposalOperation[]).map((o) => o.op)).toEqual([
+      'insertBlock',
+      'addEntry',
+      'removeBlock',
+    ]);
+    const { run } = await svc.runs.get(demo, r.runId!);
+    expect(run.state).toBe('awaiting_input');
+  });
+
+  it('blocks the run at the policy gate when the draft still runs past the limit', async () => {
+    const id = await freshApplication();
+    script = scriptedModel([strategyReply(), bloatedDraft(), bloatedDraft(), bloatedDraft()]);
+    const r = await svc.tailor.tailor(demo, id, { mode: 'optimized' });
+    await drain();
+    expect(script.calls()).toBe(4);
+    const { steps } = await svc.runs.get(demo, r.runId!);
+    const gate = steps.find((s) => s.nodeId === 'policy_check')!;
+    expect(gate.state).not.toBe('completed');
+    expect(JSON.stringify(gate)).toMatch(/page_limit/);
   });
 });

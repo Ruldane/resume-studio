@@ -518,6 +518,31 @@ async function loadScopedDocument(ctx: ToolContext, requested?: string) {
   return doc;
 }
 
+/**
+ * Claims that tell what the candidate did come before bare skill tags, so a capped read or prompt keeps
+ * roles, duties, projects and degrees first. The sort is stable within each rank.
+ */
+const PREDICATE_RANK: Record<string, number> = {
+  held_title: 0,
+  employed_at: 0,
+  responsible_for: 1,
+  achieved: 1,
+  worked_on_project: 1,
+  earned_degree: 2,
+  holds_certification: 2,
+  speaks_language: 3,
+  contact_detail: 3,
+  used_skill: 4,
+};
+
+export function rankClaims<T extends { predicate: string }>(claims: readonly T[]): T[] {
+  const rank = (c: T) => PREDICATE_RANK[c.predicate] ?? 3;
+  return claims
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
 /** Keeps each tool strongly typed at its definition while the registry stores them uniformly. */
 function defineTool<A, R>(tool: BrokerTool<A, R>): BrokerTool {
   return tool as unknown as BrokerTool;
@@ -528,9 +553,9 @@ export const HOST_TOOLS: ReadonlyArray<BrokerTool> = [
     name: 'read_candidate_claims',
     description: 'Confirmed evidence claims of the run candidate.',
     permission: 'candidate:read',
-    args: z.object({ limit: z.number().int().min(1).max(300).default(200) }).strict(),
+    args: z.object({ limit: z.number().int().min(1).max(2_000).default(1_000) }).strict(),
     run: async (ctx, args: { limit: number }) =>
-      (await ctx.data.listConfirmedClaims(ctx.actor, ctx.candidateId)).slice(0, args.limit),
+      rankClaims(await ctx.data.listConfirmedClaims(ctx.actor, ctx.candidateId)).slice(0, args.limit),
     summarize: (r: ClaimLite[]) => ({ claims: r.length }),
   }),
   defineTool({

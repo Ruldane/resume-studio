@@ -1,0 +1,19 @@
+{
+  "id": "offer-triage",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P1",
+  "operations": ["fit_review", "application_advice"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "should I apply to this job",
+    "is this posting worth applying to",
+    "is this job offer legitimate",
+    "does this role fit me",
+    "triage this offer",
+    "what should my resume prove first"
+  ],
+  "mandatory": false,
+  "inputSchema": "OfferTriageInput",
+  "outputSchema": "OfferTriageReport"
+}

@@ -321,7 +321,7 @@ describe('repository, commits and confirmation', () => {
       await rejectsWith(s.proofProjects.confirmEvidence(actor, proj.id), 'policy_blocked');
     }
     repoMode = 'ok';
-  });
+  }, 30_000); // three fresh databases, each seeded with the built-in skills
 
   it('confirming is an approval: a token needs the approve scope', async () => {
     repoMode = 'ok';

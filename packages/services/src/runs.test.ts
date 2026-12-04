@@ -932,6 +932,37 @@ describe('tool broker', () => {
     );
   });
 
+  it('read_candidate_claims returns every claim of a large profile, substantive ones first', async () => {
+    const skills = Array.from({ length: 300 }, (_, i) => ({
+      id: `s${i}`,
+      entityLabel: 'A skill',
+      predicate: 'used_skill',
+      valueText: `Skill ${i}`,
+    }));
+    const roles = Array.from({ length: 100 }, (_, i) => ({
+      id: `r${i}`,
+      entityLabel: 'Z role',
+      predicate: 'responsible_for',
+      valueText: `Duty ${i}`,
+    }));
+    const big = createToolBroker({
+      ctx: {
+        actor: demo,
+        runId: crypto.randomUUID(),
+        candidateId: DEMO_CANDIDATE_ID,
+        data: { ...fakeData, listConfirmedClaims: async () => [...skills, ...roles] },
+      },
+      permissions: new Set(['candidate:read']),
+      maxCalls: 5,
+      usedCalls: 0,
+      emit: () => {},
+    });
+    const got = await big.call<Array<{ predicate: string }>>('read_candidate_claims');
+    expect(got).toHaveLength(400);
+    expect(got[0]?.predicate).toBe('responsible_for');
+    expect(got.at(-1)?.predicate).toBe('used_skill');
+  });
+
   it('validates arguments and enforces the call budget', async () => {
     const b = mk(['candidate:read']);
     await denied(b.call('read_candidate_claims', { limit: 99999 }), 'invalid_args');
@@ -1019,6 +1050,53 @@ describe('plan and prompt helpers', () => {
     expect(evaluateCondition({ path: 'steps.a.score', op: 'in', value: [1, 7] }, scope)).toBe(true);
     expect(evaluateCondition({ path: '__proto__.polluted', op: 'exists' }, scope)).toBe(false);
     expect(evaluateCondition({ path: 'constructor.name', op: 'exists' }, scope)).toBe(false);
+  });
+
+  it('delivers the full instructions of six built-in-sized skills to a step', () => {
+    const contract = {
+      operation: 'resume_draft',
+      version: '1',
+      title: 'Draft',
+      instructions: 'Draft.',
+    };
+    const skills = Array.from({ length: 6 }, (_, i) => ({
+      versionId: `abcdef1${i}-0000`,
+      name: `skill-${i}`,
+      instructions: `Rule ${i}.\n`.repeat(1300),
+      references: [{ path: 'references/r.md', text: 'Ref.\n'.repeat(900) }],
+    }));
+    const p = assemblePrompt({ contract, request: 'Tailor.', skills });
+    expect(p.skills).toHaveLength(6);
+    expect(p.skills.every((s) => !s.truncated)).toBe(true);
+    for (let i = 0; i < 6; i++) expect(p.system).toContain(`<skill-guidance name="skill-${i}"`);
+  });
+
+  it('keeps a long confirmed claim whole in the prompt', () => {
+    const valueText = `ISA Back Office: ${'designed and implemented the backend; '.repeat(25)}end-of-claim`;
+    const p = assemblePrompt({
+      contract: { operation: 'resume_draft', version: '1', title: 'Draft', instructions: 'Draft.' },
+      request: 'Tailor.',
+      skills: [],
+      claims: [{ id: 'c1', entityLabel: 'Co', predicate: 'responsible_for', valueText }],
+    });
+    expect(valueText.length).toBeGreaterThan(900);
+    expect(p.prompt).toContain('end-of-claim');
+  });
+
+  it('puts every confirmed claim of a 400-claim profile in the prompt', () => {
+    const claims = Array.from({ length: 400 }, (_, i) => ({
+      id: `c${i}`,
+      entityLabel: 'Co',
+      predicate: 'used_skill',
+      valueText: `skill-${i}-end`,
+    }));
+    const p = assemblePrompt({
+      contract: { operation: 'resume_draft', version: '1', title: 'Draft', instructions: 'Draft.' },
+      request: 'Tailor.',
+      skills: [],
+      claims,
+    });
+    expect(p.prompt).toContain('skill-399-end');
   });
 
   it('keeps injected instructions inside untrusted blocks and out of the system prompt', () => {

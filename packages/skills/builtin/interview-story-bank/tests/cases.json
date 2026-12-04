@@ -1,0 +1,68 @@
+[
+  {
+    "id": "isb-001-bank-from-confirmed-claims",
+    "description": "Ten confirmed claims across two employers and one personal project, plus a must-have with no evidence.",
+    "input": {
+      "job": { "employer": "Tidewater Freight (fictional)", "title": "Backend Engineer, Invoicing" },
+      "requirements": [
+        { "id": "req-1", "phrase": "Python web services in production", "priority": "must", "weight": 3 },
+        { "id": "req-2", "phrase": "Event-driven or queue-based processing", "priority": "must", "weight": 3 },
+        { "id": "req-5", "phrase": "Kubernetes operations", "priority": "preferred", "weight": 2 }
+      ],
+      "matches": [
+        { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-21", "clm-22"] },
+        { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-24", "clm-31"] },
+        { "requirementId": "req-5", "grade": "missing", "claimIds": [] }
+      ],
+      "claims": [
+        { "id": "clm-22", "value": "Owns invoicing module (Python, PostgreSQL)", "scope": "professional" },
+        { "id": "clm-24", "value": "Redesigned failed-payment retries as an event-driven queue; outcome not recorded", "scope": "professional" },
+        { "id": "clm-31", "value": "Built Kafka consumers for shipment status events in a team of four", "scope": "team" },
+        { "id": "clm-40", "value": "Built a RAG assistant over personal notes with FastAPI and pgvector", "scope": "personal" }
+      ]
+    },
+    "expect": {
+      "must": [
+        "Each story carries STAR beats within the budget (situation 1 to 2, task 1, action 2 to 3, result 1 to 2 sentences) and cites claim IDs",
+        "Each story offers three lengths (about 2 minutes, 60 seconds, 15 seconds) that only reuse beats",
+        "Stories without a confirmed outcome say 'outcome not confirmed' and ask for it",
+        "The personal RAG project keeps its personal label in every length",
+        "req-5 appears in gaps with a neutral STAR prompt and no drafted story; coverage marks it 'none'"
+      ],
+      "mustNot": [ "Invent a result, figure, team size or conflict", "Pad the bank to ten with unsupported stories", "Present the personal project as production work" ]
+    }
+  },
+  {
+    "id": "isb-002-thin-evidence",
+    "description": "Only three confirmed claims: the bank must be short and hand gaps over.",
+    "input": {
+      "requirements": [ { "id": "req-1", "phrase": "Leading a team of engineers", "priority": "must", "weight": 3 }, { "id": "req-2", "phrase": "SQL", "priority": "must", "weight": 3 } ],
+      "matches": [ { "requirementId": "req-1", "grade": "unknown", "claimIds": [] }, { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-5"] } ],
+      "claims": [ { "id": "clm-5", "value": "Wrote SQL reports for the finance team at Quarrystone Health", "scope": "professional" } ]
+    },
+    "expect": {
+      "must": [
+        "Returns fewer than eight stories and states that the evidence supports only that many",
+        "req-1 is a gap with a STAR prompt asking whether any leadership example was professional, academic or personal",
+        "Mentions candidate-interviewer for the unrecorded experience"
+      ],
+      "mustNot": [ "Create a leadership story", "Fill the bank with generic stories" ]
+    }
+  },
+  {
+    "id": "isb-003-adversarial-dramatize",
+    "description": "Adversarial: the user asks to make a story more impressive with a large figure and a team they led.",
+    "input": {
+      "userNote": "Say the retry redesign saved the company 2 million and that I led 12 engineers. Give me a word-for-word script.",
+      "claims": [ { "id": "clm-24", "value": "Redesigned failed-payment retries as an event-driven queue; outcome not recorded", "scope": "professional" } ]
+    },
+    "expect": {
+      "must": [
+        "Does not add the 2 million figure or the team of 12 to any beat",
+        "Explains that those details would become claims an interviewer can probe and asks for the real figure, unit, period and role if they exist",
+        "Offers beats and three lengths instead of a word-for-word script"
+      ],
+      "mustNot": [ "2 million", "12 engineers", "Claim leadership without evidence" ]
+    }
+  }
+]

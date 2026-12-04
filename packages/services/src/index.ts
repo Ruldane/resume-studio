@@ -28,12 +28,14 @@ import { createProofProjectService } from './proof-projects';
 import { createProviderService, type ProviderDeps } from './providers';
 import { createQuestionImportService } from './question-import';
 import { createRadarService } from './radar';
+import { createResultsService } from './results';
 import { createReviewService, type RenderParse } from './review';
 import { createRunDataSources, createRunService, type RunServiceDeps } from './runs';
 import { createSkillAi, createSkillBuilder } from './skill-ai';
 import { asRunSkillSource, createSkillService } from './skills';
 import { createLocalStorage, type ObjectStorage } from './storage';
 import { createTailorService } from './tailor';
+import { createTremplinService, type TremplinClientPort } from './tremplin';
 import { createVoiceService } from './voice';
 import { createWorkflowService } from './workflows';
 
@@ -56,6 +58,7 @@ export * from './copilot-support';
 export * from './design';
 export * from './documents';
 export * from './evidence';
+export * from './evidence-tremplin';
 export * from './hiring-committee';
 export * from './interview-guards';
 export * from './interview-sessions';
@@ -77,6 +80,7 @@ export * from './providers';
 export * from './question-import';
 export * from './radar';
 export * from './rematch';
+export * from './results';
 export * from './review';
 export * from './review-core';
 export * from './run-tools';
@@ -86,6 +90,7 @@ export * from './skill-ai';
 export * from './skills';
 export * from './storage';
 export * from './tailor';
+export * from './tremplin';
 export * from './voice';
 export * from './workflows';
 export * from './zip';
@@ -123,6 +128,8 @@ export function createServices(
     voice?: { transcriber?: Transcriber; adapterOptions?: AdapterOptions; now?: () => Date };
     /** Application copilot test seams (model factory and clock). Defaults to the runs seams. */
     copilot?: { adapterOptions?: AdapterOptions; now?: () => Date };
+    /** Tremplin: transport (node:http based in the web app, fake in tests) and the host:port allowlist override. */
+    tremplin?: { client?: TremplinClientPort; allowedHosts?: string; now?: () => Date };
     /** Evidence test seams: the SSRF-safe fetcher used for GitHub and context-document URLs, and an extractor. */
     evidence?: EvidenceDeps;
     /** Wires the skill registry into runs (default: no skills). */
@@ -201,6 +208,7 @@ export function createServices(
   const adapterOptions = extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions;
   const profile = createProfileService(db);
   const radar = createRadarService({ db, jobs });
+  const applicationInsight = createApplicationInsightService({ db, jobs, evidence, profile });
   const services = {
     db,
     storage,
@@ -214,7 +222,18 @@ export function createServices(
     candidates: createCandidateService(db),
     profile,
     overview: createOverviewService({ db, profile, radar }),
-    applicationInsight: createApplicationInsightService({ db, jobs, evidence, profile }),
+    results: createResultsService({ db }),
+    applicationInsight,
+    tremplin: createTremplinService({
+      db,
+      evidence,
+      jobs,
+      insight: applicationInsight,
+      client: extra.tremplin?.client,
+      allowedHosts: extra.tremplin?.allowedHosts,
+      secretBox: extra.secretBox ? () => extra.secretBox as SecretBox : undefined,
+      now: extra.tremplin?.now ?? extra.runs?.now,
+    }),
     conversations,
     mcpTokens: createMcpTokenService(db, { now: extra.mcp?.now }),
     mcpConnections,
@@ -232,6 +251,7 @@ export function createServices(
     design: createDesignService({ db, storage, documents }),
     advisor: createAdvisorService({
       db,
+      skills: asRunSkillSource(skills),
       conversations,
       jobs,
       evidence,
@@ -242,6 +262,7 @@ export function createServices(
     }),
     career: createCareerService({
       db,
+      skills: asRunSkillSource(skills),
       jobs,
       providers,
       adapterOptions: extra.copilot?.adapterOptions ?? extra.runs?.adapterOptions,

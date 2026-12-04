@@ -7,6 +7,7 @@ import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
 import { type Finding, FindingList, StateStamp, useApiData } from './common';
 import { PacketExtras } from './packet-extras';
+import { SentRecord } from './sent-record';
 import type { PacketState, TrackerState } from './types';
 
 const KIND_LABEL = { resume: 'Resume', letter: 'Cover letter', answer: 'Answer' } as const;
@@ -259,6 +260,8 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
             <p className="mt-1 text-sm text-muted">Loading…</p>
           )}
         </div>
+
+        {t && <SentRecord submissions={t.submissions} />}
 
         <div className="sheet p-4 sm:p-5">
           <p className="eyebrow">Built packets</p>

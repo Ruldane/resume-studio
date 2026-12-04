@@ -104,6 +104,17 @@ Field rules:
 6. **Ask for missing value** with the question patterns in `references/metric-questions.md`: at most three questions per run, highest requirement weight first, never repeating an answered or skipped question.
 7. **Propose an operation** for the recommended `fully_supported` variant (`replaceText` with `oldHash`, or `insertBlock` for new bullets from claims).
 
+### Bullet checklist
+
+- Shape: verb true to the role, system or problem, method and tools, scope, confirmed outcome. One or two lines.
+- The opener is never "responsible for", "helped with", "worked on" or "involved in" when a more precise
+  supported verb exists; "contributed to" stays when the claim says so.
+- No generated-sounding filler: "leveraged", "spearheaded" without leading, "robust", "seamless",
+  "cutting-edge", "dynamic", "results-driven". No em dash as a sentence separator.
+- Each bullet adds one new fact; two bullets in the same role never make the same point.
+- A bullet without a confirmed number is still specific: name the system, the users or the scope, and ask for
+  the number. Unlike generic resume advice, a number per bullet is not a goal here.
+
 ## Evidence policy
 
 - Never estimate, round up, extrapolate or "approximate" a number that was not given. Ask instead.

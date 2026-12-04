@@ -61,6 +61,36 @@ function truncateAtLine(text: string, limit: number): { text: string; truncated:
   return { text: `${head}\n[truncated: ${text.length - head.length} characters omitted]`, truncated: true };
 }
 
+/** Margin per truncated block for the "[truncated: N characters omitted]" marker. */
+const MARKER_CHARS = 48;
+
+/**
+ * Splits `available` characters between wishes: each gets at most what it wants, and what a small wish
+ * leaves unused goes to the larger ones (water-filling).
+ */
+function fairShares(wants: readonly number[], available: number): number[] {
+  const out = wants.map(() => 0);
+  let left = Math.max(0, available);
+  let open = wants.map((_, i) => i).filter((i) => (wants[i] ?? 0) > 0);
+  while (open.length > 0) {
+    const share = Math.floor(left / open.length);
+    if (share === 0) break;
+    for (const i of open) {
+      const give = Math.min(share, (wants[i] ?? 0) - (out[i] ?? 0));
+      out[i] = (out[i] ?? 0) + give;
+      left -= give;
+    }
+    open = open.filter((i) => (out[i] ?? 0) < (wants[i] ?? 0));
+  }
+  return out;
+}
+
+/**
+ * Every selected skill first gets a fair share of the budget for its instructions, so a long first skill
+ * (often the mandatory gate with its references) can no longer crowd out the step's own skills. References
+ * are added afterwards, in order, with what is left. A skill is omitted only when its share would fall
+ * below a useful minimum; the latest-ranked skills go first.
+ */
 export function assembleSkillContext(
   selected: readonly AssemblySkill[],
   options: AssemblyOptions,
@@ -68,49 +98,78 @@ export function assembleSkillContext(
   const budget = Math.max(0, Math.floor(options.maxTokensApprox * 4));
   const maxInstructionChars = options.maxInstructionChars ?? 24_000;
   const maxReferenceChars = options.maxReferenceChars ?? 8_000;
-  const parts: string[] = [SKILL_HOST_LINE];
-  let used = SKILL_HOST_LINE.length;
-  const blocks: AssembledBlock[] = [];
-  const omittedSkills: string[] = [];
-  let truncated = false;
+  const overheadOf = (s: AssemblySkill) => skillGuidanceBlock(s.name, s.version, '').length + 2;
 
-  for (const skill of selected) {
-    const overhead = skillGuidanceBlock(skill.name, skill.version, '').length + 2;
-    const remaining = budget - used - overhead;
-    if (remaining < MIN_USEFUL_CHARS) {
-      omittedSkills.push(skill.name);
-      truncated = true;
-      continue;
+  let kept = [...selected];
+  const omittedSkills: string[] = [];
+  let shares: number[] = [];
+  for (;;) {
+    const available = budget - SKILL_HOST_LINE.length - kept.reduce((n, s) => n + overheadOf(s), 0);
+    const wants = kept.map((s) => {
+      const len = s.instructions.length;
+      return len <= maxInstructionChars ? len : maxInstructionChars + MARKER_CHARS;
+    });
+    shares = fairShares(wants, available);
+    let tooSmall = -1;
+    for (let i = kept.length - 1; i >= 0; i--) {
+      if ((shares[i] ?? 0) < Math.min(MIN_USEFUL_CHARS + MARKER_CHARS, kept[i]!.instructions.length)) {
+        tooSmall = i;
+        break;
+      }
     }
-    const capped = truncateAtLine(skill.instructions, Math.min(maxInstructionChars, remaining));
-    let body = capped.text;
-    const block: AssembledBlock = {
+    if (tooSmall === -1) break;
+    omittedSkills.unshift(kept[tooSmall]!.name);
+    kept = kept.filter((_, i) => i !== tooSmall);
+  }
+
+  let truncated = omittedSkills.length > 0;
+  const bodies: string[] = [];
+  const blocks: AssembledBlock[] = [];
+  let used = SKILL_HOST_LINE.length;
+  kept.forEach((skill, i) => {
+    const share = shares[i] ?? 0;
+    const limit =
+      skill.instructions.length <= share
+        ? share
+        : Math.max(0, Math.min(maxInstructionChars, share - MARKER_CHARS));
+    const capped = truncateAtLine(skill.instructions, limit);
+    if (capped.truncated) truncated = true;
+    bodies.push(capped.text);
+    blocks.push({
       name: skill.name,
       version: skill.version,
       instructionChars: capped.text.length,
       truncated: capped.truncated,
       includedReferences: [],
       omittedReferences: [],
-    };
-    if (capped.truncated) truncated = true;
+    });
+    used += overheadOf(skill) + capped.text.length;
+  });
+
+  // References, in skill order, with whatever the instructions left.
+  kept.forEach((skill, i) => {
+    const block = blocks[i]!;
     for (const ref of skill.references ?? []) {
-      const room = budget - used - overhead - body.length - 2;
-      const wrappedOverhead = untrustedBlock(`reference ${ref.path.replaceAll('/', '.')}`, '').length;
-      if (room - wrappedOverhead < MIN_USEFUL_CHARS) {
+      const label = `reference ${ref.path.replaceAll('/', '.')}`;
+      const room = budget - used - untrustedBlock(label, '').length - 2;
+      if (room < MIN_USEFUL_CHARS) {
         block.omittedReferences.push(ref.path);
         truncated = true;
         continue;
       }
-      const refText = truncateAtLine(ref.text, Math.min(maxReferenceChars, room - wrappedOverhead));
+      const refText = truncateAtLine(ref.text, Math.min(maxReferenceChars, room - MARKER_CHARS));
       if (refText.truncated) truncated = true;
-      body += `\n\n${untrustedBlock(`reference ${ref.path.replaceAll('/', '.')}`, refText.text)}`;
+      const wrapped = `\n\n${untrustedBlock(label, refText.text)}`;
+      bodies[i] += wrapped;
+      used += wrapped.length;
       block.includedReferences.push(ref.path);
     }
-    const wrapped = skillGuidanceBlock(skill.name, skill.version, body);
-    parts.push(wrapped);
-    used += wrapped.length + 2;
-    blocks.push(block);
-  }
+  });
+
+  const parts = [
+    SKILL_HOST_LINE,
+    ...kept.map((s, i) => skillGuidanceBlock(s.name, s.version, bodies[i] ?? '')),
+  ];
   const text = parts.join('\n\n');
   return { text, blocks, omittedSkills, truncated, approxTokens: Math.ceil(text.length / 4) };
 }

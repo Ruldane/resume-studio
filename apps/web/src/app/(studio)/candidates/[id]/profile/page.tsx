@@ -8,6 +8,7 @@ import { ContextDocuments } from '@/ui/profile/context-documents';
 import { isEmptyProfile, ProfileReadView } from '@/ui/profile/profile-read';
 import { ProofProjectsPanel } from '@/ui/proof/proof-projects';
 import { Crumbs } from '@/ui/shell/shell';
+import { TremplinProfileSync } from '@/ui/tremplin/profile-sync';
 import { ProfileEditor, type ProfileViewData } from './profile-editor';
 
 export const metadata: Metadata = { title: 'Profile' };
@@ -93,6 +94,7 @@ export default async function CandidateProfilePage({
       {/* Wave 2: material beyond the CV, and plans that turn a gap into real proof. */}
       <div className="mt-8 space-y-8">
         <ContextDocuments candidateId={id} canWrite={canWrite} />
+        <TremplinProfileSync candidateId={id} canWrite={canWrite} />
         <ProofProjectsPanel candidateId={id} canWrite={canWrite} />
       </div>
     </div>

@@ -71,6 +71,20 @@
       "when": 1796109694263,
       "tag": "0009_premium_ezekiel",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796184651725,
+      "tag": "0010_optimal_luminals",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796365254912,
+      "tag": "0011_application_submissions",
+      "breakpoints": true
     }
   ]
 }

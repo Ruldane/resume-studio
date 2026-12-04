@@ -317,6 +317,9 @@ describe('cover letter (A17)', () => {
     const result = await svc.copilot.letter.generate(demo, appId, { tone: 'direct' });
     expect(script.calls()).toBe(2);
     expect(script.prompts()[0]).toMatch(/Lumenvale/);
+    // English unless another language is asked for, in both the strategy and the draft.
+    expect(script.prompts()[0]).toContain('Language: write the letter in English.');
+    expect(script.prompts()[1]).toContain('Language: write the letter in English.');
     expect(result.findings).toEqual([]);
     expect(result.openQuestions).toContain('Why does the Lumenvale team interest you?');
     // the draft body is untouched; the text is a pending proposal
@@ -359,7 +362,8 @@ describe('cover letter (A17)', () => {
         openQuestions: [],
       }),
     ]);
-    const r = await svc.copilot.letter.generate(demo, appId, { tone: 'warm' });
+    const r = await svc.copilot.letter.generate(demo, appId, { tone: 'warm', language: 'French' });
+    expect(script.prompts()[1]).toContain('Language: write the letter in French.');
     const codes = r.findings.map((f) => f.code);
     expect(codes).toContain('ungrounded_number');
     expect(codes).toContain('ungrounded_name');
@@ -494,6 +498,26 @@ describe('stale artifacts, consistency and packet (A19, A25)', () => {
     expect(applied.history.map((h) => h.status)).toEqual(
       expect.arrayContaining(['saved', 'ready', 'applied']),
     );
+
+    // What was sent is frozen at that moment: the resume, the letter and the answers, as text.
+    expect(applied.submissions).toHaveLength(1);
+    const sent = applied.submissions[0]!;
+    expect(sent.submittedAt).toBe(applied.appliedAt);
+    expect(sent.resume?.text.length).toBeGreaterThan(200);
+    expect(sent.letter?.text).toContain('40,000 shipping contracts');
+    expect(sent.answers.length).toBeGreaterThan(0);
+    expect(sent.answers[0]).toEqual({ question: expect.any(String), answer: expect.any(String) });
+    // Later edits leave the record untouched.
+    const letterDoc = await svc.documents.get(demo, letterId);
+    const edited = structuredClone(letterDoc.content) as { body: Array<{ text: string }> };
+    edited.body[0]!.text = 'Rewritten after sending.';
+    await svc.documents.saveDraft(demo, letterId, {
+      content: edited as never,
+      revision: letterDoc.draftRevision,
+    });
+    const again = await svc.copilot.tracker.get(demo, appId);
+    expect(again.submissions[0]?.letter?.text).toContain('40,000 shipping contracts');
+    expect(again.submissions[0]?.letter?.text).not.toContain('Rewritten after sending.');
   }, 120_000);
 
   it('another candidate scope cannot read, build or download this application packet', async () => {
@@ -502,6 +526,8 @@ describe('stale artifacts, consistency and packet (A19, A25)', () => {
     const [p] = await svc.copilot.packet.list(demo, appId);
     await rejectsWith(svc.copilot.packet.download(bActor, p!.id), 'not_found');
     await rejectsWith(svc.copilot.letter.generate(bActor, appId, {}), 'not_found');
+    // The record of what was sent stays with its candidate.
+    await rejectsWith(svc.copilot.tracker.get(bActor, appId), 'not_found');
   });
 });
 

@@ -223,7 +223,7 @@ describe('assembleSkillContext', () => {
     expect(r.text.match(/<\/skill-guidance>/g)).toHaveLength(1);
   });
 
-  it('truncates at the budget, omits skills that do not fit and reports it', () => {
+  it('shares a tight budget between skills instead of letting the first one take it all', () => {
     const long = Array.from({ length: 400 }, (_, i) => `Line ${i} of detailed guidance.`).join('\n');
     const r = assembleSkillContext(
       [
@@ -238,10 +238,47 @@ describe('assembleSkillContext', () => {
       { maxTokensApprox: 1000 },
     );
     expect(r.truncated).toBe(true);
-    expect(r.blocks[0]?.truncated).toBe(true);
+    expect(r.omittedSkills).toEqual([]);
+    expect(r.blocks.map((b) => [b.name, b.truncated])).toEqual([
+      ['first', true],
+      ['second', true],
+    ]);
     expect(r.blocks[0]?.omittedReferences).toEqual(['references/r.md']);
-    expect(r.omittedSkills).toEqual(['second']);
+    const [a, b] = r.blocks;
+    expect(Math.abs((a?.instructionChars ?? 0) - (b?.instructionChars ?? 0))).toBeLessThan(200);
     expect(r.text).toMatch(/\[truncated: \d+ characters omitted\]/);
     expect(r.text.length).toBeLessThanOrEqual(1000 * 4 + 50);
+  });
+
+  it('gives every skill its full instructions before any reference', () => {
+    const big = 'Reference line.\n'.repeat(600);
+    const r = assembleSkillContext(
+      [
+        {
+          name: 'mandatory-gate',
+          version: '1',
+          instructions: 'Gate rules.\n'.repeat(100),
+          references: [{ path: 'references/rules.md', text: big }],
+        },
+        { name: 'writer', version: '1', instructions: 'Writer rules.\n'.repeat(150) },
+        { name: 'optimizer', version: '1', instructions: 'Optimizer rules.\n'.repeat(150) },
+      ],
+      { maxTokensApprox: 2500 },
+    );
+    expect(r.omittedSkills).toEqual([]);
+    expect(r.blocks.map((b) => b.truncated)).toEqual([false, false, false]);
+    expect(r.text).toContain('Writer rules.');
+    expect(r.text).toContain('Optimizer rules.');
+    expect(r.text.length).toBeLessThanOrEqual(2500 * 4 + 50);
+  });
+
+  it('omits a skill only when its share would be too small to be useful, and reports it', () => {
+    const long = 'Detailed guidance line.\n'.repeat(400);
+    const skills = Array.from({ length: 6 }, (_, i) => ({ name: `s${i}`, version: '1', instructions: long }));
+    const r = assembleSkillContext(skills, { maxTokensApprox: 500 });
+    expect(r.omittedSkills.length).toBeGreaterThan(0);
+    expect(r.blocks.length + r.omittedSkills.length).toBe(6);
+    expect(r.blocks.every((b) => b.instructionChars >= 100)).toBe(true);
+    expect(r.blocks[0]?.name).toBe('s0');
   });
 });

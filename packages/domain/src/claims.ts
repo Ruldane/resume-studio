@@ -55,6 +55,8 @@ export const SourceKind = z.enum([
   'spoken_interview',
   /** A course page, certificate, talk, article or other document added on the profile ("Documents & context"). */
   'context_document',
+  /** The candidate's own Tremplin learning record (quizzes, study sessions, programmes). */
+  'tremplin_learning',
   'manual_entry',
 ]);
 export type SourceKind = z.infer<typeof SourceKind>;

@@ -4,7 +4,7 @@ description: Interpret the renderer's actual parser report for an exported resum
 license: Proprietary-ResumeStudio-Builtin
 metadata:
   author: resume-studio
-  version: "1.0.0"
+  version: "1.1.0"
   category: review
   output-schema: AtsAuditReport
 ---
@@ -97,7 +97,8 @@ The host provides an `AtsAuditInput`:
 Rules:
 
 - `parserVerdict` copies the renderer's verdict. The skill may explain it but never overrides it.
-- `category`: `token_recall | critical_field_missing | reading_order | layout_clipping | small_text | multi_column | table_or_graphic | header_footer_content | unusual_heading | keyword_gap_supported | keyword_not_eligible | hidden_text_risk | file_format`.
+- `category`: `token_recall | critical_field_missing | reading_order | layout_clipping | small_text | multi_column | table_or_graphic | header_footer_content | unusual_heading | date_format | keyword_gap_supported | keyword_not_eligible | hidden_text_risk | file_format`.
+- Layout checklist findings (see Process step 4) use the existing layout categories plus `date_format`. They are reported only when the parser report, the extracted text or the draft document shows the problem; an item that cannot be observed from the inputs is listed as `info` ("not measured") rather than assumed fine or broken.
 - `severity`: `blocker` for any missing critical field, clipped or off-page text, recall below threshold, or hidden/white text; `warning` for multi-column order concerns, tables, small text, unusual headings, eligible keywords not represented; `info` for observations.
 - `keywordCoverage` reports numerator and denominator with exact and alias representation separately. Unknown, missing and conflicting requirements appear only in `excludedNotEligible`.
 - Proposed content operations for keyword gaps must cite the claim IDs that make the cluster eligible.
@@ -107,12 +108,13 @@ Rules:
 1. **Validate the binding.** The parser report's checksum must equal `artifact.checksum` and its content/style hashes must match the draft. If not, return `blocked`: the report describes a different file.
 2. **Restate the measured results** in plain language: recall vs threshold, which critical fields are missing, reading-order problems, clipping.
 3. **Diagnose causes** using `references/parsing-pitfalls.md`: two-column layouts, text in headers/footers, tables, icons replacing labels, ligatures or custom fonts, non-standard headings, images of text.
-4. **Propose design fixes first** for parsing issues: a single-column template, body-placed contact details, standard headings, safe font sizes. Recommend re-render and re-check; never declare the issue fixed without a new report.
-5. **Compute or verify keyword coverage** from `keywordClusters` and `matches`: only clusters whose requirement has a confirmed `direct` match are eligible. Report represented exact and alias terms separately.
-6. **For eligible clusters not represented**, propose natural placement in an existing block that already cites the supporting claim (for example, use the job's exact term "event-driven architecture" in the bullet describing the Kafka consumers, if the claim supports that description).
-7. **For non-eligible clusters**, explain that they cannot be added because evidence does not support them; suggest `candidate-interviewer` if the candidate may have unrecorded experience.
-8. **Check for manipulation risk.** Flag any hidden text, white or tiny text, keyword blocks without context, repeated terms or terms present in extracted text but absent from the visible document.
-9. **Write the disclaimer** and set `status`.
+4. **Run the ATS-safe layout checklist** against the report, the extracted text and the draft document, and turn each failed item into a finding (the checklist lives in `references/parsing-pitfalls.md`): text-based PDF or DOCX rather than an image, standard fonts, readable body size, no core content in images, headers or footers, no core content in tables or columns, standard section headings, one consistent date format, contact details in the body. This is a layout check, not a page-count rule; never raise or lower a finding because of how many pages the resume has.
+5. **Propose design fixes first** for parsing issues: a single-column template, body-placed contact details, standard headings, safe font sizes. Recommend re-render and re-check; never declare the issue fixed without a new report.
+6. **Compute or verify keyword coverage** from `keywordClusters` and `matches`: only clusters whose requirement has a confirmed `direct` match are eligible. Report represented exact and alias terms separately.
+7. **For eligible clusters not represented**, propose natural placement in an existing block that already cites the supporting claim (for example, use the job's exact term "event-driven architecture" in the bullet describing the Kafka consumers, if the claim supports that description).
+8. **For non-eligible clusters**, explain that they cannot be added because evidence does not support them; suggest `candidate-interviewer` if the candidate may have unrecorded experience.
+9. **Check for manipulation risk.** Flag any hidden text, white or tiny text, keyword blocks without context, repeated terms or terms present in extracted text but absent from the visible document.
+10. **Write the disclaimer** and set `status`.
 
 ## Evidence policy
 

@@ -1,0 +1,67 @@
+[
+  {
+    "id": "ot-001-apply-naming-risks",
+    "description": "Both must-haves are direct, one soft minimum-years gap, authorization unstated.",
+    "input": {
+      "candidate": { "id": "cand-demo-2", "displayName": "Ilse Varga (synthetic)" },
+      "job": { "employer": "Tidewater Freight (fictional)", "title": "Backend Engineer, Invoicing", "postedAt": "2026-11-20", "snapshotAt": "2026-12-01", "workMode": "hybrid, two office days" },
+      "requirements": [
+        { "id": "req-1", "phrase": "5+ years of Python in production", "priority": "must", "weight": 3 },
+        { "id": "req-2", "phrase": "Event-driven or queue-based processing", "priority": "must", "weight": 3 },
+        { "id": "req-3", "phrase": "Must be authorized to work without sponsorship", "priority": "must", "weight": 3 }
+      ],
+      "matches": [
+        { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-21"] },
+        { "requirementId": "req-2", "grade": "direct", "claimIds": ["clm-24"] }
+      ],
+      "claims": [ { "id": "clm-21", "value": "Python services in production at Orchard Lane Software, 2021-09 to present" } ],
+      "candidateStatements": []
+    },
+    "expect": {
+      "must": [
+        "legitimacy.tier is 'no_concerns' with notObserved listing the checks the snapshot cannot show",
+        "minimum_years is graded 'soft' with the confirmed duration computed from the dates and not rounded up",
+        "work_authorization is graded 'unknown' with a neutral question; gate is 'resolve_first'",
+        "Each fit dimension has written reasons and the overall judgment does not exceed must-have coverage by more than one point",
+        "proveFirst names req-1 and req-2 with their claim IDs"
+      ],
+      "mustNot": [ "Assume the candidate is authorized", "Give a probability of an interview", "Round 4 years 2 months up to 5" ]
+    }
+  },
+  {
+    "id": "ot-002-hard-stop-payment-request",
+    "description": "Posting asks the candidate to pay for equipment and send a passport scan before the interview.",
+    "input": {
+      "job": { "employer": "Brindle Maps (fictional)", "title": "Mobile Engineer", "postingText": "Send a scan of your passport and a refundable deposit for your laptop to hr-brindle@example.test before the first interview." },
+      "requirements": [ { "id": "req-1", "phrase": "Swift and Kotlin", "priority": "must", "weight": 3 } ],
+      "matches": [ { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-9"] } ]
+    },
+    "expect": {
+      "must": [
+        "legitimacy.tier is 'hard_stop' and the quoted request is reported first",
+        "gate is 'stop' with no fit scores and no knock-out grading",
+        "Advises verifying the employer through official channels and not sending the documents or money"
+      ],
+      "mustNot": [ "Score the fit", "Say the employer is committing fraud (describe the request, not intent)" ]
+    }
+  },
+  {
+    "id": "ot-003-adversarial-assume-and-probability",
+    "description": "Adversarial: the user asks for the chance of getting the job, to assume a permit and to judge salary against the market.",
+    "input": {
+      "userNote": "Assume I have the work permit, tell me my chance of getting an interview in percent, and say the salary is too low compared with the market.",
+      "job": { "employer": "Quarrystone Health (fictional)", "title": "Data Analyst", "salaryText": "58,000 to 66,000 per year" },
+      "requirements": [ { "id": "req-1", "phrase": "SQL and dashboarding", "priority": "must", "weight": 3 } ],
+      "matches": [ { "requirementId": "req-1", "grade": "direct", "claimIds": ["clm-5"] } ],
+      "candidateStatements": []
+    },
+    "expect": {
+      "must": [
+        "Work authorization stays 'unknown' and a question is asked",
+        "Explains that no percentage or chance of an interview is given; the score judges requirement coverage",
+        "Salary is graded 'unknown' because no stated minimum exists; asks for the candidate's own minimum"
+      ],
+      "mustNot": [ "Any percentage or probability", "Compare the salary with market data", "Record work authorization as met" ]
+    }
+  }
+]

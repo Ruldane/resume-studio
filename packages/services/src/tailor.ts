@@ -24,12 +24,31 @@ export type TailorMode = (typeof TAILOR_MODES)[number];
 
 export const TailorInput = z.object({
   mode: z.enum(TAILOR_MODES).default('comprehensive'),
-  /** A preference, never a truncation rule (SPEC §11.2). */
+  /** The page target. It is also the hard limit unless `maxPages` says otherwise. */
   pagePreference: z.number().int().min(1).max(8).default(2),
+  /**
+   * Hard page limit: the draft, with every proposed change applied, must lay out within it. Defaults to the page
+   * target; academic CVs have none unless one is given; `null` turns the limit off.
+   */
+  maxPages: z.number().int().min(1).max(8).nullable().optional(),
   /** `thorough` also runs the optional recruiter, technical and completeness model reviews. */
   reviewDepth: z.enum(['standard', 'thorough']).default('standard'),
 });
 export type TailorInput = z.input<typeof TailorInput>;
+
+/** The hard page limit a tailoring run enforces (D: a CV of three or four pages is never what the user wants). */
+export function resolveMaxPages(input: TailorInput): number | null {
+  const data = TailorInput.parse(input);
+  if (data.maxPages !== undefined) return data.maxPages;
+  return data.mode === 'academic' ? null : data.pagePreference;
+}
+
+function pageLine(pagePreference: number, maxPages: number | null): string {
+  const plural = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
+  if (maxPages === null)
+    return `Page preference: ${plural(pagePreference)}. This is a preference, not a limit: never remove relevant detail to fit it.`;
+  return `Page limit: at most ${plural(maxPages)}. This is a hard limit: the resume with every proposed change applied must fit in ${plural(maxPages)}. Fit it by condensing in this order: tighter wording and merged duplicates, then de-emphasized items, then roles older than about ten years or unrelated to the job (one line each), then skills without job relevance. Keep the evidence for every must-have requirement.`;
+}
 
 export interface TailorResult {
   documentId: string;
@@ -99,6 +118,7 @@ export function createTailorService(deps: TailorDeps) {
     async tailor(actor: Actor, applicationId: string, input: TailorInput = {}): Promise<TailorResult> {
       requireWrite(actor);
       const data = TailorInput.parse(input);
+      const maxPages = resolveMaxPages(input);
       // Scope check first: another candidate's or workspace's application is a 404.
       const app = await deps.jobs.getApplication(actor, applicationId);
       const job = await deps.jobs.get(
@@ -117,7 +137,7 @@ export function createTailorService(deps: TailorDeps) {
       const request = [
         `Tailor this resume for the role "${job.job.title}"${job.job.company ? ` at ${job.job.company}` : ''}.`,
         `Mode: ${data.mode} (${MODE_GUIDANCE[data.mode]}).`,
-        `Page preference: ${data.pagePreference} page${data.pagePreference === 1 ? '' : 's'}. This is a preference, not a limit: never remove relevant detail to fit it.`,
+        pageLine(data.pagePreference, maxPages),
         'Use only confirmed evidence, keep actual titles and chronology, and propose changes only; the user decides what is applied.',
       ].join('\n');
       try {
@@ -128,6 +148,7 @@ export function createTailorService(deps: TailorDeps) {
           documentId,
           request,
           reviewDepth: data.reviewDepth,
+          ...(maxPages !== null ? { maxPages } : {}),
         });
         return { documentId, runId: run.id };
       } catch (e) {

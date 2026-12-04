@@ -28,6 +28,8 @@ x-app-env: &appenv
   WORKER_SHUTDOWN_GRACE_MS: ${WORKER_SHUTDOWN_GRACE_MS:-25000}
   DEMO_MODE: ${DEMO_MODE:-true}
   ALLOW_LOCAL_PROVIDER_HOSTS: ${ALLOW_LOCAL_PROVIDER_HOSTS:-}
+  # Exact host:port allowlist for the optional Tremplin link (a local learning app reached from the container).
+  TREMPLIN_ALLOWED_HOSTS: ${TREMPLIN_ALLOWED_HOSTS:-host.docker.internal:8000,127.0.0.1:8000,localhost:8000}
   RENDERER_CONCURRENCY: ${RENDERER_CONCURRENCY:-2}
   RENDERER_TIMEOUT_MS: ${RENDERER_TIMEOUT_MS:-45000}
   # Spoken interview speech-to-text (empty = typed or pasted transcripts only). See docs/SPOKEN_INTERVIEW.md.

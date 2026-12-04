@@ -956,6 +956,47 @@ export function createEvidenceService(db: Db, storage: ObjectStorage | null, dep
       });
     },
 
+    /**
+     * Learning record read from the candidate's own Tremplin account (see evidence-tremplin.ts). One source per
+     * candidate and address; a re-sync adds a new snapshot. Claims are PROPOSED and idempotent like every import.
+     */
+    async importLearningRecord(
+      actor: Actor,
+      candidateId: string,
+      input: {
+        url: string;
+        title: string;
+        text: string;
+        extraction: Extraction;
+        provenance: Record<string, unknown>;
+      },
+    ) {
+      requireWriteOrAnyScope(actor, EVIDENCE_IMPORT_SCOPES);
+      await loadCandidate(db, actor, candidateId);
+      const [prior] = await db
+        .select({ id: sources.id })
+        .from(sources)
+        .where(
+          and(
+            eq(sources.candidateId, candidateId),
+            eq(sources.kind, 'tremplin_learning'),
+            eq(sources.url, input.url),
+          ),
+        );
+      return ingest(actor, candidateId, {
+        kind: 'tremplin_learning',
+        title: input.title,
+        url: input.url,
+        mimeType: 'text/plain',
+        raw: new TextEncoder().encode(input.text),
+        text: input.text,
+        parserVersion: `tremplin/${EXTRACTOR_VERSION}`,
+        provenance: { importer: 'tremplin_mcp', ...input.provenance },
+        extraction: input.extraction,
+        sourceId: prior?.id,
+      });
+    },
+
     // ───────────── claims ─────────────
 
     async listClaims(actor: Actor, candidateId: string, query: z.input<typeof ClaimQuery> = {}) {

@@ -38,6 +38,7 @@ import type { JobService } from './jobs';
 import type { ModelTarget, ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
 import { buildEditOperations, type ClaimLite, type ModelEdit, type RejectedEdit } from './run-tools';
+import { type RunSkillSource, selectPromptSkills } from './skills';
 
 export const AdviceInput = z.object({
   content: z.string().trim().min(1).max(MAX_MESSAGE_CHARS),
@@ -52,6 +53,8 @@ export interface AdvisorDeps {
   documents: DocumentService;
   copilot: CopilotService;
   providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
+  /** Built-in and custom skills bound to `application_advice` (for example offer-triage). */
+  skills?: RunSkillSource;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
 }
@@ -223,10 +226,21 @@ export function createAdvisorService(deps: AdvisorDeps) {
   }
   type Gathered = Awaited<ReturnType<typeof gather>>;
 
-  async function callModel(actor: Actor, target: ModelTarget, request: string, context: AdvisorContext) {
+  async function callModel(
+    actor: Actor,
+    target: ModelTarget,
+    request: string,
+    context: AdvisorContext,
+    scope: { candidateId: string; applicationId: string },
+  ) {
     const contract = getOperationContract('application_advice');
     if (!contract) throw new DomainError('internal', 'The advisor contract is not registered.');
-    const prompt = assemblePrompt({ contract, request, skills: [] });
+    const skills = await selectPromptSkills(deps.skills, actor, {
+      ...scope,
+      operation: contract.operation,
+      request,
+    });
+    const prompt = assemblePrompt({ contract, request, skills });
     const adapter = deps.providers.modelAdapterFor(target, {
       workspaceId: actor.workspaceId,
       source: 'advisor',
@@ -394,7 +408,10 @@ export function createAdvisorService(deps: AdvisorDeps) {
           // The history as it was when the message was sent, so a replay sees the same context.
           const history = await deps.conversations.recentTurns(actor, convId, { beforeSeq: message.seq });
           const g = await gather(actor, applicationId, history);
-          const result = await callModel(actor, target, content, g.context);
+          const result = await callModel(actor, target, content, g.context, {
+            candidateId: app.candidateId,
+            applicationId,
+          });
           const applied = await applySuggestions(actor, g, result.value);
           const text = [redactSecrets(result.value.reply.trim()), ...applied.notes.map((n) => `Note: ${n}`)]
             .join('\n\n')

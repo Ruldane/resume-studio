@@ -35,13 +35,16 @@ const MODES = [
   { id: 'academic', label: 'Academic', hint: 'Research, publications and teaching; no page limit assumed.' },
 ] as const;
 
-/** Sent as a page count (1-8); a preference, never a truncation rule. "No page target" sends the maximum. */
+/**
+ * A hard page limit: the draft is condensed until it fits, and approval is blocked while it does not. "No limit"
+ * keeps every relevant detail whatever the length.
+ */
 const PAGES = [
-  { id: 1, label: 'One page' },
-  { id: 2, label: 'Two pages (default)' },
-  { id: 3, label: 'Three pages' },
-  { id: 4, label: 'Four pages' },
-  { id: 8, label: 'No page target' },
+  { id: 1, label: 'One page maximum' },
+  { id: 2, label: 'Two pages maximum (default)' },
+  { id: 3, label: 'Three pages maximum' },
+  { id: 4, label: 'Four pages maximum' },
+  { id: 8, label: 'No limit' },
 ] as const;
 
 interface TailorResult {
@@ -67,7 +70,12 @@ export function TailorPanel({ applicationId, ran }: { applicationId: string; ran
     setUnavailable(false);
     try {
       const r = await api<TailorResult>(`/applications/${applicationId}/tailor`, {
-        body: { mode, pagePreference, reviewDepth: thorough ? 'thorough' : 'standard' },
+        body: {
+          mode,
+          pagePreference,
+          maxPages: pagePreference === 8 ? null : pagePreference,
+          reviewDepth: thorough ? 'thorough' : 'standard',
+        },
       });
       router.push(r.runId ? `/runs/${r.runId}` : `/documents/${r.documentId}?notice=${r.reason ?? 'forked'}`);
     } catch (e) {
@@ -109,7 +117,7 @@ export function TailorPanel({ applicationId, ran }: { applicationId: string; ran
         </div>
         <div>
           <label htmlFor={`${uid}-pages`} className="eyebrow block">
-            Page preference
+            Page limit
           </label>
           <select
             id={`${uid}-pages`}

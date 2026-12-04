@@ -327,7 +327,11 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
       kind: 'model',
       operation: 'resume_strategy',
       label: 'Choose positioning and emphasis',
-      skillVersionIds: ids('career-narrative-strategist'),
+      skillVersionIds: ids(
+        'career-narrative-strategist',
+        'keyword-intelligence',
+        'candidate-evidence-matcher',
+      ),
       dependsOn: ['match_evidence'],
       timeoutMs: 75_000,
     }),
@@ -336,15 +340,26 @@ function defaultNodes(skillIds: (slug: string) => string | undefined): WorkflowN
       kind: 'model',
       operation: 'resume_draft',
       label: 'Draft the tailored resume',
-      skillVersionIds: ids('comprehensive-resume-writer', 'achievement-optimizer'),
+      skillVersionIds: ids(
+        'comprehensive-resume-writer',
+        'achievement-optimizer',
+        'keyword-intelligence',
+        'professional-english-editor',
+      ),
       dependsOn: ['strategy'],
       timeoutMs: 75_000,
     }),
     optionalReview('hr_review', 'hr_review', 'Recruiter review (thorough mode only)', [
+      'senior-hr-expert',
       'critical-resume-reviewer',
     ]),
-    optionalReview('technical_review', 'technical_review', 'Technical review (thorough mode only)'),
-    optionalReview('completeness_review', 'completeness_review', 'Completeness review (thorough mode only)'),
+    optionalReview('technical_review', 'technical_review', 'Technical review (thorough mode only)', [
+      'senior-technical-recruiter',
+      'critical-resume-reviewer',
+    ]),
+    optionalReview('completeness_review', 'completeness_review', 'Completeness review (thorough mode only)', [
+      'resume-completeness-auditor',
+    ]),
     n({
       id: 'ats_audit',
       kind: 'deterministic',
@@ -400,6 +415,38 @@ function isLegacyDefault(nodes: readonly WorkflowNode[]): boolean {
         (x.operation === 'extract_job_requirements' || x.operation === 'match_evidence')) ||
       x.operation === 'critical_review',
   );
+}
+
+/**
+ * An unedited default from an earlier release: the same steps as today's default once skill pins are set
+ * aside, and only built-in skills pinned. Its pins go stale when a release adds skills to a step or updates a
+ * built-in skill, so it is upgraded to a new version. Any user edit (a label, a step, a custom skill) keeps the
+ * workflow as the user left it.
+ */
+function isStaleUneditedDefault(
+  current: readonly WorkflowNode[],
+  fresh: readonly WorkflowNode[],
+  builtinVersionIds: ReadonlySet<string>,
+): boolean {
+  // Stored nodes come back from jsonb with their keys reordered: compare parsed nodes with sorted keys.
+  const canon = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(canon)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value as Record<string, unknown>)
+              .filter(([, v]) => v !== undefined)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, v]) => [k, canon(v)]),
+          )
+        : value;
+  const text = (nodes: readonly WorkflowNode[], pins: boolean) =>
+    JSON.stringify(
+      canon(nodes.map((x) => ({ ...WorkflowNode.parse(x), ...(pins ? {} : { skillVersionIds: [] }) }))),
+    );
+  if (text(current, false) !== text(fresh, false)) return false;
+  if (!current.every((x) => x.skillVersionIds.every((id) => builtinVersionIds.has(id)))) return false;
+  return text(current, true) !== text(fresh, true);
 }
 
 // ───────────────────────────── service ─────────────────────────────
@@ -643,14 +690,24 @@ export function createWorkflowService(
       const [current] = existing.currentVersionId
         ? await db.select().from(workflowVersions).where(eq(workflowVersions.id, existing.currentVersionId))
         : [];
-      if (!current || !isLegacyDefault(current.nodes as WorkflowNode[]))
-        return { workflowId: existing.id, versionId: existing.currentVersionId, created: false };
+      if (!current) return { workflowId: existing.id, versionId: existing.currentVersionId, created: false };
       await skillService?.registerBuiltins(workspaceId);
       const rows = await db
         .select({ slug: skills.slug, current: skills.currentVersionId })
         .from(skills)
         .where(and(eq(skills.workspaceId, workspaceId), eq(skills.origin, 'builtin')));
       const nodes = defaultNodes((slug) => rows.find((r) => r.slug === slug)?.current ?? undefined);
+      const currentNodes = current.nodes as WorkflowNode[];
+      if (!isLegacyDefault(currentNodes)) {
+        const builtinVersions = await db
+          .select({ id: skillVersions.id })
+          .from(skillVersions)
+          .innerJoin(skills, eq(skills.id, skillVersions.skillId))
+          .where(and(eq(skills.workspaceId, workspaceId), eq(skills.origin, 'builtin')));
+        const builtinIds = new Set(builtinVersions.map((r) => r.id));
+        if (!isStaleUneditedDefault(currentNodes, nodes, builtinIds))
+          return { workflowId: existing.id, versionId: existing.currentVersionId, created: false };
+      }
       const check = validateWorkflowDefinition(nodes, {});
       if (check.errors.length > 0)
         throw new Error(`Default workflow is invalid: ${check.errors[0]?.message}`);
@@ -668,7 +725,7 @@ export function createWorkflowService(
             workflowId: existing.id,
             version: (latest?.version ?? 0) + 1,
             nodes,
-            policy: WorkflowPolicy.parse({}),
+            policy: WorkflowPolicy.parse(current.policy ?? {}),
           })
           .returning();
         await tx.update(workflows).set({ currentVersionId: v!.id }).where(eq(workflows.id, existing.id));

@@ -26,6 +26,7 @@ import type { JobService } from './jobs';
 import { operationKey } from './model-tasks';
 import type { ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
+import { type RunSkillSource, selectPromptSkills } from './skills';
 
 export const InterviewPrepInput = z.object({
   /** Optional focus from the candidate, e.g. "panel with the engineering director". */
@@ -62,6 +63,8 @@ export interface CareerDeps {
   db: Db;
   jobs: JobService;
   providers: Pick<ProviderService, 'resolveForTask' | 'modelAdapterFor' | 'taskStore'>;
+  /** Skills bound to `interview_prep` and `follow_up_draft` (interview-story-bank, follow-up-writer). */
+  skills?: RunSkillSource;
   /** Test seam: supplies the language model instead of the vendor SDK. */
   adapterOptions?: AdapterOptions;
   now?: () => Date;
@@ -105,10 +108,16 @@ export function createCareerService(deps: CareerDeps) {
         'policy_blocked',
         'Data sharing is not enabled for the AI provider. Turn it on in Settings to draft with a model.',
       );
+    const skills = await selectPromptSkills(deps.skills, actor, {
+      candidateId: ctx.app.candidateId,
+      applicationId: ctx.app.id,
+      operation,
+      request,
+    });
     const prompt = assemblePrompt({
       contract,
       request,
-      skills: [],
+      skills,
       claims: ctx.claims.map((c) => ({
         id: c.id,
         entityLabel: c.entityLabel,

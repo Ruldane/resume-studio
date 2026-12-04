@@ -152,7 +152,9 @@ export function assemblePrompt(input: PromptInputs): AssembledPrompt {
           instructions: s.instructions,
           references: s.references,
         })),
-        { maxTokensApprox: 6_000 },
+        // Room for the full instructions of every step skill (built-ins are 8–13k characters each); references
+        // fill what is left. A smaller budget silently dropped the step's own writing skills.
+        { maxTokensApprox: 24_000 },
       )
     : null;
   const system = [
@@ -169,8 +171,8 @@ export function assemblePrompt(input: PromptInputs): AssembledPrompt {
 
   if (input.claims) {
     const lines = input.claims
-      .slice(0, 300)
-      .map((c) => `- [${c.id}] ${c.predicate} | ${c.entityLabel}: ${clip(c.valueText, 400)}`);
+      .slice(0, 1_000)
+      .map((c) => `- [${c.id}] ${c.predicate} | ${c.entityLabel}: ${clip(c.valueText, 2_000)}`);
     parts.push(
       untrustedBlock(
         'candidate evidence claims',

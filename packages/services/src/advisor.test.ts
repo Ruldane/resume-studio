@@ -462,3 +462,20 @@ describe('access and failures', () => {
     expect(view.provider.ready).toBe(false);
   });
 });
+
+describe('advisor skills', () => {
+  it('loads the offer-triage skill when the candidate asks whether to apply', async () => {
+    script = scriptedModel([
+      reply({ reply: 'Fit 3/5: the main requirement is covered, Kubernetes is not.' }),
+    ]);
+    await ask('Should I apply to this offer?');
+    expect(promptOf()).toContain('offer-triage');
+  });
+
+  it('allows a 1-5 fit judgment with reasons but still forbids chances and ATS scores', () => {
+    const c = getOperationContract('application_advice')!;
+    expect(c.instructions).toMatch(/1-5 fit judgment/);
+    expect(c.instructions).toMatch(/never a percentage or a probability/i);
+    expect(c.instructions).toMatch(/ATS/);
+  });
+});

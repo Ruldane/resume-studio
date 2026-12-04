@@ -78,6 +78,7 @@ describe('insight tools over MCP', () => {
     expect(INSIGHT_TOOLS.map((t) => t.name)).toEqual([
       'get_offer_card',
       'get_employer_ledger',
+      'get_application_results',
       'add_skill_for_requirement',
     ]);
   });
@@ -100,6 +101,13 @@ describe('insight tools over MCP', () => {
     });
     expect(ledger.isError).toBe(false);
     expect(ledger.body.applications.map((a: { id: string }) => a.id)).toContain(appId);
+
+    // Results: counts for this candidate; another candidate outside the token stays hidden.
+    const results = await call(read, 'get_application_results', { candidateId: DEMO_CANDIDATE_ID });
+    expect(results.isError).toBe(false);
+    expect(results.body).toMatchObject({ sent: expect.any(Number), followUps: expect.any(Array) });
+    const otherResults = await call(read, 'get_application_results', { candidateId: DEMO_CANDIDATE_B_ID });
+    expect(otherResults.isError).toBe(true);
 
     const denied = await call(read, 'add_skill_for_requirement', {
       applicationId: appId,

@@ -19,6 +19,8 @@ import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { InlineError, Note } from '@/ui/feedback';
+import { countGaps } from '@/ui/tremplin/format';
+import { TremplinGapPlan } from '@/ui/tremplin/gap-plan';
 
 const STATUS: Record<OfferSkillStatus, { icon: typeof CircleCheck; cls: string }> = {
   have_confirmed: { icon: CircleCheck, cls: 'stamp-success' },
@@ -189,6 +191,12 @@ export function OfferCard({
                 requirements list below.
               </p>
             )}
+            <TremplinGapPlan
+              candidateId={card.candidateId}
+              applicationId={card.applicationId}
+              gapCount={countGaps(matrix.rows)}
+              canWrite={canWrite}
+            />
             {error && (
               <div className="mt-2">
                 <InlineError>{error}</InlineError>

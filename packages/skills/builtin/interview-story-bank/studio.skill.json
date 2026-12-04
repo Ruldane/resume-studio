@@ -1,0 +1,19 @@
+{
+  "id": "interview-story-bank",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P1",
+  "operations": ["interview_prep"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "help me prepare for the interview",
+    "build my story bank",
+    "which stories should I tell",
+    "STAR stories for this role",
+    "tell me about a time practice",
+    "prepare my interview answers"
+  ],
+  "mandatory": false,
+  "inputSchema": "InterviewStoryBankInput",
+  "outputSchema": "InterviewStoryBank"
+}

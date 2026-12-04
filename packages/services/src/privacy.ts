@@ -16,6 +16,7 @@ import {
   answerVersions,
   applicationNotes,
   applicationPackets,
+  applicationSubmissions,
   applications,
   artifacts,
   auditEvents,
@@ -56,6 +57,7 @@ import {
   sourceSpans,
   sources,
   tasks,
+  tremplinLinks,
   voiceAudio,
   voiceSegments,
   voiceSessions,
@@ -93,6 +95,7 @@ export const CANDIDATE_OWNED_TABLES = {
   questions,
   answer_versions: answerVersions,
   application_packets: applicationPackets,
+  application_submissions: applicationSubmissions,
   application_notes: applicationNotes,
   runs,
   run_steps: runSteps,
@@ -111,6 +114,8 @@ export const CANDIDATE_OWNED_TABLES = {
   profile_documents: profileDocuments,
   proof_projects: proofProjects,
   committee_passes: committeePasses,
+  /** Link to the candidate's own Tremplin account. Exported without the sealed token. */
+  tremplin_links: tremplinLinks,
 } as const;
 
 type OwnedName = keyof typeof CANDIDATE_OWNED_TABLES;
@@ -214,6 +219,10 @@ export function createPrivacyService(deps: PrivacyDeps) {
     for (const name of Object.keys(CANDIDATE_OWNED_TABLES) as OwnedName[]) {
       data[name] = await rowsOf(name, candidateId);
     }
+    // No credentials in an export: the sealed Tremplin token stays in the database.
+    data.tremplin_links = (data.tremplin_links as Array<Record<string, unknown>>).map(
+      ({ secretCiphertext: _c, secretKeyId: _k, ...rest }) => rest,
+    );
     const j = await referencedJobs(candidateId, actor.workspaceId);
     const files: Array<{ key: string; entry: string }> = [];
     for (const s of data.sources as Array<{

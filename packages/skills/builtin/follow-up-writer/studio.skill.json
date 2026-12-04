@@ -1,0 +1,19 @@
+{
+  "id": "follow-up-writer",
+  "namespace": "resume-studio",
+  "pack": "resume-studio-intelligence",
+  "priority": "P1",
+  "operations": ["follow_up_draft"],
+  "permissions": ["candidate:read", "job:read"],
+  "triggers": [
+    "write a follow-up",
+    "should I follow up on my application",
+    "thank you email after my interview",
+    "message the recruiter",
+    "nudge the hiring manager",
+    "second follow-up"
+  ],
+  "mandatory": false,
+  "inputSchema": "FollowUpInput",
+  "outputSchema": "FollowUpDraft"
+}

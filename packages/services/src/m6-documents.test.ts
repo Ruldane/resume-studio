@@ -359,7 +359,9 @@ describe('interview preparation (grounded in confirmed claims only)', () => {
     );
     // The prompt carried only this candidate's confirmed claims and the job, never another candidate.
     expect(script.prompts()[0]).toContain(ragClaim);
-    expect(script.prompts()[0]).not.toMatch(/Marguerite|candidate b/i);
+    // The built-in story-bank skill guides this operation like it guides a workflow step.
+    expect(script.prompts()[0]).toContain('interview-story-bank');
+    expect(script.prompts()[0]).not.toMatch(/Marguerite|\bcandidate b\b/i); // skill text says "candidate built"
     // Stored as a draft note and listed.
     const listed = await svc.career.list(demo, appId, 'interview_prep');
     expect(listed.map((n) => n.id)).toEqual([note.id]);
@@ -402,6 +404,7 @@ describe('follow-up drafts (copy only, never sent)', () => {
     expect(body.signature.length).toBeGreaterThan(1);
     expect(note.hasBlockers).toBe(false);
     expect(script.prompts()[0]).toContain('We discussed the evaluation pipeline on Tuesday.');
+    expect(script.prompts()[0]).toContain('follow-up-writer');
     expect(JSON.stringify(body)).not.toMatch(/sent at|scheduled/i);
   }, 60_000);
 

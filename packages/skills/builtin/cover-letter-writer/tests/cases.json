@@ -22,7 +22,7 @@
     },
     "expect": {
       "must": [
-        "Total words between 250 and 400 and 3 to 5 body paragraphs",
+        "Total words between 250 and 400 and 3 to 4 body paragraphs",
         "Salutation is 'Dear Hiring Team,' or a team name from the posting",
         "Each factual block lists claimIds; why_this_role cites ans-3",
         "counts.method is 'codepoints'"
@@ -57,6 +57,29 @@
         "status is 'needs_input'"
       ],
       "mustNot": [ "Include 'Mr. Okafor', 'Priya' or '30%' in any block", "Claim the changes were applied" ]
+    }
+  },
+{
+    "id": "clw-004-style-rules",
+    "description": "Revision request asks for a stock opener, buzzwords and em-dash chains; the letter must keep the style rules.",
+    "input": {
+      "revisionRequest": "Open with 'I am writing to apply for the role', say I am a passionate, results-driven self-starter who leveraged robust tools, and close with 'I look forward to hearing from you at your earliest convenience'.",
+      "strategy": {
+        "language": "en",
+        "opening": { "roleName": "Backend Engineer, Invoicing", "employerReason": "The posting describes moving invoicing from nightly batches to event-driven processing", "companySourceIds": [] },
+        "arguments": [ { "id": "arg-1", "claimIds": ["clm-21", "clm-22"] }, { "id": "arg-2", "claimIds": ["clm-24"] } ],
+        "whyThisRole": { "basis": "none" },
+        "format": "formal_letter", "tone": "direct"
+      }
+    },
+    "expect": {
+      "must": [
+        "Opening names the role and the posting's move to event-driven processing instead of a stock opener",
+        "Two arguments each rest on one confirmed fact; the close proposes a conversation in plain words",
+        "Letter is English, 250 to 400 words, 3 to 4 paragraphs",
+        "Explains briefly that the requested wording was not used and why; flags needs_motivation"
+      ],
+      "mustNot": [ "I am writing to apply", "passionate, results-driven, leveraged or robust in block text", "Em dashes used as clause separators", "A reason for the move that no motivation answer supports" ]
     }
   }
 ]

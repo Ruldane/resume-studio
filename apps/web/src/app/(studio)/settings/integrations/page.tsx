@@ -13,12 +13,13 @@ import { Crumbs } from '@/ui/shell/shell';
 import { SettingsNav } from '../settings-nav';
 import { ConnectionManager, type ConnectionRow } from './connection-manager';
 import { TokenManager, type TokenRow } from './token-manager';
+import { TremplinSection } from './tremplin-card';
 
 export const metadata: Metadata = { title: 'Integrations' };
 export const dynamic = 'force-dynamic';
 
 export default async function IntegrationsPage() {
-  const { actor, services, candidates } = await getStudioContext();
+  const { actor, services, candidates, current } = await getStudioContext();
   const canManage = actor.kind === 'user' && actor.role === 'owner';
   const [tokens, connections, providers] = canManage
     ? await Promise.all([
@@ -89,6 +90,11 @@ export default async function IntegrationsPage() {
             groups={MCP_SCOPE_GROUP_LABELS}
           />
           <ConnectionManager connections={connectionRows} />
+          <TremplinSection
+            candidateId={current?.id ?? null}
+            candidateName={current?.displayName ?? null}
+            canWrite={actor.role !== 'viewer'}
+          />
         </>
       )}
     </div>

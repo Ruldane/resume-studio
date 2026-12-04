@@ -2534,3 +2534,27 @@ export function asRunSkillSource(service: Pick<SkillService, 'selectForRun'>): R
     },
   };
 }
+
+/**
+ * Advisory skill guidance for one model call made outside a workflow (offer advisor, interview prep, follow-ups),
+ * selected the same way as for a workflow step. When selection fails the call runs without skills instead of
+ * failing: the operation contract alone is still a complete instruction.
+ */
+export async function selectPromptSkills(
+  source: RunSkillSource | undefined,
+  actor: Actor,
+  ctx: RunSkillContext,
+): Promise<Array<Pick<RunSkill, 'versionId' | 'name' | 'instructions' | 'references'>>> {
+  if (!source) return [];
+  try {
+    const picked = await source.select(actor, ctx);
+    return picked.map((s) => ({
+      versionId: s.versionId,
+      name: s.name,
+      instructions: s.instructions,
+      ...(s.references ? { references: s.references } : {}),
+    }));
+  } catch {
+    return [];
+  }
+}

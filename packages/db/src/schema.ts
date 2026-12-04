@@ -748,6 +748,30 @@ export const applicationPackets = pgTable(
 );
 
 /**
+ * What was actually sent for an application, frozen when the user marks it as applied: the resume and the letter
+ * as plain text (with the document version they came from) and the answers given. Never edited afterwards.
+ */
+export const applicationSubmissions = pgTable(
+  'application_submissions',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    submittedAt: ts('submitted_at').notNull(),
+    snapshot: jsonb('snapshot').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    index('application_submissions_app_idx').on(t.applicationId, t.submittedAt),
+  ],
+);
+
+/**
  * Career-tool drafts per application (SPEC §17): interview prep and follow-up/thank-you drafts. Drafts only; nothing
  * here is ever sent. `body` is the validated model output, `grounding` the deterministic grounding findings.
  */
@@ -1548,5 +1572,43 @@ export const committeePasses = pgTable(
       foreignColumns: [applications.id, applications.candidateId],
     }).onDelete('cascade'),
     index('committee_passes_app_idx').on(t.applicationId, t.createdAt),
+  ],
+);
+
+// ───────────────────────────── Tremplin link ─────────────────────────────
+
+/**
+ * Link between one candidate and that person's own Tremplin account (a local learning/career app exposing an MCP
+ * server). One account is one person, so the link is per candidate. The bearer token is sealed like provider keys and
+ * never returned; imported learning records only ever become PROPOSED claims.
+ */
+export const tremplinLinks = pgTable(
+  'tremplin_links',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    url: text('url').notNull().default('http://host.docker.internal:8000/mcp'),
+    /** Host header override for the local-only Tremplin (it refuses any non-local Host). */
+    hostHeader: text('host_header').default('127.0.0.1:8000'),
+    /** Base address of the Tremplin web UI, used only to build "open in Tremplin" links. */
+    appUrl: text('app_url').notNull().default('http://127.0.0.1:5173'),
+    secretCiphertext: text('secret_ciphertext'),
+    secretKeyId: text('secret_key_id'),
+    tokenMask: text('token_mask'),
+    lastSyncAt: ts('last_sync_at'),
+    lastSync: jsonb('last_sync'),
+    lastError: text('last_error'),
+    /** applicationId -> Tremplin posting id, so a re-run does not create the posting twice. */
+    postings: jsonb('postings').notNull().default({}),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.candidateId, t.workspaceId],
+      foreignColumns: [candidates.id, candidates.workspaceId],
+    }).onDelete('cascade'),
+    unique('tremplin_links_candidate_uq').on(t.candidateId),
   ],
 );

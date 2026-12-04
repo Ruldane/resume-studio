@@ -1,10 +1,10 @@
 ---
 name: cover-letter-writer
-description: Write a tailored, employer-specific cover letter as structured letter blocks from an approved LetterStrategy and confirmed claims. Default 250–400 words in 3–5 focused paragraphs unless the employer or user sets a limit; supports formal letter, email body and short portal formats and direct, warm, formal or concise tone variants. Every block carries internal claim and source IDs that never appear in the employer-facing text. Use for first drafts, targeted revisions and tone or length changes. Do not use to decide positioning (cover-letter-strategist) or to answer form questions.
+description: Write a tailored, employer-specific cover letter as structured letter blocks from an approved LetterStrategy and confirmed claims. Default 250–400 words in 3–4 focused paragraphs unless the employer or user sets a limit, in English unless the request names another language; supports formal letter, email body and short portal formats and direct, warm, formal or concise tone variants. Every block carries internal claim and source IDs that never appear in the employer-facing text. Use for first drafts, targeted revisions and tone or length changes. Do not use to decide positioning (cover-letter-strategist) or to answer form questions.
 license: Proprietary-ResumeStudio-Builtin
 metadata:
   author: resume-studio
-  version: "1.0.0"
+  version: "1.1.0"
   category: application
   output-schema: LetterDraftProposal
 ---
@@ -45,6 +45,7 @@ The host provides a `LetterDraftInput`:
 - `motivations`: confirmed motivation answers referenced by the strategy.
 - `header`: sender details the user chose to include, recipient name and address only if known, date setting, locale (`en-US | en-GB | en-CA`).
 - `limits`: `maxWords`, `maxChars`, `countMode` (default `codepoints`) when the employer or user sets them.
+- `language`: from the strategy; English when absent.
 - `previousDraft` and `revisionRequest`: for revisions, the current blocks with hashes and the user's instruction.
 - `lockedBlockIds`: blocks that must not change.
 
@@ -88,13 +89,15 @@ Rules:
 
 1. **Verify inputs.** Same candidate across strategy, claims and motivations; strategy status not `blocked`. Every argument has confirmed claims.
 2. **Set the frame.** Choose the salutation: "Dear [Name]," only if the recipient is known; otherwise "Dear Hiring Team," or "Dear [Team name] team," if the team is named in the posting. Email format adds a subject line ("Application: Backend Engineer, Invoicing – Ilse Varga"); portal format drops salutation and sign-off unless the field expects them.
-3. **Write the opening.** Name the role and state the thesis in plain terms. Avoid "I am writing to apply for..." as the whole first sentence; lead with the substance of the fit.
-4. **Write the argument paragraphs.** One paragraph per argument, or two arguments combined if length is tight. For each: what the candidate did, in what context (scope label preserved), and why it matters for this role. Add context the resume cannot (the problem, the decision, the constraint), not a copy of its bullets.
-5. **Write why-this-role** only from the strategy's basis. With `basis = none`, write a role-content paragraph without personal motivation and set `needs_motivation`.
+3. **Write the opening.** Name the role and give one company-specific reason taken from the posting or cited research (`strategy.opening`), then state the thesis in plain terms. Never open with "I am writing to apply" or any stock opener; lead with the substance of the fit. If `opening.employerReason` is null, rest the opening on the role's central need and do not invent a reason.
+4. **Write the argument paragraphs.** Answer two or three of the posting's stressed requirements with one confirmed fact each. One paragraph per argument, or two arguments combined if length is tight. For each: what the candidate did, in what context (scope label preserved), and why it matters for this role. Add context the resume cannot (the problem, the decision, the constraint), not a copy of its bullets.
+5. **Write why-this-role** only from the strategy's basis. It carries what the resume cannot say: why this move and why now, and only when the candidate supplied that motivation. With `basis = none`, write a role-content sentence without personal motivation and set `needs_motivation`. Three or four paragraphs in total, so this content can share a paragraph with an argument or the close.
 6. **Handle gaps** exactly as the strategy says. Default is to say nothing; never imply possession of a missing qualification.
-7. **Close.** One or two sentences: interest in discussing the role, availability only if confirmed. No pleading, no presumptive "I look forward to joining".
-8. **Count** using the specified method. Compare against the limit or the 250–400 default. Adjust by tightening sentences first, then merging paragraphs, then dropping the weakest argument (and saying so).
-9. **Self-check** against the invalid patterns list in the reference, then emit.
+7. **Close.** One or two sentences that propose a conversation in plain words, availability only if confirmed. No stock phrases ("I look forward to hearing from you", "at your earliest convenience"), no pleading, no presumptive "I look forward to joining".
+8. **Count** using the specified method. Compare against the limit or the 250–400 default and the 3–4 paragraph default. Adjust by tightening sentences first, then merging paragraphs, then dropping the weakest argument (and saying so).
+9. **Language and style.** Write in `strategy.language` (English unless the request named another language). Avoid the generated-sounding words listed in `references/structure-and-tone.md` and em dashes used as clause separators; use a comma, a semicolon or a new sentence.
+10. **Consistency pass.** Every date, title, employer name and number in the letter equals the corresponding claim and the selected resume version. If they differ, keep the claim's value and add a `consistency_risk` flag.
+11. **Self-check** against the invalid patterns list in the reference, then emit.
 
 ## Evidence policy
 
@@ -104,6 +107,8 @@ Rules:
 - Keep scope accurate: personal project stays personal, coursework stays coursework, team work is not solo work, repository content is not authorship.
 - Numbers appear only when the claim confirms value, unit, timeframe and attribution. Never estimate a metric; ask for one in `openQuestions` if it would help.
 - Do not duplicate the resume verbatim; a letter that restates bullets fails its purpose.
+- Motivation, interest and enthusiasm appear only when the candidate supplied them; "why this move" and "why now" are never written from inference.
+- Dates, titles, employers and numbers must match the claims and the selected resume version exactly.
 - Evidence citations stay internal unless the user explicitly requests an annotated private copy.
 
 ## Examples
@@ -144,6 +149,7 @@ Why invalid: invented recipient, passion, product use and referral; a citation l
 | Readability | Long, formulaic, flattering | Clear but stiff | Natural, concise professional English in the requested tone |
 | Constraint compliance | Over limit or truncated | Within limit, awkward cuts | Within limit; trade-offs explained; counts correct |
 | Non-duplication | Restates resume bullets | Partial overlap | Adds context the resume does not carry |
+| Voice | Stock opener, buzzwords, em-dash chains | Mostly plain, a few stock phrases | Specific opening, plain close, none of the listed generated-sounding words |
 
 ## Failure modes and escalation
 

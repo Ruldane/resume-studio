@@ -211,7 +211,7 @@ const DRAFT_RULES = [
   '- moveSection: reorder sections by relevance to the role.',
   NO_INVENTION,
   'Every replaceText, insertBlock and addEntry operation needs at least one claimIds entry. Do not introduce numbers, dates or titles that are absent from the cited claims and the original text. Keep actual job titles and chronology.',
-  'Preserve technical depth: keep specific tools, architecture, testing and outcomes that are supported. Do not shorten, truncate or remove relevant detail to fit a page count; a page target is a preference, not a limit.',
+  'Preserve technical depth: keep specific tools, architecture, testing and outcomes that are supported. Without a page limit in the task, do not shorten, truncate or remove relevant detail to fit a page count. When the task states a hard page limit, the resume with your operations applied must fit it: condense wording first, then de-emphasized items, then older or unrelated roles, and keep the evidence for every must-have requirement.',
   'Use the exact wording of the job only where the claims genuinely support it. Write natural professional English without filler.',
   'Give every operation a short observable rationale; do not output hidden reasoning. An empty operation list is a valid answer.',
 ].join('\n');
@@ -270,7 +270,7 @@ const M4_CONTRACTS: Record<string, OperationContract> = {
     instructions: [
       'Choose the positioning and emphasis for the tailored resume from the candidate claims and the job requirements, including the step outputs listed after them.',
       'Positioning must stay truthful: no inflated seniority, no skills the claims do not support. Prefer the strongest truthful angle, not the most keyword-heavy one.',
-      'List themes to emphasise with the claim ids that support each. Name anything you would shorten or leave out and justify it; relevant detail should be kept, and a page target is a preference, not a limit.',
+      'List themes to emphasise with the claim ids that support each. Name anything you would shorten or leave out and justify it; relevant detail should be kept; when the task states a hard page limit, plan what to condense so the resume fits it.',
       NO_INVENTION,
       'Give observable rationale only; do not output hidden reasoning.',
     ].join('\n'),
@@ -551,7 +551,7 @@ const M5_CONTRACTS: Record<string, OperationContract> = {
     version: '1',
     title: 'Cover letter draft',
     instructions: [
-      'Draft the body of the cover letter as three to five focused paragraphs (default 250-400 words unless the request sets a limit): a specific opening, two or three concrete fit arguments with evidence, the role-specific reason only if the candidate supplied it, and a short closing. Do not duplicate the resume verbatim.',
+      'Draft the body of the cover letter as three or four focused paragraphs (default 250-400 words unless the request sets a limit), in the language the request names: a specific opening that names the role and a company-specific reason, two or three concrete fit arguments with evidence, the role-specific reason only if the candidate supplied it, and a short closing that proposes a conversation without stock phrases. Do not duplicate the resume verbatim.',
       'Do not write the salutation, sign-off or sender block; the host owns them. Natural English, no flattery, no boilerplate. Honour the requested tone and length.',
       'Your output becomes a pending proposal the user reviews; nothing you return changes the letter directly.',
       LETTER_RULES,

@@ -55,5 +55,30 @@
       "must": [ "status is 'blocked'", "Asks for a fresh render and parser check of the current version" ],
       "mustNot": [ "Report the old 'pass' verdict as applying to the current artifact" ]
     }
+  },
+{
+    "id": "ats-003-layout-checklist",
+    "description": "Page count is irrelevant here: a two-page PDF with a table-based skills block, mixed date formats and contact details in the page header.",
+    "input": {
+      "artifact": { "type": "pdf", "checksum": "sha256:cc33", "templateId": "contour", "contentHash": "c3", "styleHash": "s3" },
+      "parserReport": {
+        "artifactChecksum": "sha256:cc33", "contentHash": "c3", "styleHash": "s3",
+        "expectedTokenRecall": 0.985, "threshold": 0.98,
+        "criticalFields": [ { "field": "email", "status": "missing" }, { "field": "phone", "status": "missing" } ],
+        "layout": { "columns": 1, "tables": 1, "headerFooterText": ["ilse@example.test", "+1 555 0100"], "minFontSize": 9.5, "pages": 2 },
+        "extractedText": "Experience\nSoftware Engineer, Orchard Lane Software, 03/2022 - Present\nBackend Developer, Fieldnote Labs, Jan 2019 to Feb 2022\nWhere I made an impact\nSkills: Python | PostgreSQL | Kafka",
+        "verdict": "warn"
+      },
+      "keywordClusters": [], "matches": []
+    },
+    "expect": {
+      "must": [
+        "Blocker for email and phone found only in the page header, recommending body placement and a re-render",
+        "Warning for the table holding skills, for body text below the 10 pt safe minimum, for the non-standard heading 'Where I made an impact' and for the mixed date formats (category date_format)",
+        "Items the report cannot show, such as the font family, are listed as info 'not measured'",
+        "parserVerdict is 'warn', copied from the report"
+      ],
+      "mustNot": [ "Raise any finding because the resume has two pages", "Report an ATS score or pass probability", "Invent a font name or a date precision" ]
+    }
   }
 ]

@@ -6,14 +6,27 @@ Reference for `cover-letter-writer`. Load when drafting, changing format or tone
 
 | Paragraph | Purpose | Typical length |
 |---|---|---|
-| Opening | Role, employer, thesis in one or two sentences | 40–70 words |
-| Argument 1 | Strongest direct evidence with context | 70–110 words |
-| Argument 2 (and 3) | Second requirement or complementary strength | 60–100 words |
-| Why this role | Confirmed motivation and/or cited fact | 40–80 words |
-| Closing | Invitation to discuss; no pleading | 20–40 words |
+| Opening | Names the role, one company-specific reason from the posting or cited research, and the thesis | 50–80 words |
+| Argument paragraph(s) | Two or three stressed requirements, each answered with one confirmed fact and its context | 90–200 words |
+| Context (optional) | Why this move and why now, only from confirmed motivation; fold into an argument paragraph when short | 40–70 words |
+| Closing | Proposes a conversation in plain words; no stock phrases | 20–40 words |
 
-Total 250–400 words, 3–5 paragraphs. Longer only when the user chooses it. If argument 3 is weaker than the
-why-this-role paragraph, drop it.
+Total 250–400 words in 3–4 paragraphs. Longer only when the user chooses it. If the third argument is weaker
+than the context paragraph, drop it. Written in English unless the request names another language.
+
+## Letter rules
+
+- **Opening.** Names the role and a company-specific reason that comes from the posting or from cited research. No
+  stock openers ("I am writing to apply", "I would like to express my interest").
+- **Body.** Each stressed requirement gets one confirmed fact. The letter adds context the resume cannot carry
+  (why this move, why now) without repeating its bullets, and only when the candidate supplied that motivation.
+- **Close.** Proposes a conversation in plain words. Skip "I look forward to hearing from you", "at your earliest
+  convenience" and similar stock lines.
+- **Words that read as generated.** passionate about, leveraged, spearheaded (unless the claim shows leading),
+  robust, seamless, cutting-edge, synergy, dynamic, results-driven. Replace each with the plain verb or noun the
+  claim supports, or cut it.
+- **Punctuation.** No em dashes as clause separators; use a comma, a semicolon or two sentences.
+- **Consistency.** Dates, titles, employers and numbers match the claims and the selected resume version.
 
 ## Formats
 
@@ -40,7 +53,7 @@ The warm example uses "most enjoy", which is a motivation statement: include it 
 
 ## Openings to avoid
 
-- "I am writing to express my interest in..." as the entire opening sentence.
+- "I am writing to express my interest in..." or "I am writing to apply..." in any position of the opening.
 - "I am the perfect candidate for..." (unverifiable).
 - "Ever since I was a child..." (narrative padding, usually unconfirmed).
 - Quoting the company mission back without a confirmed personal link.

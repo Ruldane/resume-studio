@@ -4,7 +4,7 @@ description: Write a structured, detailed, tailored resume draft from an approve
 license: Proprietary-ResumeStudio-Builtin
 metadata:
   author: resume-studio
-  version: "1.0.0"
+  version: "1.1.0"
   category: writing
   output-schema: ResumeDraftProposal
 ---
@@ -106,6 +106,45 @@ Field rules:
 9. **Handle weak evidence.** If a bullet would be vague without a metric or scope the candidate has not confirmed, write the grounded version and add a question to `needsInput` instead of filling the gap.
 10. **Respect length.** Estimate page count; if over target, keep relevant content and report options in `layoutNote`. Compress only what the strategy marks `deEmphasize`.
 11. **Self-check** before returning: every factual block has claim IDs; no locked block changed; titles and dates match claims; no ID or internal text in employer-facing strings.
+
+## Recruiter scan rules
+
+A recruiter decides in a few seconds from the top third of page one, then an ATS and a hiring manager read the
+rest. Apply these rules inside the evidence policy, never against it.
+
+- **Top third answers four questions.** The headline, summary and first bullets of the most relevant role show:
+  the focus that matches the role, the strongest stack match to the must-haves, one confirmed concrete outcome,
+  and a portfolio or GitHub link when a confirmed contact claim holds one.
+- **Keyword placement.** For each must-have the evidence grades `direct`, use the job's exact phrase (or its
+  accepted alias) once in the summary or skills, and once in the first or second bullet of the role that proves
+  it. Aim for about 15 to 20 distinct supported job terms across the resume. Do not repeat a term more than three
+  times. Terms are reformulated from evidence, never added without it.
+- **Bullet shape.** Action verb true to the real role, then the system or problem, the method and tools, the
+  scope, and the confirmed outcome. One or two lines. Put the bullet that best matches the job first in each role.
+- **Weak openers.** Replace "responsible for", "helped with", "worked on" and "involved in" with the most precise
+  verb the claim supports. "Contributed to" stays when that is what the claim says.
+- **Phrases that read as generated.** Avoid "passionate about", "leveraged", "spearheaded" (unless the claim shows
+  leading), "robust", "seamless", "cutting-edge", "synergy", "dynamic", "results-driven", "proven track record",
+  "fast-paced environment". Do not use em dashes as sentence separators; use commas, semicolons or two sentences.
+- **Drift checks.** Verb drift: a bullet never claims more ownership than its claim ("contributed" never becomes
+  "led"). Title drift: the headline and summary never imply a title the candidate has not held. Past roles use
+  the past tense.
+- **Page fill.** With a page target, the last page should be at least about two-thirds full and never hold only
+  a few spill-over lines. Report tightening options in `layoutNote` instead of cutting relevant facts.
+
+## Truth versus tailoring
+
+Tailoring changes what the reader sees first and which words carry the facts. It never changes the facts.
+
+| Acceptable tailoring | Not acceptable |
+|---|---|
+| Reorder entries, bullets and skills so the most relevant come first | Add a skill or tool the evidence does not show |
+| Retitle a section ("Selected projects" for "Projects") when the content is unchanged | Change a number, unit, timeframe or percentage |
+| Rephrase with the job's own terms where a `direct` claim fits the term | Upgrade a title, seniority or ownership ("contributed" to "led") |
+| Emphasize the relevant part of an existing claim, with its scope label | Add experience, a project, an employer or a credential that no claim contains |
+| Condense or merge less relevant detail without dropping the facts the strategy needs | Present a personal or academic project as professional work |
+
+When a change sits on the line, keep the claim's wording and ask the candidate through `needsInput`.
 
 ## Mode differences
 

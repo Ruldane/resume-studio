@@ -81,6 +81,7 @@ import { operationKey } from './model-tasks';
 import type { ProviderService } from './providers';
 import { assemblePrompt } from './run-plan';
 import { type ObjectStorage, storageKeys } from './storage';
+import { listSubmissions, recordSubmission } from './submissions';
 import { createZip } from './zip';
 
 // ───────────────────────────── contracts ─────────────────────────────
@@ -136,6 +137,12 @@ export const DraftAnswerInput = z.object({ instruction: z.string().trim().max(10
 export const GenerateLetterInput = z.object({
   tone: z.enum(['direct', 'warm', 'formal', 'concise']).default('direct'),
   targetWords: z.number().int().min(80).max(1200).optional(),
+  /** Language of the letter, by name ("English", "French"). English unless the user asks for another one. */
+  language: z
+    .string()
+    .trim()
+    .regex(/^[\p{L} ()-]{2,40}$/u)
+    .default('English'),
   /** The candidate's own reason for this role or company. Never invented by the model. */
   motivation: z.string().trim().max(1500).optional(),
   /** Facts the user confirms for the letter, e.g. the recruiter's name. */
@@ -577,6 +584,7 @@ export function createCopilotService(deps: CopilotDeps) {
           const requestParts = [
             `Write a cover letter for the role "${ctx.view.job.title}"${ctx.view.job.company ? ` at ${ctx.view.job.company}` : ''}.`,
             `Tone: ${data.tone}. Target length: ${data.targetWords ? `about ${data.targetWords} words` : '250-400 words'}. Format: formal letter body (no salutation or sign-off).`,
+            `Language: write the letter in ${data.language}.`,
           ];
           const answers = [
             ...(data.motivation
@@ -2004,6 +2012,8 @@ export function createCopilotService(deps: CopilotDeps) {
         status: app.status,
         appliedAt: app.appliedAt ? app.appliedAt.toISOString() : null,
         revision: app.revision,
+        /** What was sent, newest first: frozen when the user marked the application applied. */
+        submissions: await listSubmissions(db, actor, app),
         history: [
           { status: 'saved', at: app.createdAt.toISOString() },
           ...events.map((e) => ({
@@ -2021,6 +2031,17 @@ export function createCopilotService(deps: CopilotDeps) {
         throw new DomainError('validation_failed', 'Confirm that you submitted this application yourself.');
       const app = await deps.jobs.getApplication(actor, applicationId);
       await deps.jobs.setApplicationStatus(actor, app.id, { status: 'applied', revision: app.revision });
+      const applied = await deps.jobs.getApplication(actor, applicationId);
+      // Same documents the packet uses: the application's own, or the master resume when it has none.
+      const ctx = await appContext(actor, applicationId);
+      const docs: Array<{ id: string; kind: string }> = [];
+      if (ctx.resume) docs.push({ id: ctx.resume.id, kind: 'resume' });
+      if (ctx.letterRef) docs.push({ id: ctx.letterRef.id, kind: 'letter' });
+      await recordSubmission(db, actor, applied, {
+        documents: docs,
+        load: (id) => deps.documents.get(actor, id),
+        questions: await qa.list(actor, applicationId),
+      });
       return tracker.get(actor, applicationId);
     },
 

@@ -139,12 +139,16 @@ export const MODEL_TASK_TOOLS = [
       applicationId: z.uuid(),
       mode: TailorInput.shape.mode,
       pagePreference: TailorInput.shape.pagePreference,
+      maxPages: TailorInput.shape.maxPages.describe(
+        'Hard page limit: the draft is condensed to fit and the policy gate blocks a longer one. Defaults to pagePreference (none in academic mode); null turns it off.',
+      ),
       reviewDepth: TailorInput.shape.reviewDepth,
     },
     async run({ actor, services }, a) {
       const r = await services.tailor.tailor(featureActor(actor), a.applicationId, {
         mode: a.mode,
         pagePreference: a.pagePreference,
+        ...(a.maxPages !== undefined ? { maxPages: a.maxPages } : {}),
         reviewDepth: a.reviewDepth,
       });
       if (!r.runId) return { ...r, note: 'No AI provider or external agent is configured for drafting.' };
@@ -234,6 +238,9 @@ export const MODEL_TASK_TOOLS = [
       applicationId: z.uuid(),
       tone: GenerateLetterInput.shape.tone,
       targetWords: GenerateLetterInput.shape.targetWords,
+      language: GenerateLetterInput.shape.language.describe(
+        'Language of the letter by name, e.g. "English" (default) or "French".',
+      ),
       motivation: GenerateLetterInput.shape.motivation,
       facts: GenerateLetterInput.shape.facts,
     },

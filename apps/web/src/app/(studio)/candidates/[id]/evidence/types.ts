@@ -73,5 +73,6 @@ export const SOURCE_KIND_LABEL: Record<string, string> = {
   github_repository: 'GitHub repository',
   spoken_interview: 'Spoken interview',
   context_document: 'Context document',
+  tremplin_learning: 'Tremplin learning record',
   manual_entry: 'Profile (self-declared)',
 };

@@ -41,7 +41,7 @@ import {
   type SafeCondition,
   WorkflowNode,
 } from '@resume-studio/domain';
-import { renderPdf, verifyArtifact } from '@resume-studio/renderer';
+import { paginate, renderPdf, verifyArtifact } from '@resume-studio/renderer';
 import { redactObject, safeErrorMessage } from '@resume-studio/security';
 import {
   effectivePermissions,
@@ -76,6 +76,7 @@ import {
 import { type ClaimResult, createTaskQueue, LeaseLostError } from './run-queue';
 import {
   type BrokerTool,
+  buildDraftOperations,
   type ClaimLite,
   createToolBroker,
   HOST_TOOLS,
@@ -151,6 +152,8 @@ export const CreateRunInput = z.object({
   providerId: z.uuid().optional(),
   /** `thorough` also runs the optional model review steps of a workflow (condition `run.input.reviewDepth`). */
   reviewDepth: z.enum(['standard', 'thorough']).optional(),
+  /** Hard page limit for resume drafts: drafting re-asks the model, and the policy gate blocks a longer draft. */
+  maxPages: z.number().int().min(1).max(8).optional(),
 });
 
 export const AnswerInput = z.object({
@@ -192,8 +195,22 @@ const RunInput = z.object({
   profileId: z.string().nullable(),
   operation: z.string().nullable(),
   reviewDepth: z.string().nullable().default(null),
+  maxPages: z.number().nullable().default(null),
 });
 type RunInput = z.infer<typeof RunInput>;
+
+/** How many times a resume draft over the hard page limit is sent back to the model before the gate decides. */
+const MAX_FIT_PASSES = 2;
+
+function fitFeedback(pages: number, limit: number, previous: unknown): string {
+  const prior = JSON.stringify(previous).slice(0, 60_000);
+  return [
+    `Page check by the host: the resume with your previous operations applied lays out to ${pages} pages; the hard limit is ${limit}.`,
+    `Return the complete revised set of operations. It replaces the previous set, so the resume with it applied must fit in ${limit} page${limit === 1 ? '' : 's'}.`,
+    'Condense in this order: tighter wording and merged duplicates, then de-emphasized items, then roles older than about ten years or unrelated to the job (one line each), then skills without job relevance. Keep the evidence for every must-have requirement and every rule above.',
+    `Your previous answer, for reference: ${prior}`,
+  ].join('\n');
+}
 
 const Usage = z.object({
   modelCalls: z.number().default(0),
@@ -276,8 +293,10 @@ export function createRunDataSources(s: {
     listClaims(
       actor: Actor,
       candidateId: string,
-      q: { status: 'confirmed'; limit: number },
-    ): Promise<{ items: Array<ClaimLite & { verification: string; assertionStatus: string }> }>;
+      q: { status: 'confirmed'; limit: number; offset: number },
+    ): Promise<{
+      items: Array<ClaimLite & { verification: string; assertionStatus: string; twinIds: string[] }>;
+    }>;
   };
   jobs: {
     getApplication(
@@ -311,7 +330,24 @@ export function createRunDataSources(s: {
 }): RunDataSources {
   return {
     async listConfirmedClaims(actor, candidateId) {
-      const { items } = await s.evidence.listClaims(actor, candidateId, { status: 'confirmed', limit: 300 });
+      // Every confirmed claim must stay citable: a single page silently dropped the claims past the first 300.
+      // A page is empty only when no row is left (twin folding keeps one claim per group of each page).
+      const PAGE = 500;
+      const items: Awaited<ReturnType<typeof s.evidence.listClaims>>['items'] = [];
+      const seen = new Set<string>();
+      for (let offset = 0; ; offset += PAGE) {
+        const page = await s.evidence.listClaims(actor, candidateId, {
+          status: 'confirmed',
+          limit: PAGE,
+          offset,
+        });
+        if (page.items.length === 0) break;
+        for (const c of page.items) {
+          if (seen.has(c.id) || c.twinIds.some((t) => seen.has(t))) continue;
+          seen.add(c.id);
+          items.push(c);
+        }
+      }
       return items
         .filter((c) => c.verification !== 'inferred' && c.verification !== 'unknown')
         .map((c) => ({
@@ -838,13 +874,13 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
     };
     // External agent: the call is one replayable operation keyed by run, step and attempt. A missing output throws
     // `model_task_pending`, which parks the step in `awaiting_model` (see processClaimed) until the agent submits.
-    const call = <T>(fn: () => Promise<T>): Promise<T> =>
+    const call = <T>(fn: () => Promise<T>, suffix?: string): Promise<T> =>
       external
         ? deps.providers.taskStore.runOperation(
             {
               actor: workerActor(c.run),
               candidateId: c.run.candidateId,
-              key: `run:${c.run.id}:${c.node.id}:${c.attempt}`,
+              key: `run:${c.run.id}:${c.node.id}:${c.attempt}${suffix ? `:${suffix}` : ''}`,
               feature: 'run',
               origin: { kind: 'run', runId: c.run.id, nodeId: c.node.id, attempt: c.attempt },
             },
@@ -863,12 +899,48 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
       tokens = r.usage;
       latencyMs = r.latencyMs;
     } else {
-      const r = await call(() => adapter.generateStructured(req, contract.outputSchema, c.signal));
-      output = r.value;
-      tokens = r.usage;
+      let r = await call(() => adapter.generateStructured(req, contract.outputSchema, c.signal));
+      tokens = { ...r.usage };
       calls = r.calls;
       repairs = r.repairs;
       latencyMs = r.latencyMs;
+      // Hard page limit: measure the draft as it would lay out and ask again with the measured count.
+      const limit = c.input.maxPages;
+      if (limit && contract.proposalKind === 'draft_ops' && document) {
+        const base = (await deps.data.getDocument(ctx.actor, document.id)).content;
+        const allowed = new Map((claims ?? []).map((x) => [x.id, x]));
+        const requirementIds = new Set(job?.requirements.map((q) => q.id) ?? []);
+        for (let pass = 1; base.kind === 'resume' && pass <= MAX_FIT_PASSES; pass++) {
+          // Measure exactly what would be stored: the host-verified operations, applied to the current draft.
+          const draft = buildDraftOperations(
+            base,
+            allowed,
+            (r.value as { operations?: DraftOperation[] }).operations ?? [],
+            { requirementIds },
+          );
+          const preview = previewProposals(base, [{ id: 'draft', operations: draft.operations }]).doc;
+          const pages = (await paginate(preview)).pages;
+          if (pages <= limit || usage.modelCalls + calls + 1 > budget.maxModelCalls) break;
+          const fitReq = {
+            ...req,
+            prompt: `${req.prompt}\n\n${fitFeedback(pages, limit, r.value)}`,
+            task: { ...req.task, purpose: `${req.task.purpose}, fit to ${limit} pages (pass ${pass})` },
+          };
+          const again = await call(
+            () => adapter.generateStructured(fitReq, contract.outputSchema, c.signal),
+            `fit${pass}`,
+          );
+          r = again;
+          tokens = {
+            inputTokens: (tokens.inputTokens ?? 0) + (again.usage.inputTokens ?? 0),
+            outputTokens: (tokens.outputTokens ?? 0) + (again.usage.outputTokens ?? 0),
+          };
+          calls += again.calls;
+          repairs += again.repairs;
+          latencyMs += again.latencyMs;
+        }
+      }
+      output = r.value;
       if (contract.producesProposal) {
         if (!document) throw new StepFailure('invalid_input', 'This operation needs a document.');
         const draftOps = contract.proposalKind === 'draft_ops';
@@ -1071,6 +1143,20 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
             undefined,
             JSON.stringify(out.blockers.slice(0, 5)),
           );
+        }
+        const limit = c.input.maxPages;
+        if (limit && doc.content.kind === 'resume') {
+          const preview = previewProposals(doc.content, await pendingRunProposals(c.run.id)).doc;
+          const pages = (await paginate(preview)).pages;
+          if (pages > limit) {
+            throw new StepFailure(
+              'policy_blocked',
+              `The draft lays out to ${pages} pages; the limit is ${limit}. Condense it before approval.`,
+              false,
+              undefined,
+              JSON.stringify([{ code: 'page_limit', pages, limit }]),
+            );
+          }
         }
         return done({ gate: 'policy_check', passed: true, ...out }, { conflicts: out.conflicts.length });
       }
@@ -1939,6 +2025,7 @@ export function createRunService(db: Db, deps: RunServiceDeps) {
         profileId: data.profileId ?? null,
         operation: data.workflowVersionId ? null : (data.operation ?? 'free_text'),
         reviewDepth: data.reviewDepth ?? null,
+        maxPages: data.maxPages ?? null,
       };
       const row = await db.transaction(async (tx) => {
         const [r] = await tx
