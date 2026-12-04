@@ -579,18 +579,22 @@ export function HistoryPanel() {
           ) : (
             <ul className="space-y-2 text-sm">
               {diff.d.contentChanges.map((c, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a version diff is a static, ordered list
                 <li key={`${c.type}-${i}`}>
                   <span>{describeChange(c)}</span>
                   {c.type === 'block_text_changed' && (
                     <p className="mt-1 rounded-sm bg-canvas p-2 text-[13px] leading-relaxed">
                       {c.segments.map((s, j) =>
                         s.op === 'equal' ? (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: diff segments are static and ordered
                           <span key={j}>{s.text}</span>
                         ) : s.op === 'insert' ? (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: diff segments are static and ordered
                           <ins key={j} className="bg-success/15 text-success no-underline">
                             {s.text}
                           </ins>
                         ) : (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: diff segments are static and ordered
                           <del key={j} className="bg-danger/10 text-danger">
                             {s.text}
                           </del>

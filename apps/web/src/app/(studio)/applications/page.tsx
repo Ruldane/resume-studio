@@ -44,15 +44,13 @@ export default async function ApplicationsPage() {
           </>
         }
         actions={
-          <>
-            {current && (
-              <NewApplication
-                candidateId={current.id}
-                candidateName={current.displayName}
-                profiles={profiles.map((p) => ({ id: p.id, title: p.title, isDefault: p.isDefault }))}
-              />
-            )}
-          </>
+          current && (
+            <NewApplication
+              candidateId={current.id}
+              candidateName={current.displayName}
+              profiles={profiles.map((p) => ({ id: p.id, title: p.title, isDefault: p.isDefault }))}
+            />
+          )
         }
       />
 

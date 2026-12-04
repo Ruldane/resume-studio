@@ -513,7 +513,8 @@ function HeaderEditor({ doc }: { doc: ResumeDocument | LetterDocument }) {
           <div className="sm:col-span-2 space-y-2">
             <p className="label">Links</p>
             {h.links.map((l, i) => (
-              <div key={`${i}-${l.url}`} className="flex gap-1.5">
+              // biome-ignore lint/suspicious/noArrayIndexKey: links have no id; keying by the URL remounted the field on every keystroke and dropped focus
+              <div key={`link-${i}`} className="flex gap-1.5">
                 <input
                   aria-label={`Link ${i + 1} label`}
                   className="field !w-[40%]"

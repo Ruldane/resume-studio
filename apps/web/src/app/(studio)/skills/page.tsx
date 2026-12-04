@@ -47,17 +47,15 @@ export default async function SkillsPage({
         title="Skills"
         lede="Portable SKILL.md packages that guide runs. Imports are never enabled automatically: each skill is audited, risky ones are quarantined, and every run records the exact version it used."
         actions={
-          <>
-            {canWrite && (
-              <div className="flex flex-wrap items-start gap-2">
-                <NewSkillButton />
-                <SkillBuilderButton />
-                <Link href="/skills/import" className="btn btn-primary">
-                  <Download size={16} aria-hidden /> Import skills
-                </Link>
-              </div>
-            )}
-          </>
+          canWrite && (
+            <div className="flex flex-wrap items-start gap-2">
+              <NewSkillButton />
+              <SkillBuilderButton />
+              <Link href="/skills/import" className="btn btn-primary">
+                <Download size={16} aria-hidden /> Import skills
+              </Link>
+            </div>
+          )
         }
       />
 

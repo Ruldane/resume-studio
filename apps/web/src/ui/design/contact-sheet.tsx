@@ -213,6 +213,7 @@ export function ContactSheet({
             const st = STATUS[e.parse.status];
             const warnings = [...new Set([...e.designWarnings, ...e.layoutWarnings, ...e.parse.warnings])];
             return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: one comparison result per slot, in order; two slots can share a label
               <article key={`${e.label}-${i}`} className="sheet space-y-3 p-3" aria-label={e.label}>
                 <header className="flex items-start justify-between gap-2">
                   <div className="min-w-0">

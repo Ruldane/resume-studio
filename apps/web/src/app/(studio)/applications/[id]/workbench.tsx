@@ -110,15 +110,15 @@ function segments(text: string, reqs: ReqView[]) {
     )
     .map((r) => ({ id: r.id, start: r.spanStart as number, end: r.spanEnd as number, priority: r.priority }))
     .sort((a, b) => a.start - b.start || b.end - a.end);
-  const out: { text: string; req?: { id: string; priority: Priority } }[] = [];
+  const out: { at: number; text: string; req?: { id: string; priority: Priority } }[] = [];
   let pos = 0;
   for (const s of spans) {
     if (s.start < pos) continue;
-    if (s.start > pos) out.push({ text: text.slice(pos, s.start) });
-    out.push({ text: text.slice(s.start, s.end), req: { id: s.id, priority: s.priority } });
+    if (s.start > pos) out.push({ at: pos, text: text.slice(pos, s.start) });
+    out.push({ at: s.start, text: text.slice(s.start, s.end), req: { id: s.id, priority: s.priority } });
     pos = s.end;
   }
-  if (pos < text.length) out.push({ text: text.slice(pos) });
+  if (pos < text.length) out.push({ at: pos, text: text.slice(pos) });
   return out;
 }
 
@@ -432,11 +432,11 @@ export function Workbench(p: WorkbenchProps) {
                 )}
                 <div className="sheet mt-4 max-h-[70vh] overflow-auto p-4 scroll-quiet">
                   <p className="whitespace-pre-wrap text-[14.5px] leading-[1.7] [overflow-wrap:anywhere]">
-                    {parts.map((s, i) =>
+                    {parts.map((s) =>
                       s.req ? (
                         // biome-ignore lint/a11y/useSemanticElements: inline highlight inside running text cannot be a block button
                         <span
-                          key={`${s.req.id}-${i}`}
+                          key={`at-${s.at}`}
                           id={`span-${s.req.id}`}
                           role="button"
                           tabIndex={0}
@@ -456,8 +456,7 @@ export function Workbench(p: WorkbenchProps) {
                           {s.text}
                         </span>
                       ) : (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: positional text segments between highlights
-                        <span key={`t-${i}`}>{s.text}</span>
+                        <span key={`at-${s.at}`}>{s.text}</span>
                       ),
                     )}
                   </p>

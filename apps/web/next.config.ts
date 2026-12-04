@@ -35,9 +35,7 @@ const config: NextConfig = {
     '@resume-studio/intelligence',
     '@resume-studio/skills',
     '@resume-studio/ai',
-    '@resume-studio/harness',
     '@resume-studio/mcp',
-    '@resume-studio/ingestion',
     '@resume-studio/test-fixtures',
   ],
   serverExternalPackages: [

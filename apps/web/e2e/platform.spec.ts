@@ -67,7 +67,7 @@ test('settings/providers: shows provider cards without exposing keys and opens t
 }) => {
   await page.goto('/settings/providers');
   await expect(page.getByRole('heading', { name: 'AI providers', level: 1 })).toBeVisible();
-  const text = await page.locator('main').innerText();
+  const text = (await page.locator('main').textContent()) ?? '';
   expect(text).not.toMatch(/sk-[A-Za-z0-9_-]{12,}/); // no raw key material in the page
   await page.getByRole('button', { name: 'Add provider' }).click();
   const dialog = page.getByRole('dialog');

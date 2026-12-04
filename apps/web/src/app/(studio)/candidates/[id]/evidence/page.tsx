@@ -68,21 +68,19 @@ export default async function EvidencePage({
         title={<>What can be said about {candidate.displayName.split(' ')[0]}</>}
         lede="Sources go in, facts come out as proposals linked to the exact lines they were read from. Only facts you confirm can support a document. Extraction here is rule-based and can miss or misread things, so review before relying on it."
         actions={
-          <>
-            <dl className="grid grid-cols-4 gap-x-6 text-sm">
-              {[
-                ['To review', counts.proposed ?? 0],
-                ['Confirmed', counts.confirmed ?? 0],
-                ['Disputed', counts.disputed ?? 0],
-                ['Conflicts', conflictCount],
-              ].map(([label, n]) => (
-                <div key={label as string}>
-                  <dt className="eyebrow">{label}</dt>
-                  <dd className="numeral mt-1 text-[28px] leading-none font-semibold">{n}</dd>
-                </div>
-              ))}
-            </dl>
-          </>
+          <dl className="grid grid-cols-4 gap-x-6 text-sm">
+            {[
+              ['To review', counts.proposed ?? 0],
+              ['Confirmed', counts.confirmed ?? 0],
+              ['Disputed', counts.disputed ?? 0],
+              ['Conflicts', conflictCount],
+            ].map(([label, n]) => (
+              <div key={label as string}>
+                <dt className="eyebrow">{label}</dt>
+                <dd className="numeral mt-1 text-[28px] leading-none font-semibold">{n}</dd>
+              </div>
+            ))}
+          </dl>
         }
       />
       <p className="mt-3 text-sm text-muted">

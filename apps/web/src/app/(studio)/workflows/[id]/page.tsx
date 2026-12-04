@@ -26,9 +26,9 @@ export default async function WorkflowPage({ params }: { params: Promise<{ id: s
     <div className="page">
       <Crumbs items={[{ label: 'Workflows', href: '/workflows' }, { label: wf.name }]} />
       <PageHeader
-        eyebrow={<>{wf.builtin ? 'Built-in workflow' : 'Custom workflow'}</>}
-        title={<>{wf.name}</>}
-        lede={<>{wf.description}</>}
+        eyebrow={wf.builtin ? 'Built-in workflow' : 'Custom workflow'}
+        title={wf.name}
+        lede={wf.description}
       />
       <div className="mt-6">
         <WorkflowEditor

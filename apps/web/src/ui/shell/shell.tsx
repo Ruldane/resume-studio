@@ -92,6 +92,7 @@ export function Shell({
             {crumbs.length > 0 && (
               <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-2 text-sm min-w-0">
                 {crumbs.map((c, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a breadcrumb trail is static and two crumbs can share a label
                   <span key={`${c.label}-${i}`} className="flex items-center gap-2 min-w-0">
                     <span className="text-line-strong" aria-hidden>
                       /

@@ -25,11 +25,10 @@ export default async function WorkflowsPage() {
         title="Workflows"
         lede="Ordered steps with optional skills and conditions. Factual verification, the policy check and your approval are mandatory gates: they stay in every workflow. Every edit saves a new version; runs keep the version they started with."
         actions={
-          <>
-            {canWrite && templateNodes.length > 0 && (
-              <NewWorkflow templateNodes={JSON.parse(JSON.stringify(templateNodes))} />
-            )}
-          </>
+          canWrite &&
+          templateNodes.length > 0 && (
+            <NewWorkflow templateNodes={JSON.parse(JSON.stringify(templateNodes))} />
+          )
         }
       />
       <ul className="mt-6 grid gap-3 sm:grid-cols-2">
