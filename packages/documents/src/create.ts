@@ -49,6 +49,32 @@ export function createEmptyResume(
   });
 }
 
+/** The line under the name of a resume made for one offer: the role and the company applied to. */
+export function targetHeadlineText(role: string, company: string | null | undefined): string {
+  const at = company?.trim();
+  return `Application for ${role.trim()}${at ? ` at ${at}` : ''}`.slice(0, 300);
+}
+
+/**
+ * The resume with its headline replaced by the target line. The line is locked, so tailoring runs keep it, and it
+ * cites no claim: it states what the resume is for, not something about the candidate.
+ */
+export function withTargetHeadline(
+  doc: ResumeDocument,
+  role: string,
+  company: string | null | undefined,
+): ResumeDocument {
+  const headline: DocumentBlock = {
+    id: doc.headline?.id ?? newLocalId('blk'),
+    kind: 'heading',
+    text: targetHeadlineText(role, company),
+    claimIds: [],
+    requirementIds: [],
+    locked: true,
+  };
+  return validateDocument<ResumeDocument>({ ...structuredClone(doc), headline });
+}
+
 /**
  * Prefix marking letter body blocks that are writing instructions, not content. Exports and the copilot
  * must treat any block starting with this prefix as unfinished (see {@link isDraftPrompt}).

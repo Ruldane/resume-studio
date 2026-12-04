@@ -231,6 +231,12 @@ describe('A08 comprehensive tailoring (scripted model)', () => {
     expect(doc.baseDocumentId).toBe(masterId);
     expect(doc.applicationId).toBe(appId);
     expect(doc.isMaster).toBe(false);
+    // The resume says which offer it is for, and a tailoring run cannot rewrite that line.
+    expect((doc.draft as ResumeDocument).headline).toMatchObject({
+      text: 'Application for Applied AI Engineer at Lumenvale Analytics',
+      claimIds: [],
+      locked: true,
+    });
     const review = await svc.review.review(demo, docId);
     expect(review.notes.join(' ')).toMatch(/No AI provider is configured/);
     expect(review.modelReviews).toEqual([]);

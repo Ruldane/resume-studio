@@ -4,6 +4,7 @@
  * what is applied. Without a configured provider the document is still created and no run is started.
  */
 import type { Db } from '@resume-studio/db';
+import { withTargetHeadline } from '@resume-studio/documents';
 import { AnyDocument, DomainError } from '@resume-studio/domain';
 import { z } from 'zod';
 import { type Actor, requireWrite, requireWriteOrScope } from './actor';
@@ -77,6 +78,11 @@ export interface TailorDeps {
   workflows: Pick<WorkflowService, 'ensureDefaultWorkflow'>;
 }
 
+/** A resume fork names the offer under the candidate's name; letters are left as they are. */
+function targeted(doc: AnyDocument, role: string, company: string | null | undefined): AnyDocument {
+  return doc.kind === 'resume' ? withTargetHeadline(doc, role, company) : doc;
+}
+
 export function createTailorService(deps: TailorDeps) {
   type App = Awaited<ReturnType<JobService['getApplication']>>;
   type JobView = Awaited<ReturnType<JobService['get']>>;
@@ -96,7 +102,7 @@ export function createTailorService(deps: TailorDeps) {
       kind: 'resume',
       title,
       isMaster: false,
-      content: AnyDocument.parse(master.draft),
+      content: targeted(AnyDocument.parse(master.draft), job.job.title, job.job.company),
       baseDocumentId: master.id,
     });
     return { documentId: created.id, created: true };
