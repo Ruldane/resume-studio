@@ -101,6 +101,26 @@ describe('computeResults', () => {
     ]);
   });
 
+  it('counts a recruiter contact as an answer, not an interview, and stops the follow-up reminders', () => {
+    const r = computeResults(
+      [
+        app('called', 'contacted', day(1)), // a recruiter called after the application
+        app('inbound', 'contacted', null), // contacted about an offer never applied to: not a sent application
+      ],
+      [
+        ev('called', 'applied', day(1)),
+        ev('called', 'contacted', day(5)),
+        ev('inbound', 'contacted', day(3)),
+      ],
+      NOW,
+    );
+    expect(r.sent).toBe(1);
+    expect(r.responded).toBe(1);
+    expect(r.interviews).toBe(0);
+    expect(r.medianDaysToResponse).toBe(4);
+    expect(r.followUps).toEqual([]);
+  });
+
   it('returns null rates when nothing was sent', () => {
     const r = computeResults([app('a', 'saved', null)], [], NOW);
     expect(r.sent).toBe(0);

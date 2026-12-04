@@ -58,6 +58,7 @@ export const STATUSES = [
   'drafting',
   'ready',
   'applied',
+  'contacted',
   'interviewing',
   'offer',
   'rejected',
@@ -101,3 +102,10 @@ export interface MatchView {
   placement: string | null;
   evidence: EvidenceView[];
 }
+
+/** Display names where the status key alone reads poorly. */
+export const STATUS_LABEL: Partial<Record<(typeof STATUSES)[number], string>> = {
+  contacted: 'Recruiter contacted',
+};
+export const statusLabel = (s: string) =>
+  STATUS_LABEL[s as (typeof STATUSES)[number]] ?? `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;

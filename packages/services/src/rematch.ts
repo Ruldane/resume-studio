@@ -14,6 +14,7 @@ export const OPEN_APPLICATION_STATUSES = new Set([
   'drafting',
   'ready',
   'applied',
+  'contacted',
   'interviewing',
   'offer',
 ]);

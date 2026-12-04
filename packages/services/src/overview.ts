@@ -25,7 +25,14 @@ import type { RadarService } from './radar';
  * application statuses, rates are plain "x of y" statements and nothing here predicts an outcome.
  */
 
-export type PipelineGroupKey = 'not_applied' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'closed';
+export type PipelineGroupKey =
+  | 'not_applied'
+  | 'applied'
+  | 'contacted'
+  | 'interviewing'
+  | 'offer'
+  | 'rejected'
+  | 'closed';
 
 export const PIPELINE_GROUPS: ReadonlyArray<{
   key: PipelineGroupKey;
@@ -34,6 +41,7 @@ export const PIPELINE_GROUPS: ReadonlyArray<{
 }> = [
   { key: 'not_applied', label: 'Not applied yet', statuses: ['saved', 'analyzing', 'drafting', 'ready'] },
   { key: 'applied', label: 'Applied', statuses: ['applied'] },
+  { key: 'contacted', label: 'Recruiter contact', statuses: ['contacted'] },
   { key: 'interviewing', label: 'Interviewing', statuses: ['interviewing'] },
   { key: 'offer', label: 'Offers', statuses: ['offer'] },
   { key: 'rejected', label: 'Rejected', statuses: ['rejected'] },
@@ -68,7 +76,7 @@ export interface OverviewView {
   pipeline: {
     total: number;
     groups: Array<{ key: PipelineGroupKey; label: string; count: number }>;
-    /** Applications that were sent: applied, interviewing, offer, rejected, and withdrawn/archived ones with a sent date. */
+    /** Applications that were sent: applied, interviewing, offer, rejected, and contacted/withdrawn/archived ones with a sent date. */
     appliedTotal: number;
     companiesApplied: number;
     /** Plain statements from counts only. Empty when nothing was sent yet. */
@@ -249,7 +257,8 @@ export function createOverviewService({ db, profile: profiles, radar }: Overview
       const sent = apps.filter(
         (a) =>
           ALWAYS_APPLIED.has(a.status) ||
-          ((a.status === 'withdrawn' || a.status === 'archived') && a.appliedAt),
+          // A recruiter can get in touch before the candidate applied: only a dated application counts as sent.
+          ((a.status === 'contacted' || a.status === 'withdrawn' || a.status === 'archived') && a.appliedAt),
       );
       const companiesApplied = new Set(sent.map((a) => companyKey(a.company)).filter(Boolean)).size;
       const interviewing = byStatus.get('interviewing') ?? 0;

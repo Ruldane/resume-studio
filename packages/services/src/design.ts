@@ -29,7 +29,7 @@ import {
 } from '@resume-studio/renderer';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite, requireWriteOrScope } from './actor';
+import { type Actor, candidateInScope, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { loadCandidate } from './candidates';
 import type { DocumentService } from './documents';
@@ -298,7 +298,7 @@ export function createDesignService(deps: DesignDeps) {
       proposalId: string | null;
       styleChanges: Array<{ token: string; before: unknown; after: unknown }>;
     }> {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'documents:write');
       if (input.consent !== true)
         throw new DomainError(
           'policy_blocked',

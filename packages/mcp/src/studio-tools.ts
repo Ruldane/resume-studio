@@ -7,7 +7,9 @@ import { INSIGHT_TOOLS } from './insight-tools';
 import { PRIVACY_TOOLS } from './privacy-tools';
 import { RADAR_TOOLS } from './radar-tools';
 import { SKILL_TOOLS } from './skill-tools';
+import { TRACKING_TOOLS } from './tracking-tools';
 import { VOICE_TOOLS } from './voice-tools';
+import { WORKFLOW_TOOLS } from './workflow-tools';
 
 export const STUDIO_TOOLS = [
   ...APPLICATION_TOOLS,
@@ -19,4 +21,6 @@ export const STUDIO_TOOLS = [
   ...PRIVACY_TOOLS,
   ...SKILL_TOOLS,
   ...INSIGHT_TOOLS,
+  ...TRACKING_TOOLS,
+  ...WORKFLOW_TOOLS,
 ];

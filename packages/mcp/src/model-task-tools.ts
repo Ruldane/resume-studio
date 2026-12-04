@@ -16,6 +16,7 @@ import {
   FollowUpInput,
   GenerateLetterInput,
   InterviewPrepInput,
+  InterviewProposeFactsInput,
   requireScope,
   TailorInput,
 } from '@resume-studio/services';
@@ -358,6 +359,31 @@ export const MODEL_TASK_TOOLS = [
     input: { sessionId: z.uuid() },
     async run({ actor, services }, a) {
       return services.interviewSessions.get(actor, a.sessionId);
+    },
+  }),
+  def({
+    name: 'list_interview_sessions',
+    title: 'List the interview simulations of an application',
+    description:
+      'Practice interviews of one application (language, focus, status, planned and answered questions) and whether an AI provider is ready to run them.',
+    scope: ['ai:run', 'jobs:read'],
+    readOnly: true,
+    input: { applicationId: z.uuid() },
+    async run({ actor, services }, a) {
+      return services.interviewSessions.list(actor, a.applicationId);
+    },
+  }),
+  def({
+    name: 'propose_facts_from_interview_session',
+    title: 'Propose facts from interview answers',
+    description:
+      'Turns statements the candidate made in a practice interview that no confirmed fact supports (the debrief of get_interview_session lists them as factsToAdd with their position and index) into PROPOSED claims; items are { position, index } of the statement. Never confirmed here: the candidate reviews them in Evidence. Exaggerated or contradicting statements are refused. Repeating a call returns the same claims.',
+    scope: 'evidence:write',
+    readOnly: false,
+    input: { sessionId: z.uuid(), ...InterviewProposeFactsInput.shape },
+    async run({ actor, services }, a) {
+      const { sessionId, ...input } = a;
+      return services.interviewSessions.proposeFacts(actor, sessionId, input);
     },
   }),
   def({

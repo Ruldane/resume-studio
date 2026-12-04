@@ -11,7 +11,7 @@ import { DomainError, RUN_LIMITS, type SafeCondition, WorkflowNode } from '@resu
 import { HOST_PERMISSIONS } from '@resume-studio/skills';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, requireWrite } from './actor';
+import { type Actor, requireUserOrScope, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import { DETERMINISTIC_OPERATIONS, isDeterministicNode } from './run-deterministic';
 import { HOST_TOOLS } from './run-tools';
@@ -891,7 +891,7 @@ export function createWorkflowService(
       actor: Actor,
       input: WorkflowSaveInput & { name: string; description?: string; slug?: string },
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'workflows:write');
       const name = input.name.trim();
       if (!name || name.length > 120)
         throw new DomainError('validation_failed', 'Give the workflow a name (up to 120 characters).');
@@ -932,7 +932,9 @@ export function createWorkflowService(
 
     /** Saves a new immutable version. Earlier versions are never modified, so pinned runs stay reproducible. */
     async saveVersion(actor: Actor, workflowId: string, input: WorkflowSaveInput) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'workflows:write');
+      // Activating decides what runs: for a token that is the same approval as `activate`.
+      if (input.activate) requireUserOrScope(actor, 'approve');
       const w = await loadWorkflow(actor, workflowId);
       const { nodes, policy } = parseDefinition(input);
       await assertValid(actor, nodes, policy);
@@ -960,7 +962,7 @@ export function createWorkflowService(
     },
 
     async activate(actor: Actor, workflowId: string, versionId: string) {
-      requireWrite(actor);
+      requireUserOrScope(actor, 'approve');
       const w = await loadWorkflow(actor, workflowId);
       if (!UUID.test(versionId)) throw new DomainError('not_found', 'Workflow version not found.');
       const [v] = await db

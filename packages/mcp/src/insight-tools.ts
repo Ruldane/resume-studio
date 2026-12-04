@@ -32,7 +32,7 @@ export const INSIGHT_TOOLS = [
     name: 'get_application_results',
     title: 'Read application results',
     description:
-      'Results for one candidate, read from the application status history: applications sent, answers (any move to interviewing, offer or rejected after sending), interviews, offers, rejections, response, interview and offer rates (null when nothing was sent), median days to the first answer, the same counts by month sent and by career lens, and follow-ups due (still "applied" after 7 days: follow_up, 14 days: second_follow_up, 30 days: likely_closed). Counts only, no prediction.',
+      'Results for one candidate, read from the application status history: applications sent, answers (any move to contacted, interviewing, offer or rejected after sending; "contacted" means a recruiter got in touch), interviews, offers, rejections, response, interview and offer rates (null when nothing was sent), median days to the first answer, the same counts by month sent and by career lens, and follow-ups due (still "applied" after 7 days: follow_up, 14 days: second_follow_up, 30 days: likely_closed). Counts only, no prediction.',
     scope: 'jobs:read',
     readOnly: true,
     input: { candidateId: z.uuid() },

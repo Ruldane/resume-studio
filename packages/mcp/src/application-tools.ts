@@ -198,7 +198,7 @@ export const APPLICATION_TOOLS = [
     name: 'set_application_status',
     title: 'Change the application status',
     description:
-      'Moves the application to another status (saved, analyzing, drafting, ready, interviewing, offer, rejected, withdrawn, archived). It records your own tracking only. "applied" is refused here: use mark_application_applied.',
+      'Moves the application to another status (saved, analyzing, drafting, ready, contacted, interviewing, offer, rejected, withdrawn, archived). Use "contacted" when a recruiter or the employer got in touch (call, email, message) before any interview. It records your own tracking only. "applied" is refused here: use mark_application_applied.',
     scope: 'applications:write',
     readOnly: false,
     input: { applicationId: z.uuid(), status: ApplicationStatus },

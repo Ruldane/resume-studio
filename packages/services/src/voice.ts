@@ -845,7 +845,7 @@ export function createVoiceService(deps: VoiceDeps) {
       file: { bytes: Uint8Array; mimeType: string },
       meta: z.input<typeof VoiceAudioMeta> = {},
     ) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertConsent(s);
       assertCollecting(s);
@@ -914,7 +914,7 @@ export function createVoiceService(deps: VoiceDeps) {
     },
 
     async retryAudio(actor: Actor, sessionId: string, audioId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const s = await loadSession(actor, sessionId);
       assertConsent(s);
       assertCollecting(s);

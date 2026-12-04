@@ -6,7 +6,7 @@
  */
 import { applySectionLayout, templateStyle } from '@resume-studio/documents';
 import { DomainError, ResumeStyle, TemplateId } from '@resume-studio/domain';
-import { ExportFormat, requireScope } from '@resume-studio/services';
+import { ContactSheetInput, ExportFormat, MAX_UPLOAD_BYTES, requireScope } from '@resume-studio/services';
 import { z } from 'zod';
 import { def } from './tool-def';
 import { FileWindow, fileResult, iso, MAX_LIMIT, Revision } from './tool-support';
@@ -228,6 +228,26 @@ export const DOCUMENT_TOOLS = [
       return { pages: r.pages, warnings: r.warnings, changes: r.changes, overflow: r.overflow };
     },
   }),
+  def({
+    name: 'compare_design_variants',
+    title: 'Compare 2 to 4 design variants side by side',
+    description:
+      'The comparison contact sheet of the app: lays the document out as 2 to 4 variants (the current draft, a saved version, a template, or explicit style tokens) and returns, per variant, the pages, parse recall with its denominators, evidence-linked blocks, warnings and the differences from the first variant. Facts only: no combined score and no ATS prediction. Page HTML is left out unless includeHtml is true (it is large). Nothing is saved.',
+    scope: 'documents:read',
+    readOnly: true,
+    input: {
+      documentId: z.uuid(),
+      includeHtml: z.boolean().default(false),
+      ...ContactSheetInput.shape,
+    },
+    async run({ actor, services }, a) {
+      const sheet = await services.design.contactSheet(actor, a.documentId, { variants: a.variants });
+      return {
+        ...sheet,
+        entries: sheet.entries.map(({ html, ...rest }) => (a.includeHtml ? { ...rest, html } : rest)),
+      };
+    },
+  }),
 
   // ───────── changes data ─────────
   def({
@@ -331,6 +351,36 @@ export const DOCUMENT_TOOLS = [
         revision: a.revision,
       });
       return documentRow(saved);
+    },
+  }),
+  def({
+    name: 'reconstruct_design_from_pdf',
+    title: 'Reconstruct a design from a resume PDF',
+    description:
+      'Reads the layout of an existing resume PDF (base64, at most 10 MB) on this server only and reports the closest template, the measured style tokens and what could not be reconstructed. The file is stored as a design-reference source of the candidate. With documentId and baseRevision it also creates a PENDING setStyle proposal for the review tray (resolve_proposal needs the approve scope); the document is never changed here and no facts are read from the file. `consent` must be true: only set it when the user agreed that this file may be stored and analysed. An approximation, not a pixel-exact copy.',
+    scope: 'documents:write',
+    readOnly: false,
+    input: {
+      candidateId: z.uuid(),
+      filename: z.string().trim().min(1).max(200),
+      pdfBase64: z.string().min(8).max(14_500_000),
+      consent: z.boolean(),
+      documentId: z.uuid().optional(),
+      baseRevision: Revision.optional(),
+    },
+    async run({ actor, services }, a) {
+      const bytes = new Uint8Array(Buffer.from(a.pdfBase64, 'base64'));
+      if (bytes.byteLength === 0)
+        throw new DomainError('bad_request', 'The file content is not valid base64.');
+      if (bytes.byteLength > MAX_UPLOAD_BYTES)
+        throw new DomainError('payload_too_large', 'Files can be at most 10 MB.');
+      return services.design.reconstruct(actor, a.candidateId, {
+        filename: a.filename,
+        bytes,
+        consent: a.consent,
+        documentId: a.documentId,
+        baseRevision: a.baseRevision,
+      });
     },
   }),
   def({

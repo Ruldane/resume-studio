@@ -93,6 +93,16 @@ describe('overview.get', () => {
     expect(o.pipeline.companiesApplied).toBe(4);
   });
 
+  it('shows recruiter contacts as their own stage and counts them as applied when sent', async () => {
+    const cand = (await svc.candidates.create(owner, { displayName: 'Contact Tester' })).id;
+    await addApp(cand, 'Fictional Omega Ltd', 'Engineer', 'contacted', {
+      appliedAt: new Date(Date.UTC(2026, 0, 3)),
+    });
+    const o = await svc.overview.get(owner, cand);
+    expect(o.pipeline.groups.find((g) => g.key === 'contacted')?.count).toBe(1);
+    expect(o.pipeline.appliedTotal).toBe(1);
+  });
+
   it('states rates as plain counts and shows none when nothing was sent', async () => {
     const o = await svc.overview.get(owner, candA);
     expect(o.pipeline.rates).toEqual([

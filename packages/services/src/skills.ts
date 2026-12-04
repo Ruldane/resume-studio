@@ -2287,7 +2287,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
       skillId: string,
       input: { versionId?: string; request?: string; operation?: string },
     ): Promise<SkillTestResult> {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       const skill = await loadSkill(db, actor, skillId);
       const versions = await loadVersions(db, skill.id);
       const row = input.versionId
@@ -2440,7 +2440,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     // ───── bindings ─────
 
     async bind(actor: Actor, skillId: string, input: BindInput): Promise<BindingView> {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       const skill = await loadSkill(db, actor, skillId);
       if (!['include', 'available', 'exclude'].includes(input.mode))
         throw new DomainError('validation_failed', 'Mode must be include, available or exclude.');
@@ -2497,7 +2497,7 @@ export function createSkillService(db: Db, options: SkillServiceOptions = {}) {
     },
 
     async unbind(actor: Actor, bindingId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'skills:write');
       if (!UUID.test(bindingId)) throw notFound('Binding');
       const [b] = await db
         .select()

@@ -486,7 +486,7 @@ export function createProofProjectService(deps: ProofProjectDeps) {
     },
 
     async drop(actor: Actor, id: string) {
-      requireWrite(actor);
+      requireWriteOrAnyScope(actor, REPO_SCOPES);
       const row = await load(actor, id);
       await db
         .update(proofProjectsTable)

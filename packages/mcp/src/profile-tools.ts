@@ -4,7 +4,12 @@
  * are the services' job. Write tools need an explicit scope on the token (`candidates:write`, `profile:write`).
  */
 import { DomainError, Locale, ProfileSectionName } from '@resume-studio/domain';
-import type { ProfileApplyInput, ProfileView } from '@resume-studio/services';
+import {
+  type ProfileApplyInput,
+  ProfileInput,
+  ProfilePatch,
+  type ProfileView,
+} from '@resume-studio/services';
 import { z } from 'zod';
 import { def } from './tool-def';
 
@@ -94,6 +99,59 @@ export const PROFILE_TOOLS = [
       return candidateResult(c);
     },
   }),
+  // ───────── career lenses (named views over the same confirmed facts) ─────────
+  def({
+    name: 'list_career_lenses',
+    title: 'List the career lenses of a candidate',
+    description:
+      'The active career lenses of one candidate with their positioning, targets, emphasised skills, default flag and revision (needed by update_career_lens).',
+    scope: 'candidates:read',
+    readOnly: true,
+    input: { candidateId: z.uuid() },
+    async run({ actor, services }, a) {
+      return { lenses: await services.candidates.listProfiles(actor, a.candidateId) };
+    },
+  }),
+  def({
+    name: 'create_career_lens',
+    title: 'Create a career lens',
+    description:
+      'Creates a career lens for one candidate: a named positioning (title, positioning statement, target roles, industries and regions, skills to emphasise) over the same confirmed facts, used to tailor resumes and applications. It never adds facts. Set isDefault to make it the candidate default (the previous default is demoted). Nothing is sent to anyone.',
+    scope: 'profile:write',
+    readOnly: false,
+    input: { candidateId: z.uuid(), ...ProfileInput.shape },
+    async run({ actor, services }, a) {
+      const { candidateId, ...input } = a;
+      return services.candidates.createProfile(actor, candidateId, input);
+    },
+  }),
+  def({
+    name: 'update_career_lens',
+    title: 'Edit a career lens',
+    description:
+      'Changes a career lens (title, positioning, targets, emphasised skills or default flag). `revision` is the lens revision from list_career_lenses (or the last create or update result); 409 stale_revision if it changed. Only the fields you send change.',
+    scope: 'profile:write',
+    readOnly: false,
+    input: { profileId: z.uuid(), ...ProfilePatch.shape },
+    async run({ actor, services }, a) {
+      const { profileId, ...input } = a;
+      return services.candidates.updateProfile(actor, profileId, input);
+    },
+  }),
+  def({
+    name: 'archive_career_lens',
+    title: 'Archive a career lens',
+    description:
+      'Archives a career lens so it no longer appears in lists. The default lens cannot be archived: make another one the default first. Applications and documents that used it keep working.',
+    scope: 'profile:write',
+    readOnly: false,
+    input: { profileId: z.uuid() },
+    async run({ actor, services }, a) {
+      await services.candidates.archiveProfile(actor, a.profileId);
+      return { ok: true };
+    },
+  }),
+
   def({
     name: 'update_candidate',
     title: 'Update candidate basics',

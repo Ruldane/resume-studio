@@ -128,6 +128,10 @@ const SKIN: Record<string, { wrap: CSSProperties; fill: CSSProperties }> = {
     wrap: { border: '1.5px solid var(--accent)', background: 'var(--accent-soft)' },
     fill: { background: 'color-mix(in oklab, var(--accent) 45%, transparent)' },
   },
+  contacted: {
+    wrap: { border: '1.5px solid var(--accent)', background: 'var(--accent-soft)' },
+    fill: { background: 'color-mix(in oklab, var(--accent) 65%, transparent)' },
+  },
   interviewing: {
     wrap: { border: '1.5px solid var(--accent)', background: 'var(--accent-soft)' },
     fill: { backgroundImage: 'repeating-linear-gradient(135deg, var(--accent) 0 3px, transparent 3px 7px)' },

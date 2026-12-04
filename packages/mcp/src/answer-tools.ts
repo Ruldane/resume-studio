@@ -188,6 +188,25 @@ export const ANSWER_TOOLS = [
     },
   }),
   def({
+    name: 'preview_packet_file_names',
+    title: 'Preview the file names of the employer packet',
+    description:
+      'The names of every file the employer ZIP would contain (resume, letter, answers) and of the optional combined PDF, built with the same naming rules as the real export. The internal checklist is listed separately: it is never in the ZIP. Nothing is built or sent.',
+    scope: 'jobs:read',
+    readOnly: true,
+    input: {
+      applicationId: z.uuid(),
+      includeLetter: z.boolean().optional(),
+      combinedPdf: z.boolean().optional(),
+    },
+    async run({ actor, services }, a) {
+      return services.packetExtras.namingPreview(actor, a.applicationId, {
+        includeLetter: a.includeLetter,
+        combinedPdf: a.combinedPdf,
+      });
+    },
+  }),
+  def({
     name: 'list_packets',
     title: 'List built packets',
     description: 'Employer packets already built for this application.',
@@ -222,6 +241,26 @@ export const ANSWER_TOOLS = [
     input: { applicationId: z.uuid(), text: z.string().trim().min(1).max(40_000) },
     async run({ actor, services }, a) {
       const r = await services.copilot.questions.paste(actor, a.applicationId, { text: a.text });
+      return {
+        created: r.created,
+        skippedDuplicates: r.skippedDuplicates,
+        questions: r.items.map(questionRow),
+      };
+    },
+  }),
+  def({
+    name: 'confirm_imported_questions',
+    title: 'Store the confirmed wording of questions read from a screenshot',
+    description:
+      'Second step of the screenshot import: stores the wording the user confirmed after extract_questions_from_screenshot (one question per line or a numbered list), through the same pipeline as add_questions_from_text (order and wording kept, duplicates skipped, deterministic classification). Only send text the user confirmed.',
+    scope: 'applications:write',
+    readOnly: false,
+    input: { applicationId: z.uuid(), text: z.string().trim().min(1).max(40_000) },
+    async run({ actor, services }, a) {
+      const r = await services.questionImport.confirm(actor, {
+        applicationId: a.applicationId,
+        text: a.text,
+      });
       return {
         created: r.created,
         skippedDuplicates: r.skippedDuplicates,

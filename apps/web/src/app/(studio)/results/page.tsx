@@ -130,9 +130,9 @@ export default async function ResultsPage() {
         title="How your applications are doing"
         lede={
           <>
-            Counted from each application&apos;s status history. An answer is any move to interviewing, offer
-            or rejected after you sent it, so an interview that ended in a rejection still counts as an
-            interview.
+            Counted from each application&apos;s status history. An answer is any move to Recruiter contacted,
+            interviewing, offer or rejected after you sent it, so an interview that ended in a rejection still
+            counts as an interview. Set an application to Recruiter contacted when someone gets in touch.
           </>
         }
       />

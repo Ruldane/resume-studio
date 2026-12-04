@@ -19,7 +19,7 @@ import {
 } from '@resume-studio/ai';
 import { DomainError, untrustedBlock } from '@resume-studio/domain';
 import { z } from 'zod';
-import { type Actor, requireWrite } from './actor';
+import { type Actor, requireWrite, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 import type { CopilotService } from './copilot';
 import type { JobService } from './jobs';
@@ -192,7 +192,7 @@ export function createQuestionImportService(deps: QuestionImportDeps) {
 
     /** Same pipeline as pasted questions: exact wording and order kept, deterministic classification and limits. */
     async confirm(actor: Actor, input: z.input<typeof ConfirmQuestionsInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'applications:write');
       const data = ConfirmQuestionsInput.parse(input);
       const result = await deps.copilot.questions.paste(actor, data.applicationId, { text: data.text });
       await audit(

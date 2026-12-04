@@ -15,6 +15,7 @@ const STATUS_STAMP: Record<string, string> = {
   drafting: 'stamp-accent',
   ready: 'stamp-success',
   applied: 'stamp-success',
+  contacted: 'stamp-accent',
   interviewing: 'stamp-copper',
   offer: 'stamp-success',
   rejected: 'stamp-danger',

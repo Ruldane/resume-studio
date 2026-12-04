@@ -2,7 +2,7 @@ import { candidates, careerProfiles, type Db, type DbOrTx } from '@resume-studio
 import { ContactFields, DomainError, Locale } from '@resume-studio/domain';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, candidateInScope, requireWrite, requireWriteOrScope } from './actor';
+import { type Actor, candidateInScope, requireWriteOrScope } from './actor';
 import { audit } from './audit';
 
 export const CandidateInput = z.object({
@@ -14,16 +14,29 @@ export const CandidateInput = z.object({
 
 export const CandidatePatch = CandidateInput.partial().extend({ revision: z.number().int().positive() });
 
-export const ProfileInput = z.object({
+const profileFields = {
   title: z.string().trim().min(1).max(120),
-  positioning: z.string().trim().max(2000).default(''),
-  targetRoles: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
-  targetIndustries: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
-  targetRegions: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
-  emphasizedSkills: z.array(z.string().trim().min(1).max(80)).max(60).default([]),
-  isDefault: z.boolean().default(false),
+  positioning: z.string().trim().max(2000),
+  targetRoles: z.array(z.string().trim().min(1).max(120)).max(20),
+  targetIndustries: z.array(z.string().trim().min(1).max(120)).max(20),
+  targetRegions: z.array(z.string().trim().min(1).max(120)).max(20),
+  emphasizedSkills: z.array(z.string().trim().min(1).max(80)).max(60),
+  isDefault: z.boolean(),
+};
+export const ProfileInput = z.object({
+  ...profileFields,
+  positioning: profileFields.positioning.default(''),
+  targetRoles: profileFields.targetRoles.default([]),
+  targetIndustries: profileFields.targetIndustries.default([]),
+  targetRegions: profileFields.targetRegions.default([]),
+  emphasizedSkills: profileFields.emphasizedSkills.default([]),
+  isDefault: profileFields.isDefault.default(false),
 });
-export const ProfilePatch = ProfileInput.partial().extend({ revision: z.number().int().positive() });
+/** A patch changes only the fields it names: the defaults of ProfileInput must not reset the others. */
+export const ProfilePatch = z
+  .object(profileFields)
+  .partial()
+  .extend({ revision: z.number().int().positive() });
 
 export type CandidateRow = typeof candidates.$inferSelect;
 export type ProfileRow = typeof careerProfiles.$inferSelect;
@@ -122,7 +135,7 @@ export function createCandidateService(db: Db) {
     },
 
     async createProfile(actor: Actor, candidateId: string, input: z.input<typeof ProfileInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'profile:write');
       await loadCandidate(db, actor, candidateId);
       const data = ProfileInput.parse(input);
       return db.transaction(async (tx) => {
@@ -142,7 +155,7 @@ export function createCandidateService(db: Db) {
     },
 
     async updateProfile(actor: Actor, profileId: string, input: z.input<typeof ProfilePatch>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'profile:write');
       const data = ProfilePatch.parse(input);
       const cur = await this.getProfile(actor, profileId);
       return db.transaction(async (tx) => {
@@ -165,7 +178,7 @@ export function createCandidateService(db: Db) {
     },
 
     async archiveProfile(actor: Actor, profileId: string) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'profile:write');
       const cur = await this.getProfile(actor, profileId);
       if (cur.isDefault)
         throw new DomainError('conflict', 'Choose another default profile before archiving this one.');

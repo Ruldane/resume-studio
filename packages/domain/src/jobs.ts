@@ -38,6 +38,8 @@ export const ApplicationStatus = z.enum([
   'drafting',
   'ready',
   'applied',
+  /** A recruiter or the employer got in touch (call, email or message) before any interview. */
+  'contacted',
   'interviewing',
   'offer',
   'rejected',

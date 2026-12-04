@@ -45,3 +45,20 @@ approving apart.
 ## Not done
 Audio upload and spoken-interview extraction, ZIP skill import, workflow editing, deleting applications (the app has no such action),
 changing the budget, and any real MCP desktop client test. Model-feature tools belong to the model-task work.
+
+## Addendum (2026-12-04): full parity, enforced by a test
+The user asked that an MCP client can do everything the app does. `packages/mcp/src/parity.test.ts` now fails when the web
+app calls a service method that no MCP tool calls. App-only methods are listed there with their reason: sign-in and accounts,
+MCP tokens and outbound connections, AI provider keys, model settings, spending caps and the stored Tremplin token. A method
+reached through another service (for example `jobs.setApplicationStatus` through `copilot.tracker.setStatus`) is listed
+with that path, and the test checks that the path really calls it.
+
+What this closed, from the "Not done" list and since:
+- Workflow editing: `workflows:write` (new scope) creates workflows and saves versions; activating a version needs `approve`.
+- Skill versions, diffs, bindings and grants (grants need `approve`); `test_skill` runs through `ai:run`.
+- Runs waiting on the user (`answer_run_question`, `cancel_run`, `resume_run`, `list_runs`), copilot conversations,
+  interview prep and follow-up notes, model task progress: all through `ai:run`, like the other model features.
+- Audio upload and spoken-interview extraction, design reconstruction, profile lenses, proof projects, question import
+  confirmation, overview, evidence counts, jobs, document browsing, versions, checks and creation.
+- The `contacted` application status ("Recruiter contacted"): an answer in Results that stops follow-up reminders; an
+  application never sent is not counted as sent.

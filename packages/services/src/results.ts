@@ -1,6 +1,6 @@
 /**
  * Results (career-ops style): how sent applications fared, read from the status history. An answer is any move to
- * interviewing, offer or rejected after sending, so an interview that later ended in a rejection still counts as an
+ * contacted (a recruiter got in touch), interviewing, offer or rejected after sending, so an interview that later ended in a rejection still counts as an
  * interview. Counts and rates only: nothing here predicts an outcome.
  */
 import { applications, auditEvents, careerProfiles, type Db, jobs } from '@resume-studio/db';
@@ -57,7 +57,8 @@ export interface ResultsView {
 }
 
 const SENT = new Set(['applied', 'interviewing', 'offer', 'rejected']);
-const ANSWER = new Set(['interviewing', 'offer', 'rejected']);
+/** An answer: a recruiter got in touch, an interview, an offer or a rejection. */
+const ANSWER = new Set(['contacted', 'interviewing', 'offer', 'rejected']);
 const INTERVIEW = new Set(['interviewing', 'offer']);
 const DAY_MS = 86_400_000;
 const NO_LENS = 'No career lens';

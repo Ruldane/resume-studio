@@ -34,7 +34,7 @@ import {
 import { redactSecrets } from '@resume-studio/security';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Actor, requireWrite } from './actor';
+import { type Actor, requireWrite, requireWriteOrScope } from './actor';
 import {
   type AdvisorClaim,
   type AdvisorContext,
@@ -891,7 +891,7 @@ export function createInterviewSessionService(deps: InterviewDeps) {
      * candidate confirms or rejects them in Evidence. Idempotent per statement.
      */
     async proposeFacts(actor: Actor, sessionId: string, input: z.input<typeof InterviewProposeFactsInput>) {
-      requireWrite(actor);
+      requireWriteOrScope(actor, 'evidence:write');
       const data = InterviewProposeFactsInput.parse(input);
       const row = await loadSession(actor, sessionId);
       const turns = await turnsOf(sessionId);

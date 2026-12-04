@@ -38,6 +38,7 @@ import {
   type Priority,
   type ReqView,
   STATUSES,
+  statusLabel,
   VERIFICATION_LABEL,
 } from './labels';
 import { TailorPanel } from './tailor-panel';
@@ -582,8 +583,7 @@ function StatusControl({
         >
           {STATUSES.filter((s) => s !== 'applied' || app.status === 'applied').map((s) => (
             <option key={s} value={s}>
-              {s[0]?.toUpperCase()}
-              {s.slice(1)}
+              {statusLabel(s)}
             </option>
           ))}
         </select>

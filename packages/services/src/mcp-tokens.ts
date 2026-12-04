@@ -32,6 +32,7 @@ export const MCP_SCOPES = [
   'documents:write',
   'radar:write',
   'skills:write',
+  'workflows:write',
   'approve',
   'export:final',
   'privacy',
@@ -60,8 +61,10 @@ export const MCP_SCOPE_LABELS: Record<McpScope, string> = {
     'Create and edit radar sets, import postings in bulk, and create an application from a radar job',
   'skills:write':
     'Import, create and edit skills (never runs scripts; imported skills stay disabled until approved)',
+  'workflows:write':
+    'Create workflows and save new versions of them (a saved version does not run until it is activated, which needs approval)',
   approve:
-    'APPROVE on your behalf: accept or reject document proposals, confirm or reject evidence claims, confirm sensitive answers, approve answers, resumes and letters, and enable skills',
+    'APPROVE on your behalf: accept or reject document proposals, confirm or reject evidence claims, confirm sensitive answers, approve answers, resumes and letters, enable skills, change the permissions a skill version gets, and activate a workflow version',
   'export:final':
     'Export FINAL resumes and letters and build the employer packet from approved versions (blocked by the same checks as the app)',
   privacy: 'Export all data of a candidate and permanently delete a candidate (two steps, typed name)',
