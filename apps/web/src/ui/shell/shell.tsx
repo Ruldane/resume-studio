@@ -6,6 +6,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { enabledNav, navActive, resolveNav } from '@/lib/nav';
 import { BrandMark, Wordmark } from '@/ui/brand';
 import { ThemeToggle } from '@/ui/theme';
+import { AmbientCanvas } from './ambient/ambient-canvas';
 import { type CandidateOption, CandidateSwitcher } from './candidate-switcher';
 import { CommandPalette } from './command-palette';
 import { MobileNav } from './mobile-nav';
@@ -75,6 +76,7 @@ export function Shell({
         <div className="grid min-h-dvh grid-rows-[var(--topbar-h)_1fr] sm:grid-cols-[var(--rail-w)_minmax(0,1fr)] print:block">
           {/* ── top bar ── */}
           <header className="topbar print:hidden! sm:col-span-2">
+            <AmbientCanvas kind="bar" />
             <Link
               href="/desk"
               className="flex items-center gap-2 text-ink shrink-0"
@@ -130,6 +132,7 @@ export function Shell({
 
           {/* ── app rail ── */}
           <nav aria-label="Primary" className="rail print:hidden!">
+            <AmbientCanvas kind="rail" />
             {nav.map((item) => {
               const active = navActive(item.href, pathname);
               const Icon = item.icon;
