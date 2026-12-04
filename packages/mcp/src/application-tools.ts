@@ -210,15 +210,23 @@ export const APPLICATION_TOOLS = [
     name: 'mark_application_applied',
     title: 'Record that the candidate applied',
     description:
-      'Records that the CANDIDATE submitted this application themselves, outside this app (the app never sends anything to an employer). Needs the approve scope and `confirm: true`, restating that the candidate really applied.',
+      'Records that the CANDIDATE submitted this application themselves, outside this app (the app never sends anything to an employer). Needs the approve scope and `confirm: true`, restating that the candidate really applied. Give appliedOn when they sent it on an earlier day. An application already further along (recruiter contacted, interviewing, offer...) keeps its status and only gets the sending date.',
     scope: 'approve',
     readOnly: false,
     input: {
       applicationId: z.uuid(),
       confirm: z.boolean().describe('Must be true: the candidate submitted this application themselves.'),
+      appliedOn: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .describe('The day they sent it (YYYY-MM-DD), not in the future; today when omitted.'),
     },
     async run({ actor, services }, a) {
-      return services.copilot.tracker.markApplied(actor, a.applicationId, { confirm: a.confirm });
+      return services.copilot.tracker.markApplied(actor, a.applicationId, {
+        confirm: a.confirm,
+        ...(a.appliedOn && { appliedOn: a.appliedOn }),
+      });
     },
   }),
   def({

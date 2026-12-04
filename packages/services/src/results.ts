@@ -1,10 +1,17 @@
 /**
- * Results (career-ops style): how sent applications fared, read from the status history. An answer is any move to
+ * Results (career-ops style): how sent applications fared, read from the status history and the interview log. An answer is any move to
  * contacted (a recruiter got in touch), interviewing, offer or rejected after sending, so an interview that later ended in a rejection still counts as an
  * interview. Counts and rates only: nothing here predicts an outcome.
  */
-import { applications, auditEvents, careerProfiles, type Db, jobs } from '@resume-studio/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import {
+  applicationInterviews,
+  applications,
+  auditEvents,
+  careerProfiles,
+  type Db,
+  jobs,
+} from '@resume-studio/db';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { Actor } from './actor';
 import { loadCandidate } from './candidates';
 
@@ -85,11 +92,15 @@ function bump(map: Map<string, ResultsBucket>, key: string, responded: boolean, 
   map.set(key, b);
 }
 
-/** Pure and deterministic, so it is tested without a database. */
+/**
+ * Pure and deterministic, so it is tested without a database. `interviewed` holds the applications with an interview
+ * logged in the interview log (not cancelled): they count as answered and interviewed whatever their status.
+ */
 export function computeResults(
   apps: readonly ResultsApp[],
   events: readonly ResultsEvent[],
   now: Date,
+  interviewed: ReadonlySet<string> = new Set(),
 ): ResultsView {
   const byApp = new Map<string, ResultsEvent[]>();
   for (const e of events) byApp.set(e.applicationId, [...(byApp.get(e.applicationId) ?? []), e]);
@@ -110,20 +121,21 @@ export function computeResults(
     if (!sentAt && !SENT.has(a.status)) continue;
     sent += 1;
     const reached = new Set([a.status, ...history.map((e) => e.status)]);
-    const answered = [...reached].some((s) => ANSWER.has(s));
-    const interviewed = [...reached].some((s) => INTERVIEW.has(s));
+    const logged = interviewed.has(a.id);
+    const answered = logged || [...reached].some((s) => ANSWER.has(s));
+    const hadInterview = logged || [...reached].some((s) => INTERVIEW.has(s));
     if (answered) responded += 1;
-    if (interviewed) interviews += 1;
+    if (hadInterview) interviews += 1;
     if (reached.has('offer')) offers += 1;
     if (a.status === 'rejected') rejections += 1;
 
     const first = history.find((e) => ANSWER.has(e.status) && (!sentAt || e.at >= sentAt));
     if (first && sentAt) responseDays.push((first.at.getTime() - sentAt.getTime()) / DAY_MS);
 
-    if (sentAt) bump(months, sentAt.toISOString().slice(0, 7), answered, interviewed);
-    bump(lenses, a.profileTitle?.trim() || NO_LENS, answered, interviewed);
+    if (sentAt) bump(months, sentAt.toISOString().slice(0, 7), answered, hadInterview);
+    bump(lenses, a.profileTitle?.trim() || NO_LENS, answered, hadInterview);
 
-    if (a.status === 'applied' && sentAt) {
+    if (a.status === 'applied' && sentAt && !logged) {
       const days = Math.floor((now.getTime() - sentAt.getTime()) / DAY_MS);
       const stage = stageFor(days);
       if (stage)
@@ -184,6 +196,19 @@ export function createResultsService({ db }: { db: Db }) {
                   ),
                 ),
               );
+      const logged =
+        apps.length === 0
+          ? []
+          : await db
+              .selectDistinct({ applicationId: applicationInterviews.applicationId })
+              .from(applicationInterviews)
+              .where(
+                and(
+                  eq(applicationInterviews.workspaceId, actor.workspaceId),
+                  eq(applicationInterviews.candidateId, candidateId),
+                  notInArray(applicationInterviews.status, ['cancelled', 'rescheduled', 'no_show']),
+                ),
+              );
       return computeResults(
         apps.map((a) => ({ ...a, jobTitle: a.jobTitle ?? '', company: a.company ?? '' })),
         events.map((e) => ({
@@ -192,6 +217,7 @@ export function createResultsService({ db }: { db: Db }) {
           at: e.at,
         })),
         now,
+        new Set(logged.map((l) => l.applicationId)),
       );
     },
   };

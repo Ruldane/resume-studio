@@ -14,6 +14,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   answerVersions,
+  applicationInterviews,
   applicationNotes,
   applicationPackets,
   applicationSubmissions,
@@ -96,6 +97,7 @@ export const CANDIDATE_OWNED_TABLES = {
   answer_versions: answerVersions,
   application_packets: applicationPackets,
   application_submissions: applicationSubmissions,
+  application_interviews: applicationInterviews,
   application_notes: applicationNotes,
   runs,
   run_steps: runSteps,

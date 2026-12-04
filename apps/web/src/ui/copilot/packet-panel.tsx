@@ -12,6 +12,12 @@ import type { PacketState, TrackerState } from './types';
 
 const KIND_LABEL = { resume: 'Resume', letter: 'Cover letter', answer: 'Answer' } as const;
 
+/** Today in the browser's time zone, as YYYY-MM-DD. */
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -32,6 +38,7 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<{ reasons: string[]; findings: Finding[] } | null>(null);
   const [submittedMyself, setSubmittedMyself] = useState(false);
+  const [appliedOn, setAppliedOn] = useState(today);
   const [combined, setCombined] = useState(false);
 
   async function build() {
@@ -74,7 +81,7 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
     setProblem(null);
     try {
       await api(`/applications/${applicationId}/tracker`, {
-        body: { action: 'mark_applied', confirm: true },
+        body: { action: 'mark_applied', confirm: true, ...(appliedOn && { appliedOn }) },
       });
       setSubmittedMyself(false);
       await Promise.all([packet.reload(), tracker.reload()]);
@@ -218,7 +225,13 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
                   </span>
                 )}
               </p>
-              {!applied && <p className="mt-1 text-sm text-muted">This application is still unsubmitted.</p>}
+              {!applied && (
+                <p className="mt-1 text-sm text-muted">
+                  {['saved', 'analyzing', 'drafting', 'ready'].includes(t.status)
+                    ? 'This application is still unsubmitted.'
+                    : 'No sending date recorded yet. Mark it as applied to count it in Results; its status stays as it is.'}
+                </p>
+              )}
               {canWrite && !applied && (
                 <div className="mt-3 space-y-2">
                   <label className="flex min-h-[44px] items-start gap-2 text-sm">
@@ -230,6 +243,19 @@ export function PacketPanel({ applicationId, canWrite }: { applicationId: string
                     />
                     I submitted this application to the employer myself.
                   </label>
+                  <div>
+                    <label className="label" htmlFor={`${uid}-applied-on`}>
+                      Sent on
+                    </label>
+                    <input
+                      id={`${uid}-applied-on`}
+                      type="date"
+                      className="field"
+                      max={today()}
+                      value={appliedOn}
+                      onChange={(e) => setAppliedOn(e.target.value)}
+                    />
+                  </div>
                   <button
                     type="button"
                     className="btn btn-accent w-full justify-center"

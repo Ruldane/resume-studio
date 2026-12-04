@@ -218,6 +218,26 @@ type AnswerRow = typeof answerVersions.$inferSelect;
 const CLIP = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n[clipped]` : s);
 const MAX_USER_TEXTS = 20;
 
+/** Statuses before sending: "Mark as applied" moves these to applied; later ones keep their status. */
+const PRE_APPLY = new Set(['saved', 'analyzing', 'drafting', 'ready']);
+
+/** A sending day (YYYY-MM-DD), stored at noon UTC so it shows as the same day everywhere. Not in the future. */
+function appliedOnDate(value: string): Date {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(Number.NaN);
+  const tomorrow = Date.now() + 86_400_000;
+  if (
+    Number.isNaN(d.getTime()) ||
+    d.toISOString().slice(0, 10) !== value ||
+    d.getTime() > tomorrow ||
+    d.getUTCFullYear() < 2000
+  )
+    throw new DomainError(
+      'validation_failed',
+      'The sending date must be a real day (YYYY-MM-DD), not in the future.',
+    );
+  return d;
+}
+
 export function createCopilotService(deps: CopilotDeps) {
   const { db } = deps;
   const now = deps.now ?? (() => new Date());
@@ -2025,12 +2045,25 @@ export function createCopilotService(deps: CopilotDeps) {
     },
 
     /** Only the signed-in user can say the application was sent. Nothing is ever submitted automatically. */
-    async markApplied(actor: Actor, applicationId: string, input: { confirm: boolean }) {
+    async markApplied(
+      actor: Actor,
+      applicationId: string,
+      input: {
+        confirm: boolean /** YYYY-MM-DD, when they sent it; today when absent. */;
+        appliedOn?: string;
+      },
+    ) {
       requireUserOrScope(actor, 'approve');
       if (input.confirm !== true)
         throw new DomainError('validation_failed', 'Confirm that you submitted this application yourself.');
+      const appliedAt = input.appliedOn === undefined ? undefined : appliedOnDate(input.appliedOn);
       const app = await deps.jobs.getApplication(actor, applicationId);
-      await deps.jobs.setApplicationStatus(actor, app.id, { status: 'applied', revision: app.revision });
+      // Already further along (a recruiter called, an interview...): record the date, keep the status.
+      if (PRE_APPLY.has(app.status))
+        await deps.jobs.setApplicationStatus(actor, app.id, { status: 'applied', revision: app.revision });
+      const moved = await deps.jobs.getApplication(actor, applicationId);
+      if (appliedAt || !moved.appliedAt)
+        await deps.jobs.setAppliedAt(actor, app.id, appliedAt ?? moved.appliedAt ?? new Date());
       const applied = await deps.jobs.getApplication(actor, applicationId);
       // Same documents the packet uses: the application's own, or the master resume when it has none.
       const ctx = await appContext(actor, applicationId);

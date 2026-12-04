@@ -1045,6 +1045,21 @@ export function createJobService(db: Db, deps: JobServiceDeps = {}) {
       return row;
     },
 
+    /** Sets when the candidate sent the application, without touching its status (it may be further along). */
+    async setAppliedAt(actor: Actor, id: string, appliedAt: Date) {
+      requireWriteOrAnyScope(actor, ['applications:write', 'approve']);
+      const cur = await loadApplication(db, actor, id);
+      const [row] = await db
+        .update(applications)
+        .set({ appliedAt, revision: cur.revision + 1, updatedAt: new Date() })
+        .where(and(eq(applications.id, id), eq(applications.revision, cur.revision)))
+        .returning();
+      if (!row)
+        throw new DomainError('stale_revision', 'This application was changed elsewhere. Reload and retry.');
+      await audit(db, actor, 'application.applied_at', { type: 'application', id }, 'ok');
+      return row;
+    },
+
     // ── matching ──
 
     /**

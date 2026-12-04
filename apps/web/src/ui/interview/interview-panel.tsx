@@ -7,6 +7,7 @@ import { ApiError, api } from '@/lib/api';
 import { errorText, type Finding, FindingList, useApiData } from '@/ui/copilot/common';
 import { InlineError, Note } from '@/ui/feedback';
 import { ModelTaskNotice, useModelTaskWait } from '@/ui/model-task-notice';
+import { InterviewLog } from './interview-log';
 import { PracticeInterview } from './practice-interview';
 
 interface Question {
@@ -296,6 +297,7 @@ export function InterviewPanel({ applicationId, canWrite }: { applicationId: str
 
   return (
     <div className="space-y-10">
+      <InterviewLog applicationId={applicationId} canWrite={canWrite} />
       <PracticeInterview applicationId={applicationId} canWrite={canWrite} />
       <section
         aria-labelledby={`${uid}-h`}

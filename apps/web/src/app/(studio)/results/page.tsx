@@ -5,6 +5,7 @@ import { getStudioContext } from '@/server/context';
 import { EmptyState } from '@/ui/feedback';
 import { PageHeader } from '@/ui/page-header';
 import { Crumbs } from '@/ui/shell/shell';
+import { InterviewInsightsSection } from './interview-insights';
 
 export const metadata: Metadata = { title: 'Results' };
 export const dynamic = 'force-dynamic';
@@ -114,7 +115,10 @@ export default async function ResultsPage() {
       </EmptyState>
     );
   }
-  const r = await services.results.get(actor, current.id);
+  const [r, interviews] = await Promise.all([
+    services.results.get(actor, current.id),
+    services.interviews.insights(actor, current.id),
+  ]);
   const funnel = [
     { label: 'Sent', value: r.sent, color: 'var(--accent)' },
     { label: 'Answered', value: r.responded, color: 'var(--accent)' },
@@ -130,9 +134,10 @@ export default async function ResultsPage() {
         title="How your applications are doing"
         lede={
           <>
-            Counted from each application&apos;s status history. An answer is any move to Recruiter contacted,
-            interviewing, offer or rejected after you sent it, so an interview that ended in a rejection still
-            counts as an interview. Set an application to Recruiter contacted when someone gets in touch.
+            Counted from each application&apos;s status history and interview log. An answer is any move to
+            Recruiter contacted, interviewing, offer or rejected after you sent it, or a logged interview, so
+            an interview that ended in a rejection still counts as an interview. Set an application to
+            Recruiter contacted when someone gets in touch.
           </>
         }
       />
@@ -235,6 +240,10 @@ export default async function ResultsPage() {
           </section>
         </div>
       )}
+
+      <div className="mt-12 border-t hairline pt-8">
+        <InterviewInsightsSection x={interviews} />
+      </div>
     </div>
   );
 }

@@ -121,6 +121,18 @@ describe('computeResults', () => {
     expect(r.followUps).toEqual([]);
   });
 
+  it('counts an application with a logged interview as an answer and an interview, whatever its status', () => {
+    const r = computeResults(
+      [app('a', 'applied', day(1)), app('b', 'applied', day(1))],
+      [],
+      NOW,
+      new Set(['a']),
+    );
+    expect(r.responded).toBe(1);
+    expect(r.interviews).toBe(1);
+    expect(r.followUps.map((f) => f.id)).toEqual(['b']);
+  });
+
   it('returns null rates when nothing was sent', () => {
     const r = computeResults([app('a', 'saved', null)], [], NOW);
     expect(r.sent).toBe(0);
@@ -148,6 +160,20 @@ describe('results.get', () => {
     return row!.id;
   }
 
+  /** An application created from a posting, as in the app (marking it applied reads its snapshot). */
+  async function postedApp(candidateId: string, status?: 'interviewing') {
+    const text = `Data Engineer
+Company: Fictional Posting Ltd
+Location: Remote
+
+Requirements
+- Python
+`;
+    const app = await svc.jobs.createApplication(owner, { candidateId, text });
+    if (status) await svc.jobs.setApplicationStatus(owner, app.id, { status, revision: app.revision });
+    return app.id;
+  }
+
   beforeAll(async () => {
     const h = await createTestDb();
     close = h.close;
@@ -171,6 +197,44 @@ describe('results.get', () => {
     expect(r.responded).toBe(1);
     expect(r.interviews).toBe(1);
     expect(r.offers).toBe(0);
+  });
+
+  it('counts the interviews logged on an application, but not cancelled ones', async () => {
+    const before = await svc.results.get(owner, candA);
+    const held = await addApp(candA, 'applied', day(3));
+    await svc.interviews.create(owner, held, { kind: 'technical', status: 'done' }, { moveStatus: false });
+    const off = await addApp(candA, 'applied', day(3));
+    await svc.interviews.create(
+      owner,
+      off,
+      { kind: 'technical', status: 'cancelled' },
+      { moveStatus: false },
+    );
+    const after = await svc.results.get(owner, candA);
+    expect(after.sent).toBe(before.sent + 2);
+    expect(after.interviews).toBe(before.interviews + 1);
+    expect(after.responded).toBe(before.responded + 1);
+  });
+
+  it('marks an application applied on the day the candidate sent it', async () => {
+    const id = await postedApp(candA);
+    const r = await svc.copilot.tracker.markApplied(owner, id, { confirm: true, appliedOn: '2026-01-05' });
+    expect(r.status).toBe('applied');
+    expect(r.appliedAt).toBe('2026-01-05T12:00:00.000Z');
+    expect(r.submissions[0]?.submittedAt).toBe('2026-01-05T12:00:00.000Z');
+    const later = await postedApp(candA);
+    await expect(
+      svc.copilot.tracker.markApplied(owner, later, { confirm: true, appliedOn: '2999-01-01' }),
+    ).rejects.toSatisfy((e) => e instanceof DomainError && e.code === 'validation_failed');
+  });
+
+  it('records the sending date of an application already further along without moving it back', async () => {
+    const id = await postedApp(candA, 'interviewing');
+    const r = await svc.copilot.tracker.markApplied(owner, id, { confirm: true, appliedOn: '2026-01-10' });
+    expect(r.status).toBe('interviewing');
+    expect(r.appliedAt).toBe('2026-01-10T12:00:00.000Z');
+    const results = await svc.results.get(owner, candA);
+    expect(results.byMonth.find((m) => m.key === '2026-01')?.interviews).toBeGreaterThan(0);
   });
 
   it('refuses another candidate outside the actor scope', async () => {

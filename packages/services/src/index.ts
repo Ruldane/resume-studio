@@ -14,6 +14,7 @@ import { createDocumentService } from './documents';
 import { createEvidenceService, type EvidenceDeps } from './evidence';
 import { createHiringCommitteeService } from './hiring-committee';
 import { createInterviewSessionService } from './interview-sessions';
+import { createInterviewsService } from './interviews';
 import { createJobService } from './jobs';
 import { createMcpConnectionService, type McpConnectionDeps } from './mcp-connections';
 import { createMcpTokenService } from './mcp-tokens';
@@ -62,6 +63,7 @@ export * from './evidence-tremplin';
 export * from './hiring-committee';
 export * from './interview-guards';
 export * from './interview-sessions';
+export * from './interviews';
 export * from './jobs';
 export * from './mcp-connections';
 export * from './mcp-tokens';
@@ -223,6 +225,7 @@ export function createServices(
     profile,
     overview: createOverviewService({ db, profile, radar }),
     results: createResultsService({ db }),
+    interviews: createInterviewsService({ db, jobs }),
     applicationInsight,
     tremplin: createTremplinService({
       db,

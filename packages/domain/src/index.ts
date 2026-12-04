@@ -1,6 +1,7 @@
 export * from './claims';
 export * from './common';
 export * from './documents';
+export * from './interviews';
 export * from './jobs';
 export * from './policy';
 export * from './profile';

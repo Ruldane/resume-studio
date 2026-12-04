@@ -772,6 +772,41 @@ export const applicationSubmissions = pgTable(
 );
 
 /**
+ * Interview log per application (ADR-0015): each interview as the candidate records it (type, format, date, people,
+ * prep, notes, questions, strengths, things to improve, ratings, outcome). `details` holds the text and lists, checked
+ * by `InterviewFields` in the domain package; the columns are what lists and counts sort and filter on.
+ */
+export const applicationInterviews = pgTable(
+  'application_interviews',
+  {
+    id: id(),
+    workspaceId: ws(),
+    candidateId: cand(),
+    applicationId: uuid('application_id').notNull(),
+    kind: text('kind').notNull(),
+    format: text('format').notNull(),
+    status: text('status').notNull(),
+    outcome: text('outcome').notNull(),
+    round: integer('round'),
+    scheduledAt: ts('scheduled_at'),
+    durationMinutes: integer('duration_minutes'),
+    selfRating: integer('self_rating'),
+    difficulty: integer('difficulty'),
+    details: jsonb('details').notNull().default({}),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.applicationId, t.candidateId],
+      foreignColumns: [applications.id, applications.candidateId],
+    }).onDelete('cascade'),
+    index('application_interviews_app_idx').on(t.applicationId, t.scheduledAt),
+    index('application_interviews_cand_idx').on(t.candidateId, t.scheduledAt),
+  ],
+);
+
+/**
  * Career-tool drafts per application (SPEC §17): interview prep and follow-up/thank-you drafts. Drafts only; nothing
  * here is ever sent. `body` is the validated model output, `grounding` the deterministic grounding findings.
  */

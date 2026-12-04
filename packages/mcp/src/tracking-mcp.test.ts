@@ -98,6 +98,62 @@ describe('application tracking', () => {
   });
 });
 
+describe('interview log', () => {
+  it('logs, reads, updates, summarises and deletes interviews with the right scopes', async () => {
+    const id = (await svc.jobs.createApplication(owner, { candidateId: DEMO_CANDIDATE_ID, text: POSTING }))
+      .id;
+    const reader = await connectWith(READ);
+    expect(
+      (await call(reader, 'log_application_interview', { applicationId: id, kind: 'technical' })).isError,
+    ).toBe(true);
+
+    const c = await connectWith([...READ, 'applications:write', 'approve']);
+    const applied = await call(c, 'mark_application_applied', {
+      applicationId: id,
+      confirm: true,
+      appliedOn: '2026-11-20',
+    });
+    expect(applied.body.appliedAt).toBe('2026-11-20T12:00:00.000Z');
+
+    const logged = await call(c, 'log_application_interview', {
+      applicationId: id,
+      kind: 'hiring_manager',
+      format: 'video',
+      scheduledAt: '2026-12-11T14:00:00+01:00',
+      prepNotes: 'Synthetic prep.',
+    });
+    expect(logged.isError).toBe(false);
+    expect(logged.body.applicationStatus).toBe('interviewing');
+    const interviewId = logged.body.interview.id as string;
+
+    const updated = await call(c, 'update_application_interview', {
+      interviewId,
+      status: 'done',
+      selfRating: 4,
+      strengths: ['Clear examples'],
+      improvements: ['Shorter answers'],
+      questions: [{ question: 'Why this team?', went: 'poorly' }],
+    });
+    expect(updated.body).toMatchObject({ prepNotes: 'Synthetic prep.', status: 'done', selfRating: 4 });
+
+    const listed = await call(reader, 'list_application_interviews', { applicationId: id });
+    expect(listed.body.items.map((i: { id: string }) => i.id)).toEqual([interviewId]);
+    const all = await call(reader, 'list_candidate_interviews', { candidateId: DEMO_CANDIDATE_ID });
+    expect(all.body.items.map((i: { id: string }) => i.id)).toContain(interviewId);
+    const insights = (await call(reader, 'get_interview_insights', { candidateId: DEMO_CANDIDATE_ID })).body;
+    expect(insights.strengths).toContainEqual({ text: 'Clear examples', count: 1 });
+    expect(insights.toPractise.map((q: { question: string }) => q.question)).toContain('Why this team?');
+
+    const other = await connectWith([...READ, 'applications:write'], [DEMO_CANDIDATE_B_ID]);
+    expect((await call(other, 'get_application_interview', { interviewId })).isError).toBe(true);
+
+    expect((await call(c, 'delete_application_interview', { interviewId })).isError).toBe(false);
+    expect((await call(reader, 'get_application_interview', { interviewId })).body.error.code).toBe(
+      'not_found',
+    );
+  });
+});
+
 describe('interview prep and follow-up notes', () => {
   it('lists, reads and deletes the notes of an application; deleting needs ai:run', async () => {
     const [note] = await svc.db

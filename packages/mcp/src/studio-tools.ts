@@ -4,6 +4,7 @@ import { APPLICATION_TOOLS } from './application-tools';
 import { DOCUMENT_TOOLS } from './document-tools';
 import { EVIDENCE_TOOLS } from './evidence-tools';
 import { INSIGHT_TOOLS } from './insight-tools';
+import { INTERVIEW_LOG_TOOLS } from './interview-log-tools';
 import { PRIVACY_TOOLS } from './privacy-tools';
 import { RADAR_TOOLS } from './radar-tools';
 import { SKILL_TOOLS } from './skill-tools';
@@ -22,5 +23,6 @@ export const STUDIO_TOOLS = [
   ...SKILL_TOOLS,
   ...INSIGHT_TOOLS,
   ...TRACKING_TOOLS,
+  ...INTERVIEW_LOG_TOOLS,
   ...WORKFLOW_TOOLS,
 ];
