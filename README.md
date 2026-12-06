@@ -22,7 +22,8 @@
 [Architecture](#architecture) ·
 [Docs](#documentation)
 
-<img src="docs/screenshots/design-after-workbench-1366.png" alt="The document workbench: resume preview in the centre, source-thread inspector and review tray on the sides" width="900">
+<img src="docs/screenshots/document-workbench-1440x900-light.png" alt="The document workbench with the synthetic demo candidate: structured editor on the left, live two-page preview in the centre, deterministic checks on the right" width="900">
+<br><sub>The document workbench (synthetic demo candidate): editor, live paginated preview, deterministic checks</sub>
 
 </div>
 
@@ -107,7 +108,7 @@ sequenceDiagram
 
     You->>RS: Profile > Sync from Tremplin
     RS->>TC: unseal the token (AES-256-GCM)
-    TC->>TM: tools/call skills, quizzes, study, programmes
+    TC->>TM: tools/call skill_transfer_list_proofs
     TM-->>TC: JSON or one SSE event
     Note over TC: strips untrusted-data tags and control characters,<br/>caps sizes, retries a 429 honouring Retry-After
     TC-->>RS: learning records
@@ -315,9 +316,11 @@ sequenceDiagram
 </tr>
 <tr>
 <td align="center"><sub>Profile: your own career data</sub></td>
-<td align="center"><sub>Integrations: MCP tokens and the Tremplin link</sub></td>
+<td align="center"><sub>Integrations: MCP server and tokens</sub></td>
 </tr>
 </table>
+
+<sub>Every screenshot comes from the synthetic demo workspace: Avery Lindqvist and the companies shown are fictional.</sub>
 
 ---
 
